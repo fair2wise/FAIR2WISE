@@ -8,7 +8,9 @@ meant to run once at process start.
 * ``local`` -> ``managed``: F2W owns a Tiled server on ``127.0.0.1`` with persistent data
   in ``F2W_TILED_DATA_DIR``; the server runs in its own Python environment
   (``F2W_TILED_PYTHON``), never in the app's site-packages (pydantic-settings conflict,
-  ``docs/adr/optional-dependencies.md``).
+  ``docs/adr/optional-dependencies.md``). ``local`` may instead be ``external`` when the image
+  profile sets ``F2W_TILED_MODE=external`` (the ``als-hub-dev`` image): connect to the one
+  non-public ``F2W_TILED_URL`` (a private network service), never to an ALS host.
 * ``als-dev`` / ``als-prod`` -> ``external``: connect to the profile's one fixed URL. No
   server runtime, data dir or Tiled interpreter may be configured.
 * ``test`` -> ``managed`` (disposable fixture) or ``external`` (connect-only tests against
@@ -51,7 +53,7 @@ PROFILES = ("local", "als-dev", "als-prod", "test")
 MODES = ("managed", "external")
 #: Modes each profile allows; the first one is the default.
 PROFILE_MODES: dict[str, tuple[str, ...]] = {
-    "local": ("managed",),
+    "local": ("managed", "external"),
     "als-dev": ("external",),
     "als-prod": ("external",),
     "test": ("managed", "external"),
@@ -317,12 +319,31 @@ def _is_loopback_host(host: str | None) -> bool:
         return False
 
 
+def _is_non_public_host(host: str | None) -> bool:
+    """True for loopback, private or link-local IPs, single-label names and cluster-internal names.
+
+    A single-label name (``tiled``) is a container-network service name; ``*.svc`` and ``*.cluster.local``
+    are Kubernetes service names. A dotted public name is never non-public.
+    """
+    name = (host or "").strip().lower().strip("[]").rstrip(".")
+    if not name:
+        return False
+    if _is_loopback_host(name):
+        return True
+    try:
+        ip = ipaddress.ip_address(name)
+    except ValueError:
+        return "." not in name or name.endswith((".svc", ".cluster.local"))
+    return ip.is_private or ip.is_link_local
+
+
 def validate_external_url(profile: str, url: str) -> str:
     """Check that ``url`` is the one target ``profile`` may connect to.
 
     ALS profiles accept only their fixed URL (a profile allowlist of one, replacing the
-    hostname coercion in ``graph.backends.tiled_lookup.coerce_local_tiled_uri``). Local and test profiles
-    accept only loopback http(s) and reject every ``*.als.lbl.gov`` host.
+    hostname coercion in ``graph.backends.tiled_lookup.coerce_local_tiled_uri``). The test profile
+    accepts only loopback http(s); the local profile (external mode, ``als-hub-dev``) accepts a
+    non-public host as well (see :func:`_is_non_public_host`). Both reject every ``*.als.lbl.gov`` host.
 
     Returns:
         The normalized URL.
@@ -342,7 +363,11 @@ def validate_external_url(profile: str, url: str) -> str:
         raise TiledConfigError(f"Unknown deployment profile {profile!r}")
     if is_als_host(host):
         raise TiledConfigError(f"Profile {profile} must not target an ALS Tiled host ({host})")
-    if not _is_loopback_host(host):
+    if profile == "local":
+        if not _is_non_public_host(host):
+            raise TiledConfigError(f"Profile local targets a non-public Tiled only (loopback, private network "
+                                   f"or service name), not {host}")
+    elif not _is_loopback_host(host):
         raise TiledConfigError(f"Profile {profile} targets loopback Tiled only, not {host}")
     return normalized
 

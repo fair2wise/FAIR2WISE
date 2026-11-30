@@ -46,10 +46,35 @@ def test_local_profile_is_managed_on_loopback_8765():
     assert settings.mode == "managed" and settings.external is None
     assert (m.host, m.port, str(m.data_dir)) == ("127.0.0.1", 8765, "/var/lib/fair2wise/tiled")
     assert m.owner == tc.OWNER_LOCAL
-    with pytest.raises(tc.TiledConfigError, match="does not allow"):
+    with pytest.raises(tc.TiledConfigError, match="F2W_TILED_URL is required"):
         tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="local", F2W_TILED_MODE="external"))
     with pytest.raises(tc.TiledConfigError, match="always loopback"):
         tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="local", F2W_TILED_URL="http://127.0.0.1:1"))
+
+
+@pytest.mark.parametrize("url", ["http://tiled:8000", "http://tiled:8000/api/graphql", "http://10.1.2.3:8000",
+                                 "http://tiled.hub.svc.cluster.local", "http://127.0.0.1:8001"])
+def test_local_external_accepts_a_non_public_tiled(url, tmp_path):
+    secret = tmp_path / "key"
+    secret.write_text("abc123\n")
+    secret.chmod(0o600)
+    settings = tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="local", F2W_TILED_MODE="external",
+                                           F2W_TILED_URL=url, F2W_TILED_WRITER_SECRET_FILE=secret))
+    assert settings.mode == "external" and settings.managed is None
+    assert settings.external.require_writer_role is None and settings.external.writer_secret_file == secret
+
+
+@pytest.mark.parametrize("url", ["https://tiled.als.lbl.gov", "http://tiled-staging.als.lbl.gov:8000",
+                                 "https://tiled.example.org", "http://8.8.8.8:8000"])
+def test_local_external_refuses_als_and_public_hosts(url):
+    with pytest.raises(tc.TiledConfigError):
+        tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="local", F2W_TILED_MODE="external", F2W_TILED_URL=url))
+
+
+def test_local_external_refuses_managed_server_settings():
+    with pytest.raises(tc.TiledConfigError, match="must not configure a managed server"):
+        tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="local", F2W_TILED_MODE="external",
+                                    F2W_TILED_URL="http://tiled:8000", F2W_TILED_PORT="8765"))
 
 
 @pytest.mark.parametrize("url", ["https://tiled.als.lbl.gov", "http://tiled-staging.als.lbl.gov:8000",
