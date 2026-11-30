@@ -179,3 +179,16 @@ run 45713088709). Model calls used so far: **13 of the 400 allowed** (the genera
   scripted words). Proposed, not built (held for the owner's browser findings): one shared token source (name, id, category,
   description, paper title, aliases) for `_off_domain` and the guard, regression tests on the exact cases above, and a chat
   step in the library suite with the real retrieval agent and a scripted judge.
+- **The JSON-graph guard and the off-domain gate on one token source (owner's priority fix, 2026-11-30).**
+  `app/modules/f2w_agent/topic_match.py`: a node's words are those of its id, name, category, description, paper titles and
+  aliases; retrieval runs `match_topic` once, derives `off_domain` from it and puts `topic_words` (matched, missing) on its verdict.
+  Chosen for the guard: trust the judge's verdict and retrieval's evidence (the verdict reached the judge only if the nodes were
+  not off-domain) instead of matching the question's words against node names. It still catches: no evidence or nothing selected,
+  an off-domain verdict, an explicit "find papers" request, a sufficient answer that itself says an asked concept is missing (now
+  checked against `topic_words.missing`), and, for a non-genuine verdict, comparative/optimisation questions, real content gaps and
+  questions that are neither conceptual nor about layout. A visible consequence: a conceptual, on-topic question the judge cannot
+  fully answer now gets the disclosed leeway answer whatever the node names are (before: only when a word was in a name), and a
+  numeric ask the judge cannot answer still goes to the paper offer. Tests: `tests/demo_qa/test_qa_json_guard.py` (15, real retrieval,
+  scripted judge and chat client: the five turns of the 2026-11-25 session, the two cases of the diagnosis, what the guard still
+  catches, the shared source) failed 14 of 19 before the change; the library browser suite has a seventh step on the real retrieval
+  agent in JSON mode (questions that share no word with a node name, a misspelled follow-up). T18C: 8 of 14 (was 6).

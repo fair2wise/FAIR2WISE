@@ -2322,12 +2322,15 @@ def _json_graph_selected_tokens(verdict: dict[str, Any]) -> set[str]:
     return tokens
 
 
-def _json_graph_nodes_on_topic(question: str, verdict: dict[str, Any]) -> bool:
-    """Return True if the question tokens overlap selected-node tokens."""
-    asked = _significant_question_tokens(question)
-    if not asked:
-        return False
-    return bool(asked & _json_graph_selected_tokens(verdict))
+def _json_graph_nodes_on_topic(verdict: dict[str, Any]) -> bool:
+    """True when the evidence retrieval selected is about the question: nodes were selected and retrieval did not call the turn off-domain.
+
+    The decision is retrieval's, not a word match against node names here: a verdict that reached the judge was not off-domain
+    (the retrieval step compares the question with every retrieved node's id, name, category, description, paper titles and aliases,
+    :mod:`~app.modules.f2w_agent.topic_match`), and an off-domain verdict carries no evidence. A verdict with no such signal (an
+    error path, a test double) is judged by what it selected.
+    """
+    return bool(_json_graph_selected_ids(verdict)) and not verdict.get("off_domain")
 
 
 def _json_graph_missing_is_slot_gap(missing: list[str]) -> bool:
@@ -2342,8 +2345,12 @@ def _json_graph_answer_admits_missing_asked_concept(question: str, verdict: dict
     answer = str(verdict.get("answer") or "")
     if not answer or not _LACKS_CONCEPT_RE.search(answer):
         return False
-    asked = _significant_question_tokens(question) - _JSON_GRAPH_SLOT_WORDS
-    missing_from_nodes = asked - _json_graph_selected_tokens(verdict)
+    topic = verdict.get("topic_words")
+    if isinstance(topic, dict) and isinstance(topic.get("missing"), list):
+        # retrieval's own comparison (shared token source: names, descriptions, aliases ...): the topic words found in no node
+        missing_from_nodes = {str(word).casefold() for word in topic["missing"]} - _JSON_GRAPH_SLOT_WORDS
+    else:
+        missing_from_nodes = (_significant_question_tokens(question) - _JSON_GRAPH_SLOT_WORDS) - _json_graph_selected_tokens(verdict)
     if not missing_from_nodes:
         return False
     folded = answer.casefold()
@@ -2351,11 +2358,19 @@ def _json_graph_answer_admits_missing_asked_concept(question: str, verdict: dict
 
 
 def _json_graph_nodes_address_question(question: str, verdict: dict[str, Any]) -> bool:
-    """True only when selected JSON-KG nodes actually teach or answer the ask."""
+    """True when the selected JSON-KG nodes teach or answer the ask; False sends the turn to the candidate-paper search.
+
+    A genuine sufficient verdict stands: the model judged the retrieved context and retrieval already established that the nodes
+    are about the question, so the words of the question need not appear in node *names* (they may be in descriptions or aliases).
+    What still sends a turn to the paper search: no evidence or nothing selected, an off-domain verdict, a sufficient answer that
+    itself says an asked concept is missing from the nodes, and, for a verdict that is not a genuine sufficient one, a comparative
+    or optimisation question, a missing topic that is a real content gap (not a numeric or slot gap), or a question that is not
+    conceptual or about hardware layout.
+    """
     selected = _json_graph_selected_ids(verdict)
     if verdict.get("no_evidence") or not selected:
         return False
-    if not _json_graph_nodes_on_topic(question, verdict):
+    if not _json_graph_nodes_on_topic(verdict):
         return False
     missing = [
         str(topic).strip()

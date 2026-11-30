@@ -49,6 +49,7 @@ from .prompts import (
     LAYOUT_LEEWAY_SYSTEM,
     LEEWAY_SYSTEM,
 )
+from .topic_match import match_topic
 from .trace import bind_context, note_error, record_retrieval
 
 logger = logging.getLogger(__name__)
@@ -294,43 +295,17 @@ def _parse_judge(raw: str) -> dict[str, Any]:
     return {"sufficient": False, "answer": None, "missing_topics": [], "raw": raw}
 
 
-#: Words that carry no topic: a question made only of these (plus words no retrieved node mentions) is off-domain.
-_OFF_DOMAIN_STOPWORDS = frozenset(
-    "the and for are was were what which who whom whose when where why how does did doing done have has had "
-    "can could would should will shall may might must tell explain describe discuss discussed discusses list "
-    "show give find about with from into onto this that these those there their them they you your our "
-    "any some most more much many other another please also than then its not but all one two out use used "
-    "using knowledge graph graphs kg question questions answer today".split()
-)
-
-
 def _off_domain(question: str, hits: Sequence[ScoredHit], graphs: dict[str, Any], *, limit: int = 300) -> bool:
-    """True when no topic word of ``question`` occurs in the name, description or category of any retrieved node.
+    """True when no topic word of ``question`` occurs in the words of any retrieved node (:func:`topic_match.match_topic`).
 
-    The lexical backend scores every node that shares any query word, including "the" or "what", so an
-    unrelated question still retrieves hundreds of nodes. This is the deterministic check that none of them is
-    about the question. Questions with no topic word (follow-ups such as "tell me more"), hits from the live
-    Tiled graph and experiment-identity questions are never reported here (the Tiled path owns them); an empty hit
-    list with a topic word is off-domain.
+    The lexical backend scores every node that shares any query word, including "the" or "what", so an unrelated question
+    still retrieves hundreds of nodes. This is the deterministic check that none of them is about the question. A node's words
+    are those of its id, name, category, description, paper titles and aliases, the same source the JSON-graph guard reads
+    (through this step's verdict). Questions with no topic word (follow-ups such as "tell me more"), hits from the live Tiled
+    graph and experiment-identity questions are never reported here (the Tiled path owns them); an empty hit list with a topic
+    word is off-domain.
     """
-    topic = {t for t in re.findall(r"[a-z0-9]{3,}", str(question or "").lower()) if t not in _OFF_DOMAIN_STOPWORDS}
-    if not topic or is_experiment_identity_question(question) or any(hit.graph_id == TILED_GRAPH_ID for hit in hits):
-        return False
-    if not hits:
-        return True
-    words: set[str] = set()
-    named = False
-    for hit in hits[:limit]:
-        raw = (getattr(graphs.get(hit.graph_id), "nodes", None) or {}).get(hit.id) or {}
-        raw = raw if isinstance(raw, dict) else {}
-        named = named or bool(raw.get("name")) or bool(hit.name and hit.name != hit.id)
-        parts = [hit.id, hit.name, hit.category]
-        parts += [str(raw.get(key) or "") for key in ("name", "description", "category", "paper_title")]
-        words.update(re.findall(r"[a-z0-9]{3,}", " ".join(str(part) for part in parts).lower()))
-    if not named:
-        return False  # the hits carry no names to compare with
-    prefixes = {w[:5] for w in words if len(w) >= 5}
-    return not any(t in words or (len(t) >= 5 and t[:5] in prefixes) for t in topic)
+    return match_topic(question, hits, graphs, limit=limit).off_domain
 
 
 def describe_llm_failure(exc: BaseException) -> str:
@@ -1418,7 +1393,8 @@ class RetrievalAgent(Agent):
         conceptual = _is_conceptual_question(question)
         numeric = _is_numeric_claim(question)
         has_mp = bool(mp_context.strip())
-        off_domain = chunk_count == 0 and not has_mp and _off_domain(question, hits, graphs)
+        topic = match_topic(question, hits, graphs)
+        off_domain = chunk_count == 0 and not has_mp and topic.off_domain
         no_evidence = off_domain or (
             len(selected) == 0 and chunk_count == 0 and not has_mp
         ) or (
@@ -1594,6 +1570,7 @@ class RetrievalAgent(Agent):
             "selected_hits": selected_hits,
             "no_evidence": False,
             "direct_evidence_count": direct_evidence_count,
+            **({"topic_words": topic.as_dict()} if topic.decided else {}),
             **meta,
             **hybrid_meta,
             "graph_source_requested": getattr(

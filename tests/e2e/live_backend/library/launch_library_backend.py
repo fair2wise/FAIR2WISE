@@ -19,7 +19,9 @@ What is faked, so the process needs no key and makes no outbound connection (the
 * the paper probe runs in this process (the real reader; the default forks a child per PDF);
 * the Harvester's two searchers and its downloader: a canned result set with one open-access PDF, one paywalled paper and one
   broken link;
-* the legacy chat agents, as in the T18B/T18C suites (``_legacy_ui_harness``).
+* the legacy chat agents, as in the T18B/T18C suites (``_legacy_ui_harness``), except retrieval: a question the legacy fake
+  scripts (the two download-offer questions of the chat step) is answered by it, every other chat question by the **real**
+  ``RetrievalAgent`` (lexical backend) over the selected JSON KG, with a scripted judge and a scripted sync chat client.
 
 Usage (from a checkout with no ``.env``)::
 
@@ -58,6 +60,8 @@ import pytest  # noqa: E402  (MonkeyPatch only)
 #: Not a credential: a marker string so the suite can prove no key-shaped value reaches a browser.
 FAKE_CBORG_KEY = "t18e-fake-key-never-a-secret"
 FREE_MODEL = "lbl/cborg-chat"
+#: A chat question containing one of these goes to the legacy retrieval fake (the offer flow); any other goes to the real agent.
+FAKE_QUESTION_MARKERS = ("insufficient", "term a")
 SCHEMA_NAME = "plecos"
 
 # -- the generated library ------------------------------------------------------------------------------------------------
@@ -257,6 +261,56 @@ def oa_pdf_bytes(tmp: Path) -> bytes:
     return path.read_bytes()
 
 
+def install_real_chat_agent(mp: pytest.MonkeyPatch, workspace: Path) -> None:
+    """Route the chat questions the legacy fakes do not script to the real ``RetrievalAgent`` over the selected JSON KG.
+
+    The T18A/T18B retrieval fake answers with the same two nodes whatever the question, so no browser step could see the
+    JSON-graph guard decide on a real verdict (the UI's default source is JSON). The judge model and the sync chat client are
+    scripted; the plecos KG (:mod:`tests.demo_qa.plecos_chat_kg`) is written into the workspace's ``storage/kg``.
+    """
+    import re
+
+    from app.modules.f2w_agent import api as api_mod
+    from app.modules.f2w_agent import retrieval_agent as ra
+    from app.modules.term_extractor import clients
+    from tests.demo_qa.plecos_chat_kg import FILENAME, PLECOS_GRAPH, ScriptedChat
+
+    (workspace / "storage" / "kg" / FILENAME).write_text(json.dumps(PLECOS_GRAPH, indent=2), encoding="utf-8")
+    scripted_fake = api_mod.RetrievalAgent   # the T18B wrapper over the T18A fake
+
+    async def judge(cli: Any, messages: Any, label: str) -> str:  # noqa: ANN401
+        """A sufficient verdict whose answer cites the first node the retrieved context allows."""
+        prompt = messages[-1]["content"]
+        if label == "KG-RAG-leeway":
+            return "Leeway text from the graph."
+        found = re.search(r"Question:\n(.*?)\n\nRetrieved Context:", prompt, re.S)
+        question = found.group(1).strip() if found else ""
+        cite = re.search(r"^- (\[KG: [^\]]+\])$", prompt, re.M)
+        return json.dumps({"sufficient": True, "missing_topics": [],
+                           "answer": f"Grounded answer to: {question} {cite.group(1) if cite else ''}".strip()})
+
+    class MixedRetrieval(ra.RetrievalAgent):  # type: ignore[misc, valid-type]
+        def __init__(self, *args: Any, **kwargs: Any) -> None:  # noqa: ANN401
+            super().__init__(*args, **kwargs)
+            self._scripted = scripted_fake(*args, **kwargs)
+
+        async def reload_kg(self, graph_file: str | None = None, graph_source: str | None = None,
+                            graph_files: list[str] | None = None) -> dict[str, Any]:
+            result = await super().reload_kg(graph_file, graph_source=graph_source, graph_files=graph_files)
+            await self._scripted.reload_kg(graph_file, graph_source=graph_source, graph_files=graph_files)
+            return result
+
+        async def query(self, question: str, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
+            if any(marker in str(question).lower() for marker in FAKE_QUESTION_MARKERS):
+                return await self._scripted.query(question, *args, **kwargs)
+            return await super().query(question, *args, **kwargs)
+
+    mp.setattr(api_mod, "RetrievalAgent", MixedRetrieval)
+    mp.setattr(ra.krag, "call_llm", judge)
+    mp.setattr(ra.krag, "make_chat_client", lambda *a, **k: SimpleNamespace(model="scripted"))
+    mp.setattr(clients, "make_chat_client", lambda *a, **k: ScriptedChat())
+
+
 def install_harvester_fakes(harvester: Any, pdf: bytes) -> None:  # noqa: ANN401 - Harvester
     """Three candidates for any topic: one open-access PDF, one paywalled paper, one broken link. Nothing leaves the process."""
     from app.modules.library.harvest import Candidate
@@ -351,6 +405,7 @@ def build(mp: pytest.MonkeyPatch, state_dir: Path) -> tuple:
     judge = JudgeModelService(JudgeModelStore(judge_settings_path(workdir)), catalog=fake_catalog())
     obs = LibraryObservations(state_dir, ctx)
     T18B.wrap_retrieval(mp, obs)
+    install_real_chat_agent(mp, ctx.workspace)
     app = create_api_app(cfg, library=service, judge_settings=judge, sse_poll_seconds=0.1)
     install_harvester_fakes(app.state.f2w_harvest, oa_pdf_bytes(state_dir))
     worker = WorkerExecutor(app.state.f2w_operations.jobs, max_concurrency=1, poll_interval=0.1).start()

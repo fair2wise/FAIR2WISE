@@ -187,3 +187,12 @@ server as they are now, not yet diagnosed to the bottom:
 Fixing the eight is test-side work (helpers and expectations) plus, for the three offer cases, a decision on whether the
 guard's behaviour is what the suite should now expect. Not done: the owner held new work until the browser findings of
 `bee874a6` arrive.
+
+### Update, after the guard fix (2026-11-30)
+
+With the guard and the off-domain gate on one token source (`QA_READINESS.md` section 3), the suite is 8 of 14: the disclosure
+(`[quote]`, `[dump]`) and the two-sessions tests now pass with no script change, because a sufficient scripted verdict is no longer
+discarded for want of a word in a node name. Still failing, all identical at the pilot pin: the four `edit.full.ts` tests (node ids
+are drawn only in Fixed Layout), `tiled.full.ts` UI01/UI27 (the saved `graph_source` is `json`, the spec expects `splash`) and
+`tiled.full.ts` UI27/UI19: the UI now sends its own live-Tiled setting with each turn, so the scripted `[tiled]` marker sees
+`use_live_tiled` false and answers insufficient; it needs the Settings dialog route of the UI01/UI27 test.

@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { api, askQuestion, exportedGraph, libRun, noSecretLeak, openApp, parseSse, shot, textPdf, waitForJob } from './lib';
+import { api, askQuestion, exportedGraph, libRun, noSecretLeak, observations, openApp, parseSse, shot, textPdf, waitForJob } from './lib';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -287,6 +287,56 @@ test.describe('library smoke on the real backend', () => {
     expect(ev[ev.length - 1].data.pending ?? null).toBeNull();
     await expect(page.getByRole('button', { name: 'Send question' })).toBeVisible();   // the turn is over (Stop is gone)
     await shot(page, 'chat-pending-then-question');
+    noSecretLeak();
+  });
+
+  // The UI's default KG source is JSON, where the guard in api.py decides after every sufficient verdict whether to keep the answer
+  // or offer papers. The legacy retrieval fake answers with the same two nodes whatever the question, so it never exercised that.
+  // Here the REAL retrieval agent (lexical backend) runs over a plecos KG whose node names share no word with the questions (the
+  // words are in descriptions and aliases), with a scripted judge: the answer must stand and no paper may be offered.
+  test('chat in JSON mode on the real retrieval agent: the answer stands when no question word is in a node name', async ({ page }) => {
+    const offersBefore = observations().fake_calls['download.search_candidates'] ?? 0;
+    await openApp(page);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('radio', { name: /JSON/ })).toBeChecked();   // the UI default, not chosen here
+    const plecos = dialog.getByRole('checkbox', { name: /matkg_plecos_chat\.json/ });
+    await expect(plecos).toBeVisible();
+    if (!(await plecos.isChecked())) await plecos.check();
+    for (const other of await dialog.getByRole('checkbox', { name: /^(?!.*plecos_chat).*matkg_.*\.json/ }).all()) {
+      if (await other.isChecked()) await other.uncheck();
+    }
+    const saved = page.waitForResponse(r => r.url().endsWith('/settings') && r.request().method() === 'PUT');
+    await dialog.getByRole('button', { name: 'Save Preferences' }).click();
+    const put = await saved;
+    expect(put.status()).toBe(200);
+    const sent = put.request().postDataJSON();
+    expect(sent.graph_source).toBe('json');
+    expect(sent.json_graph_paths).toContain('storage/kg/matkg_plecos_chat.json');
+    expect(sent.json_graph_paths).not.toContain('storage/kg/matkg_contract_v1.json');
+    await expect(dialog).toHaveCount(0);   // Save Preferences closes the dialog
+
+    const turns: Array<[string, string]> = [
+      ['tell me about pleco catfish', 'matkg:Loricariidae'],                      // "pleco" is an alias, "catfish" is in descriptions
+      ['can you find any measured lengths in the KG', 'matkg:LongestRecord'],     // no word of it is in a node name
+      ['what do plecos eat', 'matkg:Loricariidae'],                               // a common name found through the alias
+      ['tell me more about bristelnose plecos', 'matkg:Ancistrus'],               // a follow-up with a misspelling, as typed on the pilot
+    ];
+    for (const [question, node] of turns) {
+      const streamed = page.waitForResponse(r => r.url().endsWith('/chat/stream'));
+      await askQuestion(page, question);
+      const events = parseSse(await (await streamed).text());
+      const last = events[events.length - 1];
+      expect(last.event, JSON.stringify(last.data).slice(0, 300)).toBe('complete');
+      expect(last.data.status).toBe('answered');
+      expect(last.data.answer).toContain('Grounded answer to:');
+      expect(last.data.node_ids).toContain(node);
+      expect(last.data.pending ?? null).toBeNull();
+      await expect(page.getByRole('button', { name: 'Send question' })).toBeVisible();   // the turn is over
+    }
+    await expect(page.getByText('Candidate Papers:')).toHaveCount(0);
+    expect(observations().fake_calls['download.search_candidates'] ?? 0).toBe(offersBefore);   // no paper search ran
+    await shot(page, 'chat-json-real-retrieval');
     noSecretLeak();
   });
 });

@@ -82,6 +82,20 @@ In JSON mode `_ask_locked` treats "nodes do not address the question" as a reaso
 offline it ends in `candidate_search_error` ("Candidate metadata search failed safely"). In the demo, keep Settings on the default
 (editable) source; the new off-domain answer applies to both sources and a direct "find papers on X" request still reaches the search.
 
+**Update 2026-11-30 (the guard and the off-domain gate read the same words).** The UI's default source is now JSON, so this loop
+decides every chat. Until now two checks disagreed about "is the question about these nodes": retrieval's off-domain gate read
+names, descriptions, categories and paper titles, and the guard read the ids and names of the selected nodes only, so a
+question whose words were in descriptions (or a common name only in `aliases`) got the paper offer, or the "no information"
+answer, instead of the answer the judge had given. Now `app/modules/f2w_agent/topic_match.py` is the single token source (id,
+name, category, description, paper titles, aliases); retrieval runs it once and puts the result on its verdict
+(`topic_words`: the topic words found and not found), and the guard trusts the verdict and does no word matching against names.
+What still sends a JSON-mode turn to the paper search: no evidence or nothing selected, an off-domain verdict, an explicit "find
+papers" request, a sufficient answer that itself says an asked concept is missing from the nodes (checked against the topic words
+retrieval reported missing), and, for a verdict that is not a genuine sufficient one, a comparative or optimisation question, a
+real content gap in `missing_topics`, or a question that is neither conceptual nor about hardware layout. Pinned by
+`tests/demo_qa/test_qa_json_guard.py` (real retrieval, scripted judge) and, in a browser, by the last step of
+`tests/e2e/live_backend/library/flow.lib.ts`.
+
 ## 4. Fixes made (commit dfc7c8f)
 
 1. **Off-domain gate** (`retrieval_agent.py:306 _off_domain`, wired in `query`, and `api.py:5614`): when no topic word of the question
