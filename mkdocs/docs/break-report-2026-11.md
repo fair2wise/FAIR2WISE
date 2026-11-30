@@ -91,10 +91,17 @@ requested proposal for domain-neutral judge prompts (nothing changed).
 
 On the re-pinned pilot, with the plecos library and KG:
 
-1. **Extract page, "Continue existing KG", pick the plecos KG.** Beside Find supporting text there is **Repair relations**
-   (user-schema KGs only; on a shipped-schema KG the button is absent and the route answers `not_user_schema`). Run it: the
-   result line counts swapped, attributes, invalid, unknown-object and unchanged relations; `previous/` holds the earlier
-   generation; a second run reports everything unchanged.
+1. **Repair relations: where it is and what hides it.** Extract page (left menu "Extract") → in the "Knowledge graph" group choose the
+   **Continue existing KG** radio → open the **Existing KG** select (it appears only then) and pick the KG. The buttons sit on the
+   one row to the right of that select, in this order: **Export**, **Publish to Tiled**, **Find supporting text**, **Repair
+   relations**. The button is drawn only when all of these hold: the radio is Continue existing KG; the chosen entry is a KG
+   bundle (not a "(KG file)" entry); and the bundle's recorded schema (`schema` in `GET /v1/library/kgs`, the same text the locked
+   Schema select shows) is exactly `user/<name>@v<N>` (name: a lower-case letter, then lower-case letters, digits, `_` or `-`; N
+   from 1). Find supporting text needs only the first two, so a KG that shows Find supporting text and no Repair relations has a
+   recorded schema that is not of that form (a shipped `matkg_schema@0.3.x`, an older bundle, a differently written id). Nothing
+   is drawn in its place and nothing says why. To see the recorded value: open `<pilot>/fair2wise/api/v1/library/kgs` in the
+   browser and read `schema` for the KG. Run it: the result line counts swapped, attributes, invalid, unknown-object and
+   unchanged relations; `previous/` holds the earlier generation; a second run reports everything unchanged.
 2. **Find supporting text on the same KG.** The result table has the new columns (aliases added, pages without text) and
    the skipped-searches note; the summary names pages with no text layer per paper. Rejected sentences are classified in the
    log (near match, table row, partial overlap, not in paper).
