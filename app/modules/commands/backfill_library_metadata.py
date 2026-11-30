@@ -10,7 +10,8 @@ For every row of ``<library>/<category>/manifest.json`` that has a DOI (asked of
 arXiv) and lacks ``authors`` or ``abstract``, ``--apply`` fills only the missing fields and rewrites that manifest
 atomically; a stored value is never replaced, rows without a DOI or arXiv id are reported as unfillable, and a rerun
 skips every row that is already filled. The default is a dry run: no network, nothing written, a count of what
-``--apply`` would ask. ``--library-dir`` defaults to ``F2W_LIBRARY_DIR``; only that directory is written.
+``--apply`` would ask. ``--library-dir`` defaults to ``F2W_LIBRARY_DIR`` (from the image profile when the process, as under ``kubectl exec``, was not given
+the variable); only that directory is written.
 
 Egress (``--apply`` only): ``api.openalex.org`` (``OPENALEX_API_KEY`` from the environment, sent as a header) and
 ``export.arxiv.org`` (one request per 3 s). Prints a JSON report of counts, failure codes and library-relative paths;
@@ -30,6 +31,8 @@ from ..cli_output import output
 from ..library.backfill import backfill, openalex_fetcher
 from ..library.service import LIBRARY_DIR_ENV
 from ..literature.openalex import OpenAlexSettings
+from ..url_scrub import install_url_scrub
+from .profile_env import apply_profile_environment
 
 EXIT_OK, EXIT_STOPPED = 0, 1
 
@@ -59,7 +62,13 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Entry point: run the backfill and print the report; exit status 0 or 1."""
+    """Entry point: run the backfill and print the report; exit status 0 or 1.
+
+    Works from a bare ``kubectl exec``: the library directory (and the other values the image supervisor gives the app) come from
+    the image profile when the process does not have them (:mod:`~app.modules.commands.profile_env`), and no URL is logged.
+    """
+    apply_profile_environment()
+    install_url_scrub()
     args = parse_args(argv)
     raw = args.library_dir or (Path(os.environ[LIBRARY_DIR_ENV]) if os.environ.get(LIBRARY_DIR_ENV, "").strip() else None)
     if raw is None or not raw.is_absolute() or not raw.is_dir():

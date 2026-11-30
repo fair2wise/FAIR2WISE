@@ -54,6 +54,7 @@ from typing import Any
 import httpx
 
 from ..cli_output import output
+from .profile_env import DEFAULT_PROFILE_FILE, profile_environ
 
 EXIT_OK, EXIT_NOT_OK, EXIT_USAGE = 0, 1, 2
 DEFAULT_TIMEOUT = 8.0
@@ -64,9 +65,6 @@ PASSING = frozenset({"ok", "skipped"})
 
 OPENALEX_PROBE_URL = "https://api.openalex.org/works?per-page=1&select=id"
 ARXIV_PROBE_URL = "https://export.arxiv.org/api/query?search_query=all:electron&max_results=1"
-#: The image profile the supervisor reads (``F2W_PROFILE_FILE`` overrides the path, as for the app's tracing).
-PROFILE_FILE_ENV = "F2W_PROFILE_FILE"
-DEFAULT_PROFILE_FILE = "/etc/fair2wise/profile.json"
 #: Loggers whose records would show URLs or hosts (the doctor prints states only).
 _NOISY_LOGGERS = ("httpx", "httpcore", "urllib3", "openai", "hpack", "asyncio")
 _SILENT = logging.CRITICAL + 1
@@ -98,41 +96,6 @@ class Context:
     http_client: httpx.Client | None = None
     policy: Any = None  # Any: a NetworkPolicy; imported lazily so that importing this module stays cheap
     ollama_fetch: Callable[[str, float, int], tuple[int, bytes]] | None = None
-
-
-def profile_environ(environ: Mapping[str, str], *, default_path: str | None = None) -> dict[str, str]:
-    """``environ`` completed with what the image supervisor gives its children, read from the image profile.
-
-    A process started by ``kubectl exec`` or ``docker exec`` does not inherit the supervisor's environment, so
-    the profile's ``locked_env`` and ``env`` (the same two maps the supervisor applies) are the fallback for
-    names the process does not set; a non-blank variable always wins. The file is ``F2W_PROFILE_FILE`` when set,
-    else ``default_path``; a missing or unreadable file changes nothing.
-
-    Args:
-        environ: The process environment.
-        default_path: Profile path used when ``F2W_PROFILE_FILE`` is unset (``None``: read nothing).
-
-    Returns:
-        A new mapping; never contains anything the profile and ``environ`` do not.
-    """
-    path = str(environ.get(PROFILE_FILE_ENV) or "").strip() or default_path
-    merged = dict(environ)
-    if not path:
-        return merged
-    try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return merged
-    if not isinstance(data, dict):
-        return merged
-    for key in ("env", "locked_env"):
-        block = data.get(key)
-        if not isinstance(block, dict):
-            continue
-        for name, value in block.items():
-            if isinstance(name, str) and isinstance(value, str) and not str(merged.get(name) or "").strip():
-                merged[name] = value
-    return merged
 
 
 @contextlib.contextmanager

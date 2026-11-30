@@ -43,6 +43,19 @@ In the images the project is not pip-installed, so the same twelve commands are 
 `[project.scripts]` entry, running the image's Python with `/app` on the path); `docker exec f2w-local f2w-kg-adopt --help`
 works in a running `:local` container. See [The `:local` image](local-image.md#console-scripts-in-the-image).
 
+### From a bare `kubectl exec` or `docker exec`
+
+A process started by `exec` has the container's own environment, not the values the image supervisor gives the app from
+`/etc/fair2wise/profile.json` (`F2W_WORKDIR`, `F2W_LIBRARY_DIR`, ...). What each of the twelve commands needs, pinned by
+`tests/library/test_backfill_bare_exec.py`:
+
+| Command | From a bare exec |
+|---|---|
+| `f2w-library-backfill`, `f2w-doctor` | resolve their directories from the image profile when the process does not have them (`F2W_PROFILE_FILE` overrides the path; a variable that is set wins); the backfill logs no URL |
+| `f2w-kg-adopt`, `f2w-kg-snapshot`, `f2w-kg-release`, `f2w-repair-corpus`, `f2w-corpus-qa` | every directory is an argument (the docs always pass them) or fixed inside the image; no directory variable is read |
+| `f2w-harvest`, `f2w-download-pdfs`, `f2w-paper-finder`, `f2w-run` | need only a key or e-mail address the pod's own environment carries (`CBORG_API_KEY`, `OPENALEX_EMAIL`, `CORE_API_KEY`) |
+| `f2w-tiled-server` | the supervisor runs it as a service; an operator does not start it by `exec` |
+
 `harvest_rsoxs`, `harvest_xray` and `harvest_tomo` download PDFs through the hardened fetcher
 (`literature.legacy_download.hardened_download_pdf`, the one `DownloadAgent` uses) and read Crossref and OpenAlex
 metadata through `hardened_get_json`. Compared with the former private `requests`/`urllib` code: every URL and every

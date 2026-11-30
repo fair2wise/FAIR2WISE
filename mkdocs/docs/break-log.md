@@ -199,3 +199,12 @@ run 45713088709). Model calls used so far: **13 of the 400 allowed** (the genera
   ends every decline that is not about its topic (`_forget_unrelated_declines`), so the plecos decline is gone after the catfish
   question. Kept: a rephrase of the declined topic right after the decline is still not offered again. Tests:
   `tests/demo_qa/test_qa_decline_scope.py` replays both turns through the chat route in JSON mode (failed 2 of 4 before the change).
+- **Operator commands from a bare `kubectl exec` (pilot finding 7, 2026-11-30).** `f2w-library-backfill` failed without
+  `F2W_LIBRARY_DIR` and logged request URLs. Now `app/modules/commands/profile_env.py` (the doctor's `profile_environ`, moved there,
+  plus `apply_profile_environment`) completes the process environment from `/etc/fair2wise/profile.json` (a set, non-blank variable
+  wins), the backfill calls it first, and `app/modules/url_scrub.py` (`scrub_urls`, moved out of `trace.py`; `install_url_scrub`)
+  silences the HTTP clients' request lines and scrubs URLs from every other record the process logs. Tests
+  (`tests/library/test_backfill_bare_exec.py`, 17): in process and in a bare `env -i` subprocess with only the profile present, the
+  set-variable-wins rule, an `--apply` run whose fetcher logs request lines and URLs (nothing with `://` or a host reaches the logs,
+  stdout or stderr), and a pinned table of the twelve documented scripts. The audit of the twelve is in `scripts.md`: only the
+  backfill and the doctor resolve directories (the others take them as arguments or need only a key from the pod's own environment).
