@@ -1,7 +1,7 @@
 # Build, check and record the three FAIR2WISE image candidates (T24D; O06 rules approved
 # 2026-10-30, owner decisions O-O6 D2.1-D2.10).
 #
-# One commit -> :local, :als-dev, :als-prod candidates -> tests/images static checks and the
+# One commit -> :local, :als-dev, :als-prod, :als-hub-dev candidates -> tests/images static checks and the
 # docker/profiles/README.md post-build checks on every built image -> release-manifest.json
 # (commit, per-variant image id and layers, lock hashes, Tiled wheel hash, FROZEN_UI_TREE,
 # resolved base-image digests (D2.9), per platform and the newest binary report reference (D2.10, never
@@ -127,7 +127,7 @@ jobs:
             python -m pytest tests/images tests/ci -q -p no:cacheprovider
 
   build-candidates:
-    name: Build and check local, als-dev, als-prod from one commit (${{ matrix.platform }}, native runner)
+    name: Build and check local, als-dev, als-prod, als-hub-dev from one commit (${{ matrix.platform }}, native runner)
     needs: image-static-tests
     # Each platform is built on a native runner (no emulation): linux/amd64 on ubuntu-latest, linux/arm64 on
     # GitHub's hosted arm64 runner (ubuntu-24.04-arm; free for public repositories only, a private
@@ -163,7 +163,7 @@ jobs:
       - name: Build the three variants (native, base images and pixi come from the Dockerfile pins)
         run: |
           set -euo pipefail
-          for variant in local als-dev als-prod; do
+          for variant in local als-dev als-prod als-hub-dev; do
             docker buildx build --load --provenance=false --sbom=false \
               --platform "$PLATFORM" \
               --target "$variant" \
@@ -177,7 +177,7 @@ jobs:
           set -euo pipefail
           tiled_version="$(sed -n 's/^PINNED_TILED_VERSION = "\(.*\)"$/\1/p' app/modules/deployment/tiled_config.py)"
           status=0
-          for variant in local als-dev als-prod; do
+          for variant in local als-dev als-prod als-hub-dev; do
             python scripts/ci/image_checks.py --variant "$variant" --image "$CANDIDATE:$variant-$ARCH" \
               --commit "$GITHUB_SHA" --tiled-version "$tiled_version" \
               --out "candidate/manifest/checks-$variant.json" || status=1
@@ -198,7 +198,7 @@ jobs:
             --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --server-url "$GITHUB_SERVER_URL" \
             --platform "$PLATFORM" \
             --checks candidate/manifest/checks-local.json candidate/manifest/checks-als-dev.json \
-                     candidate/manifest/checks-als-prod.json \
+                     candidate/manifest/checks-als-prod.json candidate/manifest/checks-als-hub-dev.json \
             "${base_args[@]}" \
             --binary-report latest \
             --out candidate/manifest/release-manifest.json
@@ -220,7 +220,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p candidate/images
-          docker save "$CANDIDATE:local-$ARCH" "$CANDIDATE:als-dev-$ARCH" "$CANDIDATE:als-prod-$ARCH" | gzip -1 > candidate/images/images.tar.gz
+          docker save "$CANDIDATE:local-$ARCH" "$CANDIDATE:als-dev-$ARCH" "$CANDIDATE:als-prod-$ARCH" "$CANDIDATE:als-hub-dev-$ARCH" | gzip -1 > candidate/images/images.tar.gz
           (cd candidate/images && sha256sum images.tar.gz > images.tar.gz.sha256 && cat images.tar.gz.sha256)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: github.event_name != 'pull_request'

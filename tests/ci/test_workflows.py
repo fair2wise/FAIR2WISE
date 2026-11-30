@@ -39,7 +39,7 @@ PUBLISH = WORKFLOWS / "publish-image.yml"
 DOCS = WORKFLOWS / "docs-deploy.yml"
 OWNED = (BUILD, PUBLISH)
 LEVEL = {"none": 0, "read": 1, "write": 2}
-VARIANTS = ("local", "als-dev", "als-prod")
+VARIANTS = ("local", "als-dev", "als-prod", "als-hub-dev")
 PROPOSAL = REPO / "docs" / "migration" / "reviews" / "H6" / "o06_tag_rules_proposal.md"
 
 SHA_PIN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")
@@ -229,7 +229,7 @@ def test_build_builds_all_three_variants_from_one_commit(build: Dict[str, Any]) 
     job = build["jobs"]["build-candidates"]
     assert job["needs"] == "image-static-tests"
     build_script = next(s["run"] for s in job["steps"] if s.get("name", "").startswith("Build the three variants"))
-    assert "for variant in local als-dev als-prod" in build_script
+    assert "for variant in local als-dev als-prod als-hub-dev" in build_script
     assert '--target "$variant"' in build_script
     assert "--label \"org.opencontainers.image.revision=$GITHUB_SHA\"" in build_script
     assert "--provenance=false" in build_script and "--sbom=false" in build_script
@@ -252,7 +252,7 @@ def test_static_image_tests_run_before_any_build(build: Dict[str, Any]) -> None:
 def test_every_variant_gets_the_post_build_checks(build: Dict[str, Any]) -> None:
     job = build["jobs"]["build-candidates"]
     run = next(s["run"] for s in job["steps"] if s.get("name", "").startswith("Post-build checks"))
-    assert "for variant in local als-dev als-prod" in run
+    assert "for variant in local als-dev als-prod als-hub-dev" in run
     assert "scripts/ci/image_checks.py --variant \"$variant\"" in run
     assert "--commit \"$GITHUB_SHA\"" in run and "--tiled-version" in run
     assert "exit \"$status\"" in run, "a failed variant fails the job"
@@ -441,6 +441,7 @@ def test_every_writer_job_is_gated_and_in_an_environment(publish: Dict[str, Any]
     assert "workflow_dispatch" in writers["promote-als-prod"]["if"] and "workflow_dispatch" in writers["promote"]["if"]
     assert writers["promote"]["environment"] == "ghcr-publish"
     assert "als-prod" not in writers["promote"]["if"].replace("inputs.variant == 'als-dev'", "")
+    assert "inputs.variant == 'als-hub-dev'" in writers["promote"]["if"]
     # The gate job itself never writes and has no token-bearing step.
     assert write_scopes(publish["jobs"]["gate"].get("permissions")) == []
 
@@ -505,6 +506,10 @@ def test_all_three_channels_follow_a_push_to_main(publish: Dict[str, Any]) -> No
     publish_run = "\n".join(s.get("run", "") for s in publish["jobs"]["publish"]["steps"])
     assert "for variant in local als-dev; do" in publish_run
     assert '["variants"][sys.argv[2]]["digest"]' in publish_run and "--rollback false" in publish_run
+    assert not any("als-hub-dev" in s.get("name", "") for s in publish["jobs"]["publish"]["steps"]), \
+        ":als-hub-dev does not move on a push to main"
+    hub_step = next(s for s in publish["jobs"]["release-tag"]["steps"] if "Move :als-hub-dev" in s.get("name", ""))
+    assert "--variant als-hub-dev" in hub_step["run"] and "--rollback false" in hub_step["run"]
     prod_run = "\n".join(s.get("run", "") for s in publish["jobs"]["publish-als-prod"]["steps"])
     assert "-n release-publication" in prod_run
     assert '["variants"]["als-prod"]["digest"]' in prod_run and "--variant als-prod" in prod_run

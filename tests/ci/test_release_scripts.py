@@ -100,6 +100,8 @@ class FakeImage:
         # A refusal: the profile refuses everything the checks try.
         code = self.o.get("refusal_code", 78)
         text = "preflight: F2W_CORS_ORIGINS is required" if "--tmpfs" in args else "refused: not a mount point"
+        if self.variant == "als-hub-dev":  # the real messages of validate_external_url
+            text += "; must not target an ALS Tiled host; targets a non-public Tiled only"
         return done(code, err=text)
 
     def preflight(self, args: List[str]) -> subprocess.CompletedProcess:
@@ -107,7 +109,7 @@ class FakeImage:
         mounted = {a.split(":", 1)[0] for i, a in enumerate(args) if i and args[i - 1] == "--tmpfs"}
         cors = any(a.startswith("F2W_CORS_ORIGINS=") for a in args)
         problems = [f"{m} is not a mount point" for m in ic.MOUNTS[self.variant] if m not in mounted]
-        if self.variant != "local" and not cors:
+        if self.variant in ic.CENTRAL and not cors:
             problems.append("F2W_CORS_ORIGINS is required")
         facts = {"profile": self.variant, "gateway_port": self.o.get("gateway_port", 8080),
                  "cors_origins": int(cors)}
@@ -127,6 +129,9 @@ def test_image_checks_pass_for_a_correct_image(variant: str) -> None:
     assert any(n.startswith("exit 78: F2W_DEPLOYMENT_PROFILE") for n in names)
     if variant == "local":
         assert "tiled 0.2.18 present" in names
+    elif variant == "als-hub-dev":
+        assert {"no tiled server (/opt/tiled absent)", "exit 78: central ALS F2W_TILED_URL",
+                "exit 78: public F2W_TILED_URL", "exit 78: managed-only F2W_TILED_PORT"} <= names
     else:
         assert {"no tiled server (/opt/tiled absent)", "exit 78: F2W_CORS_ORIGINS required",
                 "exit 78: state not mounted, no F2W_CORS_ORIGINS", "exit 78: other central F2W_TILED_URL"} <= names
@@ -136,7 +141,9 @@ def test_image_checks_pass_for_a_correct_image(variant: str) -> None:
     assert runs and all(c[c.index("--network") + 1] == "none" for c in runs)
     # The ALS plan and preflight are resolved as deployed: with a browser origin.
     check = next(c for c in runs if c[-1] == "--check")
-    assert ("-e", f"F2W_CORS_ORIGINS={ic.CI_ORIGIN}") in zip(check, check[1:]) or variant == "local"
+    assert ("-e", f"F2W_CORS_ORIGINS={ic.CI_ORIGIN}") in zip(check, check[1:]) or variant in ("local", "als-hub-dev")
+    if variant == "als-hub-dev":
+        assert ("-e", f"F2W_TILED_URL={ic.HUB_TILED_URL}") in zip(check, check[1:])
     for call in runs:
         passed = [call[i + 1].split("=", 1)[0] for i, a in enumerate(call) if a == "-e"]
         assert not [n for n in passed if ic.SECRET_NAME.search(n)], passed
@@ -213,6 +220,8 @@ def test_manifest_records_commit_digests_locks_tiled_and_ui_tree(tmp_path: Path)
     assert m["variants"]["local"]["bundles_tiled_server"] is True
     assert m["variants"]["als-prod"]["tiled_url"] == "https://tiled.als.lbl.gov"
     assert m["variants"]["als-dev"]["required_runtime_env"] == ["F2W_CORS_ORIGINS"]
+    assert m["variants"]["als-hub-dev"]["tiled_mode"] == "external" and m["variants"]["als-hub-dev"]["tiled_url"] is None
+    assert m["variants"]["als-hub-dev"]["bundles_tiled_server"] is False
     assert {"pixi.toml", "pixi.lock", "ui/package-lock.json"} <= set(m["locks"])
     assert m["tiled"]["wheel_sha256"] == "416079d4b5c9acc5498197d48c05a951ee8f7c699ac3b07920ae907a8da7fa06"
     assert m["tiled"]["lock_records_pinned_hash"] is True

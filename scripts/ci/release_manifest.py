@@ -41,17 +41,20 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 SCHEMA = "f2w.release-manifest/v1"
 PUBLICATION_SCHEMA = "f2w.release-publication/v1"
-VARIANTS = ("local", "als-dev", "als-prod")
+VARIANTS = ("local", "als-dev", "als-prod", "als-hub-dev")
 # One manifest is written per platform (each built and checked on a native runner); publication
 # joins them in a multi-arch index.
 PLATFORMS = ("linux/amd64", "linux/arm64")
-TILED_MODE = {"local": "managed", "als-dev": "external", "als-prod": "external"}
-TILED_URL = {"local": None, "als-dev": "https://tiled-staging.als.lbl.gov", "als-prod": "https://tiled.als.lbl.gov"}
-REQUIRED_RUNTIME_ENV = {"local": [], "als-dev": ["F2W_CORS_ORIGINS"], "als-prod": ["F2W_CORS_ORIGINS"]}
+TILED_MODE = {"local": "managed", "als-dev": "external", "als-prod": "external", "als-hub-dev": "external"}
+TILED_URL = {"local": None, "als-dev": "https://tiled-staging.als.lbl.gov", "als-prod": "https://tiled.als.lbl.gov",
+             "als-hub-dev": None}
+REQUIRED_RUNTIME_ENV = {"local": [], "als-dev": ["F2W_CORS_ORIGINS"], "als-prod": ["F2W_CORS_ORIGINS"],
+                        "als-hub-dev": ["F2W_TILED_URL"]}
 REQUIRED_MOUNTS = {
     "local": ["/var/lib/fair2wise/state", "/var/lib/fair2wise/tiled"],
     "als-dev": ["/var/lib/fair2wise/state"],
     "als-prod": ["/var/lib/fair2wise/state"],
+    "als-hub-dev": ["/var/lib/fair2wise/state"],
 }
 BASE_PATH = "/fair2wise"
 GATEWAY_PORT = 8080
@@ -64,6 +67,7 @@ LOCK_FILES = (
     "docker/profiles/local.json",
     "docker/profiles/als-dev.json",
     "docker/profiles/als-prod.json",
+    "docker/profiles/als-hub-dev.json",
     "Dockerfile",
     ".dockerignore",
 )
