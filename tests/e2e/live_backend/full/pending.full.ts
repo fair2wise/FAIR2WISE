@@ -96,7 +96,10 @@ test.describe('pending download and extraction', () => {
     noSecretLeak();
   });
 
-  test('UI11 decline in chat: stopped_by_user, nothing downloaded or rebuilt', async ({ page }) => {
+  // Owner's round 2 (2026-11-25, `_handle_pending_download_message`): a refusal ends the offer, then the original question is
+  // re-asked of the KG with the topic marked declined; on these fakes that re-ask has no evidence and no new offer, so the
+  // turn ends `stop_insufficient` with nothing pending (it used to end `stopped_by_user`; that is now only the offer's phase).
+  test('UI11 decline in chat: stop_insufficient with nothing pending, nothing downloaded or rebuilt', async ({ page }) => {
     const before = effectSnapshot();
     const start = calls();
     await openApp(page);
@@ -104,7 +107,8 @@ test.describe('pending download and extraction', () => {
     const declined = page.waitForResponse(r => r.url().endsWith('/chat/stream'));
     await askQuestion(page, 'Do not download any paper');
     const ev = parseSse(await (await declined).text());
-    expect(ev[ev.length - 1].data.status).toBe('stopped_by_user');
+    expect(ev[ev.length - 1].data.status).toBe('stop_insufficient');
+    expect(ev[ev.length - 1].data.pending ?? null).toBeNull();
     await expect(page.getByText('Candidate Papers:')).toHaveCount(1);
     expect({ ...calls(), search: 0 }).toEqual({ ...start, search: 0 });
     expect(effectSnapshot()).toEqual(before);

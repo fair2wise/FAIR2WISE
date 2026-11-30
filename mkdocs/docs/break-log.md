@@ -150,3 +150,18 @@ run 45713088709). Model calls used so far: **13 of the 400 allowed** (the genera
     measures the extraction model's citation fidelity. Only the suite test read it (`QUOTED_SHARE_MIN`); no application code,
     UI line, log line, API field, fixture or doc rule depended on it. The `Quoted` and `Located` counters themselves are
     unchanged and still shown on the run view as information.
+- **`note_error` scrub** (security review's open point): the trace's error entries and the failed-llm-call entries now go
+  through `scrub_urls` (scheme URLs, `host='...'` arguments and `url: /path` removed; type and the rest of the message kept);
+  `tests/test_trace.py` pins four provider-error shapes and the unchanged plain message. Commit `5537e4af`.
+- **Coverage rules commit** `4752dfa2`, UI re-pinned to `8f24797a` in `d538478b` (`[ci full]`); gate 37 (`--ui --docs`) green
+  before the push. CI of `d538478b`: see the report page.
+- **T18C manual suite, re-run:** the decline expectation is now `stop_insufficient` with nothing pending and passes. The whole
+  suite is 6 of 14 (8 failures, all of which fail identically at the pilot pin `987762a2`, so none comes from the break);
+  causes and what fixing them needs are in `docs/migration/ui_reports/T18C_full_parity.md` section 9. Not fixed: held.
+- **Domain-neutral judge prompts:** proposal written (`design-neutral-judge-prompts.md`), nothing changed.
+- **Evals:** nothing needs approving. The H3 approval of all 108 cases was recorded by the owner on 2026-11-06 and is intact;
+  the two regenerations of the break changed only `oracle_source_sha256` in `cases/deployment.json` and `cases/settings.json`
+  (the hash of the oracle's source after V100 and V101 added route policies), not a rule or a case revision. The approval
+  command was never run by an agent.
+- **Correction to the handover:** the pilot does not set `F2W_KG_RELEASE_DIR`; it uses the default
+  `<F2W_WORKDIR>/kg_releases`. Only the browser-suite launcher sets it (to the workspace `storage/kg`).

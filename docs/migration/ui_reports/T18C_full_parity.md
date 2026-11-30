@@ -140,3 +140,34 @@ The route set is exactly these six. `stream: true` still returns the single JSON
 - Fake inference proves wire shape, client behaviour and rendering, not answer quality (UI06 and the binary suite are out of scope).
 - The `fake` Splash condition is a comparison baseline, not parity evidence.
 - No real publication, ALS host, CBORG/LLM call or Docker build was used.
+
+## 9. Re-run on 2026-11-30 (manual suite, not in CI)
+
+The suite had not been run since the first week of November. Run from a clean export of `d538478b` (default runtime, Chrome,
+disposable Tiled 0.2.18, the frozen UI built against the launcher) and, for comparison, from the pilot pin `987762a2`:
+
+| | `987762a2` | `d538478b` + the decline update |
+|---|---|---|
+| passed | 5 of 14 | 6 of 14 |
+| failed | 9 | 8 |
+
+The owner's round-2 chat change (a refusal ends the offer, then the original question is asked of the KG again with the topic
+marked declined) moved the terminal status of a plain decline from `stopped_by_user` to `stop_insufficient`. `pending.full.ts`
+"UI11 decline in chat" now expects `stop_insufficient` with nothing pending, and passes. The same run on the pin shows the
+other eight failures were there before the break, so none comes from it; they are drift of this suite against the UI and
+server as they are now, not yet diagnosed to the bottom:
+
+- `edit.full.ts` (4 tests): `openNode` looks for `[data-kg-node-id]`, which the viewer draws only in **Fixed Layout**; the
+  viewer opens in Force-directed, so the click times out. The helper needs to select Fixed Layout first (the library browser
+  suite does).
+- `publications-disclosure.full.ts` D19/O-D2, `tiled.full.ts` UI27/UI19 and `sessions.full.ts` UI13/UI25: an ordinary question
+  (`[quote]`, the Tiled identity question, "Tell me more about Term A") ends in a download offer instead of an answer (the
+  failure screenshot shows the candidate list), so `View Knowledge Graph` never appears or the status is
+  `awaiting_download_decision`. The fake retrieval returns the scripted answer; the JSON-graph guard that decides whether the
+  retrieved nodes address the question (no token overlap with the question) appears to turn it into an insufficient verdict.
+  Not confirmed by tracing.
+- `tiled.full.ts` UI01/UI27 settings: the saved `graph_source` is `json` where the spec expects `splash`.
+
+Fixing the eight is test-side work (helpers and expectations) plus, for the three offer cases, a decision on whether the
+guard's behaviour is what the suite should now expect. Not done: the owner held new work until the browser findings of
+`bee874a6` arrive.

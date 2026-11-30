@@ -11,13 +11,14 @@ _Status of this page: kept current during the break; the CI line is updated afte
 | | |
 |---|---|
 | Pilot pin at departure | `987762a2` (run 45713088709) |
-| Latest commit whose own `[ci full]` run executed every job and was fully green | **`bee874a6`** (run 45872367330: all 14 jobs success, the new browser job included; the nightly slow suite skipped as designed). Before it: `fdc2a6b6` (run 45728318670). |
-| Latest pushed commit | docs commits after `bee874a6` (the break-log and this page). The run of `452275f1` was green in every job that ran except the Docling weights download (HTTP error from the weights host, exit 22; not a change in the tree); later docs commits are pushed without `[ci full]`. |
-| `FROZEN_UI_TREE` | `861e1592f380f6812a0b32d2425e918aa2cbf880` (re-pinned in `fdc2a6b6`; unchanged since: the browser suite lives outside `ui/`) |
+| Latest commit whose own `[ci full]` run executed every job and was fully green | **`d538478b`** (run 46499296245: all 14 jobs success, the browser job included; nightly slow suite skipped as designed). Before it: `bee874a6` (run 45872367330, the pilot's current pin) and `fdc2a6b6` (run 45728318670). |
+| What `d538478b` adds over `bee874a6` | the owner's three fixes of 2026-11-30: URLs scrubbed from trace errors (`5537e4af`) and the 90/50/80 coverage rules incl. the per-paper floor, server and Extract page (`4752dfa2`, UI re-pinned in `d538478b`). Two docs/test-only commits follow it (T18C expectation, the judge-prompt proposal, this page). |
+| Latest pushed commit | the head of `forge_merge`: docs and a manual-suite spec only after `d538478b`, no `ui/` change |
+| `FROZEN_UI_TREE` | **`8f24797ad6726898e38f677d42513e30f9c44baf`** from `d538478b` (the coverage warnings changed `ui/`); it was `861e1592f380f6812a0b32d2425e918aa2cbf880` at `bee874a6` |
 | Deployment files vs `987762a2` | `docker/`, `deploy/`, `Dockerfile`, `pixi.toml`, `pixi.lock`: no change. No new dependency, no new egress host. |
-| Re-pin recommendation | `bee874a6`. |
+| Re-pin recommendation | the owner re-pinned to `bee874a6` on 2026-11-30 and holds new work until the browser findings; `d538478b` is the next pin when the owner wants the three fixes. |
 
-Jobs of run 45872367330 (`bee874a6`): guard, contracts, unit shards 1-3, quality, syntax/entrypoints, frontend build (both
+Jobs of run 46499296245 (`d538478b`; run 45872367330 for `bee874a6` was the same set): guard, contracts, unit shards 1-3, quality, syntax/entrypoints, frontend build (both
 bases), MkDocs, Tiled-backed suites, mocked Playwright, real-backend library browser smoke, Docling/coverage: all success;
 slow suite skipped (nightly only).
 
@@ -81,8 +82,10 @@ Each is in the break log with its reasoning; the list here is the index.
 `design-tier3-2026-11.md`: H numeric and aggregate questions (3 questions), I second model pass for relations without
 evidence (3), J bioRxiv and other sources through OpenAlex (2), K extraction speed: where the 35 minutes go (a measured plan
 offered, cap 60 calls), L the RSoXS rebuild report (2), M the rest of the standalone install (2). The security review has one
-open point (`note_error` text may name a provider base URL). The T18C manual suite's decline expectation is stale since the
-owner's round 2 (`stopped_by_user` -> `stop_insufficient`); re-record with that suite's own run.
+open point (`note_error` text may name a provider base URL) was closed on 2026-11-30 (`scrub_urls`, with tests). The T18C manual
+suite's decline expectation was updated to `stop_insufficient` on 2026-11-30; the suite itself is 6 of 14, with eight
+failures identical at the pilot pin (see `T18C_full_parity.md` section 9). `design-neutral-judge-prompts.md` is the owner's
+requested proposal for domain-neutral judge prompts (nothing changed).
 
 ## 6. Browser test script for what is new (in order)
 
