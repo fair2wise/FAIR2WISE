@@ -68,13 +68,14 @@
     "HF_HUB_OFFLINE": "1",
     "TRANSFORMERS_OFFLINE": "1",
     "F2W_GATEWAY": "off",
-    "F2W_SAFE_FETCH_TRUST_PROXY": "0"
+    "F2W_SAFE_FETCH_TRUST_PROXY": "0",
+    "F2W_TILED_EXPECTED_VERSION": "0.2.21"
   },
   "optional_env": {
     "F2W_TILED_URL": "the hub's Tiled base URL, a non-public service name or private address (never *.als.lbl.gov), for example http://tiled:8000",
     "F2W_TILED_WRITER_SECRET_FILE": "path of a regular file (mode 0600 or 0400, owned by uid 10001) holding the Tiled API key of the F2W service principal; never an environment value",
     "F2W_TILED_WRITER_IDENTITY": "name recorded as executed_as in receipts (default f2w-writer)",
-    "F2W_TILED_EXPECTED_VERSION": "Tiled library_version the server must report (the hub's Tiled: 0.2.21)",
+    "F2W_TILED_EXPECTED_VERSION": "Tiled library_version the server must report; this image defaults to 0.2.21 (the hub's Tiled) and refuses to write to any other",
     "F2W_METRICS_ENABLED": "set to 1 to export metrics (OTLP/HTTP, needs OTEL_EXPORTER_OTLP_ENDPOINT)",
     "F2W_OTEL_ENABLED": "set to 1 to export OpenTelemetry traces (OTLP/HTTP); off when unset",
     "OTEL_EXPORTER_OTLP_ENDPOINT": "collector base URL, for example http://jaeger-collector.observability.svc:4318; a non-public host is added to NO_PROXY by the supervisor",
@@ -85,7 +86,8 @@
     "OTEL_TRACES_SAMPLER_ARG": "sampler argument, for example 0.25",
     "F2W_OTEL_TRACE_FUNCTIONS": "comma list of module:qualname targets; unset uses the built-in list, empty disables it",
     "F2W_OTEL_TRACE_MODULES": "comma list of module prefixes whose public functions are traced",
-    "F2W_OTEL_MIN_SPAN_MS": "drop spans of F2W_OTEL_TRACE_MODULES functions shorter than this many milliseconds"
+    "F2W_OTEL_MIN_SPAN_MS": "drop spans of F2W_OTEL_TRACE_MODULES functions shorter than this many milliseconds",
+    "F2W_TILED_ACCESS_TAGS": "comma list of Tiled access tags applied to everything F2W publishes (for the hub: fair2wise-kg); the tag must be defined on the server and owned by the writer principal; empty leaves nodes private to the writer"
   },
   "required_mounts": [
     {

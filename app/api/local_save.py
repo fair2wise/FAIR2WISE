@@ -43,6 +43,7 @@ from typing import Any
 from ..modules.deployment import tiled_lifecycle
 from ..modules.deployment.tiled_config import ExternalTiledConfig, ManagedTiledConfig, read_secret_file
 from ..modules.graph import edit_journal as ej
+from ..modules.graph.backends.tiled_dialect import GraphDialect, dialect_for
 from ..modules.graph.backends.tiled_mutations import TiledMutationClient
 from ..modules.graph.imports.corpus_scope import JOURNAL_FILENAME, ReleaseState, journal_path, scope_dir
 from ..modules.graph.imports.tiled_json import Clock
@@ -66,6 +67,11 @@ def credential_provider(tiled: LocalTiled) -> Callable[[], str]:
             raise ValueError("external Tiled without a writer secret file")
         return partial(read_secret_file, tiled.writer_secret_file)
     return lambda: tiled_lifecycle.writer_credential(tiled)
+
+
+def dialect_of(tiled: LocalTiled) -> GraphDialect:
+    """The graph dialect for the Tiled version the deployment expects (``F2W_TILED_EXPECTED_VERSION``)."""
+    return dialect_for(tiled.expected_version)
 
 
 #: Owner wording (2026-11-03) for the state where Tiled holds no copy the UI could edit (``kg_update``).
@@ -113,7 +119,8 @@ class LocalSaveProvider:
         self.store, self.clock = store, clock
         self.namespace, self.access_blob = namespace, dict(access_blob or {})
         # The writer credential: read lazily on every call (never cached or logged).
-        self._client = TiledMutationClient(target, profile="local", credential=credential_provider(managed))
+        self._client = TiledMutationClient(target, profile="local", credential=credential_provider(managed),
+                                           dialect=dialect_of(managed))
         self._lock = threading.Lock()
         #: One backend per ``(corpus, snapshot, sha256)`` seen (several corpora may be live and edited in turn).
         self._cached: dict[tuple[str, str, str], TiledSaveBackend] = {}

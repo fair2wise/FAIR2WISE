@@ -31,7 +31,7 @@ publication pointer, so Save becomes available after the first publication witho
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import hashlib
@@ -44,6 +44,8 @@ from ..modules.contracts.json_types import JsonObject
 from ..modules.deployment.tiled_config import ExternalTiledConfig, TiledConfigError, load_tiled_settings
 from ..modules.f2w_agent.graph_sources import GraphScanner
 from ..modules.graph import edit_journal as ej
+from ..modules.contracts.errors import ContractError
+from ..modules.graph.backends.tiled_dialect import validate_tags
 from ..modules.graph.backends.tiled_mutations import TiledMutationClient
 from ..modules.graph.imports import tiled_json as tj
 from ..modules.graph.snapshot_manifest import SNAPSHOT_ID_RE
@@ -62,7 +64,7 @@ from ..modules.security.authorization import (
     worker_context,
 )
 from ..modules.security.tiled_identity import normalize_tiled_target
-from .local_save import LocalSaveProvider, LocalTiled, credential_provider, local_edit_journal
+from .local_save import LocalSaveProvider, LocalTiled, credential_provider, dialect_of, local_edit_journal
 from .operations import F2WOperations, PublicationGate
 from .post_extraction import PostExtractionPublisher, noop_rollback_auto_approver, snapshot_freezer
 
@@ -73,6 +75,23 @@ SNAPSHOTS_DIRNAME = "storage_kg"
 #: Directory (under the operations root) of importer receipts, leases, release state and persisted plans.
 STATE_DIRNAME = "publication-state"
 VOCABULARY_REVISION = "local-unversioned"
+#: Trusted startup setting: comma-separated Tiled access tags applied to everything F2W publishes (empty: none, so
+#: nodes stay private to the writer). The tag must be defined on the server and owned by the writer principal.
+ACCESS_TAGS_ENV = "F2W_TILED_ACCESS_TAGS"
+
+
+def access_tags_from(environ: Mapping[str, str]) -> tuple[str, ...]:
+    """The access tags named by ``F2W_TILED_ACCESS_TAGS``.
+
+    Raises:
+        TiledConfigError: A tag is malformed, ``public``, or a ``user:``/``service:`` tag.
+    """
+    raw = str(environ.get(ACCESS_TAGS_ENV) or "")
+    names = [part.strip() for part in raw.split(",") if part.strip()]
+    try:
+        return tuple(validate_tags(names))
+    except ContractError as exc:
+        raise TiledConfigError(f"{ACCESS_TAGS_ENV}: {exc}") from None
 
 
 def local_tiled_target(settings: DeploymentSettings, managed: LocalTiled | None) -> str | None:
@@ -125,7 +144,8 @@ def local_graph_scanner(settings: DeploymentSettings, managed: LocalTiled | None
     target = local_tiled_target(settings, managed)
     if target is None or managed is None:
         return None
-    return _ReadOnlyScanner(TiledMutationClient(target, profile="local", credential=credential_provider(managed)))
+    return _ReadOnlyScanner(TiledMutationClient(target, profile="local", credential=credential_provider(managed),
+                                                dialect=dialect_of(managed)))
 
 
 def local_publication_gate(settings: DeploymentSettings, managed: LocalTiled | None) -> PublicationGate:
@@ -195,7 +215,8 @@ def build_local_publication(jobs: JobService, settings: DeploymentSettings, mana
                             workdir: Path, ops_root: Path, audit: AuditRecorder | None = None,
                             clock: Callable[[], datetime] | None = None,
                             epoch: Callable[[], float] = time.time,
-                            registry: SchemaRegistry | None = None) -> LocalPublication | None:
+                            registry: SchemaRegistry | None = None,
+                            access_tags: Sequence[str] = ()) -> LocalPublication | None:
     """Register the real publication job on ``jobs`` for the image's own Tiled; ``None`` if not applicable.
 
     Used by the API process (``create_api_app``) and by the worker that runs the jobs
@@ -211,6 +232,7 @@ def build_local_publication(jobs: JobService, settings: DeploymentSettings, mana
         clock: Timezone-aware time source of the importer.
         epoch: Epoch-seconds source of the publication stores.
         registry: Schema registry (default: discovered).
+        access_tags: Tiled access tags written on every record (see :data:`ACCESS_TAGS_ENV`); none by default.
     """
     target = local_tiled_target(settings, managed)
     if target is None:
@@ -223,14 +245,17 @@ def build_local_publication(jobs: JobService, settings: DeploymentSettings, mana
     state_dir.mkdir(parents=True, exist_ok=True)
     now = clock or (lambda: datetime.now(UTC))
     # The writer credential: read lazily per request (never cached or logged).
-    client = TiledMutationClient(target, profile="local", credential=credential_provider(managed))
+    client = TiledMutationClient(target, profile="local", credential=credential_provider(managed),
+                                 dialect=dialect_of(managed))
+    access_blob = {"tags": list(access_tags)} if access_tags else {}
 
     def journal_for(scope: str) -> ej.EditJournal:
         # The per-corpus Save journal: the import-time conflict block reads the very file Save writes.
         return local_edit_journal(state_dir, target, scope)
 
     step = ReplacementPublishStep(client=client, settings=settings, supported_schema_fingerprints=fingerprints,
-                                  storage_kg=storage_kg, state_dir=state_dir, clock=now, edit_journals=journal_for)
+                                  storage_kg=storage_kg, state_dir=state_dir, clock=now, edit_journals=journal_for,
+                                  access_blob=access_blob)
     recorder = audit or AuditRecorder(AuditLog(Path(ops_root) / "audit.sqlite3", clock=epoch))
     operator = local_operator_context(settings, request_id="local-publication")
     store = PublishStore(jobs.store.db, clock=epoch)
@@ -274,8 +299,13 @@ def install_local_publication(operations: F2WOperations, *, environ: Mapping[str
     managed = managed_tiled_from(environ)
     if managed is None:
         return None
+    try:
+        tags = access_tags_from(environ)
+    except TiledConfigError as exc:
+        logger.warning("local publication not wired: %s", exc)
+        return None
     wired = build_local_publication(operations.jobs, settings, managed, workdir=workdir, ops_root=ops_root,
-                                    audit=operations.audit, clock=clock, registry=registry)
+                                    audit=operations.audit, clock=clock, registry=registry, access_tags=tags)
     if wired is None:
         logger.warning("local publication not wired: the managed Tiled is not this deployment's Tiled target")
         return None
@@ -308,6 +338,6 @@ def post_extraction_publisher(operations: F2WOperations, wired: LocalPublication
         is_safe=wired.step.plan_is_safe, target=wired.target)
 
 
-__all__ = ("LocalIndexBuilder", "LocalPublication", "LocalRevisionProbe", "SNAPSHOTS_DIRNAME", "STATE_DIRNAME",
-           "build_local_publication", "install_local_publication", "local_graph_scanner", "local_publication_gate",
+__all__ = ("ACCESS_TAGS_ENV", "LocalIndexBuilder", "LocalPublication", "LocalRevisionProbe", "SNAPSHOTS_DIRNAME", "STATE_DIRNAME",
+           "access_tags_from", "build_local_publication", "install_local_publication", "local_graph_scanner", "local_publication_gate",
            "local_tiled_target", "managed_tiled_from", "post_extraction_publisher")

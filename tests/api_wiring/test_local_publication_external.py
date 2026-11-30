@@ -5,7 +5,7 @@ import pytest
 
 from app.api import local_publication as lp
 from app.api.local_save import credential_provider
-from app.modules.deployment.tiled_config import ExternalTiledConfig, ManagedTiledConfig
+from app.modules.deployment.tiled_config import ExternalTiledConfig, ManagedTiledConfig, TiledConfigError
 from app.modules.security.authorization import DeploymentSettings
 
 HUB = "http://tiled:8000"
@@ -62,3 +62,10 @@ def test_managed_from_env_returns_the_external_config(tmp_path):
     tiled = lp.managed_tiled_from(env)
     assert isinstance(tiled, ExternalTiledConfig) and not isinstance(tiled, ManagedTiledConfig)
     assert tiled.url == HUB
+
+
+def test_access_tags_come_from_the_startup_environment():
+    assert lp.access_tags_from({}) == () and lp.access_tags_from({"F2W_TILED_ACCESS_TAGS": " a , b ,"}) == ("a", "b")
+    for bad in ("public", "user:alice", "a b"):
+        with pytest.raises(TiledConfigError):
+            lp.access_tags_from({"F2W_TILED_ACCESS_TAGS": bad})

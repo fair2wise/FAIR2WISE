@@ -132,7 +132,7 @@ class Env:
         """Change a FORGE record under F2W's feet (Q14)."""
         if self.instance is not None:
             self.instance.graphql("mutation($id: ID!, $i: UpdateEntityInput!) { updateEntity(id: $id, input: $i) "
-                                  "{ id } }", {"id": entity_id, "i": {"name": name, "accessBlob": {}}})
+                                  "{ id } }", {"id": entity_id, "i": {"name": name, **self.client.dialect.update_input({})}})
         else:
             self.client.entities[entity_id]["name"] = name
 
