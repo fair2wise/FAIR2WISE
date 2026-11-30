@@ -342,6 +342,35 @@ LABEL org.opencontainers.image.title="fair2wise" \
       f2w.tiled_version="0.2.18"
 
 
+# ALS Computing Hub developer compose (owner decision 2026-11-30): the :local trust model (one operator, no sign-in,
+# library, schema generation and manual PDF on) against the hub's own external Tiled, with no bundled Tiled server.
+# F2W_DEPLOYMENT_PROFILE stays `local`; the image profile is `als-hub-dev`. F2W_TILED_URL and the writer secret file
+# come from the compose service. Same hardening as `cluster` (numeric uid, read-only root, declared mounts).
+FROM runtime-base AS als-hub-dev
+
+USER root
+COPY docker/profiles/als-hub-dev.json /etc/fair2wise/profile.json
+USER 10001:10001
+
+ENV F2W_DEPLOYMENT_PROFILE=local \
+    F2W_AUTHORIZATION_MODE=local_trusted \
+    F2W_TILED_MODE=external \
+    HOME=/var/lib/fair2wise/cache/home \
+    XDG_CACHE_HOME=/var/lib/fair2wise/cache/xdg \
+    MPLCONFIGDIR=/var/lib/fair2wise/cache/matplotlib \
+    TMPDIR=/tmp
+
+ARG GIT_COMMIT=unknown
+ENV F2W_CODE_COMMIT=${GIT_COMMIT}
+LABEL org.opencontainers.image.title="fair2wise" \
+      org.opencontainers.image.revision="${GIT_COMMIT}" \
+      org.opencontainers.image.description="FAIR2WISE :als-hub-dev - UI, API and worker for the ALS Computing Hub dev compose; external Tiled" \
+      f2w.profile="als-hub-dev" \
+      f2w.base_path="/fair2wise" \
+      f2w.tiled_mode="external" \
+      f2w.tiled_version="0.2.21"
+
+
 # Splash/pixi for the legacy editable mode (compose.splash.yaml, F2W_KG_MODE=splash). Used
 # only by the agent target below; never by runtime-base, local, als-dev or als-prod.
 FROM ${PIXI_LEGACY_IMAGE} AS pixi
