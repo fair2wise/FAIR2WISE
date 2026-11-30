@@ -3,6 +3,7 @@
 from collections.abc import Callable
 import contextvars
 from dataclasses import dataclass, field
+import itertools
 import json
 import logging
 import re
@@ -32,6 +33,10 @@ class _PageContext:
     text: str | None = None
 
 
+#: Hands out the owner token of each :class:`ToolState` (``id()`` is reused after an object is freed, which let a new state see the
+#: page a dead one left in the context variable).
+_OWNERS = itertools.count(1)
+
 #: The page being extracted, per execution context (see :meth:`ToolState.set_page_context`).
 _PAGE: contextvars.ContextVar[_PageContext | None] = contextvars.ContextVar("f2w_extract_page", default=None)
 
@@ -53,6 +58,8 @@ class ToolState:
     #: ``(paper file name, every page text of that paper)``, set once per paper by the Orchestrator (the PDF is read
     #: once); lets grounding find a sentence or a mention on a page other than the one being extracted.
     paper_pages: tuple[str, list[str]] | None = field(default=None, repr=False)
+    #: Unique for the life of the process; names this state as the owner of the page context it sets.
+    _owner: int = field(default_factory=lambda: next(_OWNERS), init=False, repr=False, compare=False)
 
     def set_page_context(self, source_paper: str, page: int, text: str | None = None) -> None:
         """Record the PDF page being extracted.
@@ -65,18 +72,18 @@ class ToolState:
         came out without passages (pilot 2026-11-24).
         """
         self.current_source_paper = source_paper
-        _PAGE.set(_PageContext(id(self), source_paper, page, text))
+        _PAGE.set(_PageContext(self._owner, source_paper, page, text))
 
     def clear_page_context(self) -> None:
         """Reset the page of this context (the shared paper name is kept)."""
         current = _PAGE.get()
-        if current is not None and current.owner == id(self):
+        if current is not None and current.owner == self._owner:
             _PAGE.set(None)
 
     def page_text(self) -> str | None:
         """Text of the page being extracted in this context (``None`` when the Orchestrator did not pass it)."""
         current = _PAGE.get()
-        return current.text if current is not None and current.owner == id(self) else None
+        return current.text if current is not None and current.owner == self._owner else None
 
     def ground(self, term_key: str, term: str, context: str | None, source_paper: str | None, page: int | None) -> ContextSnippet | None:
         """Ground a term's supporting sentence against the page texts and count the outcome (design b).
@@ -133,7 +140,7 @@ class ToolState:
         if it was never set in a context this one descends from.
         """
         current = _PAGE.get()
-        if current is not None and current.owner == id(self):
+        if current is not None and current.owner == self._owner:
             return current.source_paper or self.current_source_paper, current.page
         return self.current_source_paper, None
 

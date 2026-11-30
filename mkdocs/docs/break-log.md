@@ -219,3 +219,9 @@ run 45713088709). Model calls used so far: **13 of the 400 allowed** (the genera
   the linear one above (about 0.04 ms per page per relation, so a 9,000-relation KG over 9 papers is minutes, matching "several
   minutes at one core"). Test: `tests/library/test_page_cache_long_papers.py` counts cache misses on a 700-page book (fails with the
   old size).
+- **A flaky gate failure, root-caused (2026-11-30).** Gate 45 failed shard 3 on `test_register_term_without_context_has_no_snippet`
+  (`rec.pages == [7]`) although the test passes alone and the shard passes alone. `ToolState` keeps the page being extracted in a
+  context variable tagged with its owner, and the owner was `id(state)`; Python reuses an `id` once an object is freed, so a later
+  state could inherit the page 7 a dead one left set (which tests ran before it, and which address it got, changed with the
+  scheduling, so it appeared when new tests reshuffled a worker). The owner is now a unique counter token; `tests/extraction/
+  test_tool_state_page_owner.py` frees thousands of states and checks the tokens are never reused and a fresh state sees no page.
