@@ -1,6 +1,6 @@
 """Drive LLM term extraction over PDFs, page by page, into a ``TermStore``."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import logging
@@ -42,13 +42,36 @@ from .tools import ToolState, build_tools
 
 logger = logging.getLogger(__name__)
 
-#: Passage coverage counts per paper (see :meth:`TermStore.run_passage_stats`) and the share of terms with a passage
-#: below which a paper is reported with a WARNING (design d: 90%).
+#: Passage coverage counts per paper (see :meth:`TermStore.run_passage_stats`).
 PASSAGE_COUNTS = ("terms", "with_passage", "quoted", "located", "rejected", "uncovered", "relations",
                   "relations_with_evidence", "evidence_sentences", "relations_without")
+#: The coverage warning rules (owner decision 2026-11-30): warn when fewer than 90% of the run's terms have a passage,
+#: or fewer than 50% of its relations have a sentence naming both ends, or ANY PAPER has fewer than 80% of its own terms
+#: with a passage (the per-paper floor; it is not a share of quoted passages).
 COVERAGE_WARN_RATIO = 0.9
-#: Share of a paper's relations that must have an evidence sentence before the log stops warning (design e: 50%).
 RELATION_WARN_RATIO = 0.5
+PAPER_FLOOR_RATIO = 0.8
+
+
+def coverage_warnings(total: Mapping[str, int], papers: Mapping[str, Mapping[str, int]]) -> list[str]:
+    """The coverage warnings of a run, as plain sentences (none when every rule holds; a value exactly on a limit passes).
+
+    ``total`` and ``papers`` are the run's passage counts (:meth:`Orchestrator.passage_summary`).
+    """
+    out: list[str] = []
+    if total.get("terms") and total["with_passage"] < COVERAGE_WARN_RATIO * total["terms"]:
+        out.append(f"only {total['with_passage']} of {total['terms']} terms ({100 * total['with_passage'] / total['terms']:.0f}%) "
+                   f"have a supporting passage (limit {100 * COVERAGE_WARN_RATIO:.0f}%)")
+    if total.get("relations") and total.get("relations_with_evidence", 0) < RELATION_WARN_RATIO * total["relations"]:
+        out.append(f"only {total.get('relations_with_evidence', 0)} of {total['relations']} relations "
+                   f"({100 * total.get('relations_with_evidence', 0) / total['relations']:.0f}%) have a sentence naming both ends "
+                   f"(limit {100 * RELATION_WARN_RATIO:.0f}%)")
+    for name, row in sorted(papers.items()):
+        if row.get("terms") and row["with_passage"] < PAPER_FLOOR_RATIO * row["terms"]:
+            out.append(f"{name}: only {row['with_passage']} of {row['terms']} terms ({100 * row['with_passage'] / row['terms']:.0f}%) "
+                       f"have a supporting passage (floor {100 * PAPER_FLOOR_RATIO:.0f}% per paper)")
+    return out
+
 
 _PAGE_STOPWORDS = {
     "about",
@@ -498,7 +521,8 @@ class Orchestrator:
     def _finish_paper_passages(self, filename: str) -> dict[str, int]:
         """Drop the paper's page texts, log its passage coverage and return its counts (this run only).
 
-        One info line per paper; a WARNING when fewer than ``COVERAGE_WARN_RATIO`` of its terms carry a passage.
+        One info line per paper; a WARNING when fewer than ``PAPER_FLOOR_RATIO`` of its terms carry a passage (the run's
+        totals are judged once, in :meth:`passage_summary`).
         """
         tool_state = getattr(self, "_tool_state", None)
         if tool_state is not None:
@@ -508,11 +532,11 @@ class Orchestrator:
             "passages %s: %d terms, %d with a passage (%d quoted, %d located), %d sentences rejected, %d uncovered",
             filename, row["terms"], row["with_passage"], row["quoted"], row["located"], row["rejected"], row["uncovered"],
         )
-        if row["terms"] and row["with_passage"] < COVERAGE_WARN_RATIO * row["terms"]:
+        if row["terms"] and row["with_passage"] < PAPER_FLOOR_RATIO * row["terms"]:
             logger.warning(
-                "passages %s: only %d of %d terms (%.0f%%) have a supporting passage (threshold %.0f%%)",
+                "passages %s: only %d of %d terms (%.0f%%) have a supporting passage (floor %.0f%% per paper)",
                 filename, row["with_passage"], row["terms"], 100 * row["with_passage"] / row["terms"],
-                100 * COVERAGE_WARN_RATIO,
+                100 * PAPER_FLOOR_RATIO,
             )
         if row["relations"]:
             logger.info(
@@ -520,12 +544,6 @@ class Orchestrator:
                 filename, row["relations"], row["relations_with_evidence"], row["evidence_sentences"],
                 row["relations_without"],
             )
-            if row["relations_with_evidence"] < RELATION_WARN_RATIO * row["relations"]:
-                logger.warning(
-                    "relation evidence %s: only %d of %d relations (%.0f%%) have a sentence naming both ends (threshold %.0f%%)",
-                    filename, row["relations_with_evidence"], row["relations"],
-                    100 * row["relations_with_evidence"] / row["relations"], 100 * RELATION_WARN_RATIO,
-                )
         return row
 
     def _publication_metadata(self, filename: str, pdf_meta: dict[str, Any]) -> dict[str, Any]:
@@ -574,6 +592,8 @@ class Orchestrator:
         for row in papers.values():
             for key in total:
                 total[key] += row[key]
+        for sentence in coverage_warnings(total, {}):   # the run's totals (the per-paper floor is logged as each paper ends)
+            logger.warning("passage coverage of this run: %s", sentence)
         return {"total": total, "papers": papers}
 
     def process_pdf(self, pdf_path: str) -> int:

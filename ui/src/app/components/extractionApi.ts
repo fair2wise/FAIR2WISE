@@ -137,11 +137,14 @@ export interface RecoveryBlock {
   papers: Record<string, RecoveryPaperResult>;
 }
 
-/** Share of a paper's relations that must have a sentence naming both ends before the run view stops warning (the server logs the same 50%). */
+/** Share of the run's relations that must have a sentence naming both ends before the run view stops warning (the server logs the same 50%). */
 export const RELATION_WARN_RATIO = 0.5;
 
-/** Share of a paper's terms that must carry a passage before the run view stops warning (the server logs the same 90%). */
+/** Share of the run's terms that must carry a passage before the run view stops warning (the server logs the same 90%). */
 export const PASSAGE_WARN_RATIO = 0.9;
+
+/** Floor for ANY ONE paper: the share of its own terms that must carry a passage before that paper is named in a warning (the server logs the same 80%). */
+export const PAPER_FLOOR_RATIO = 0.8;
 
 /** Plain-words reasons a paper was not searched. */
 export const RECOVERY_REASON_TEXT: Record<string, string> = {

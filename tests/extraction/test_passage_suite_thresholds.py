@@ -1,10 +1,12 @@
-"""The deterministic real-extraction suite with the coverage thresholds of the passages plan (section e).
+"""The deterministic real-extraction suite with the coverage rules of the passages plan (section e).
 
 The real ``Orchestrator`` and LangGraph tool loop with a scripted model over a generated three-paper PDF set with known
-sentences. The thresholds (owner's "90/50/80"): at least 90% of the terms carry a passage, at least 50% of the relations have
-a sentence naming both ends, and at least 80% of the stored passages are the model's quoted sentences verified in the paper
-(the rest located); and every stored passage is found in the page it names. The numbers are a pure function of the script,
-so a change to the locator, the quality rules or the grounding that lowers them fails here.
+sentences. The rules (the owner's 90/50/80, as clarified on 2026-11-30): a run is flagged when fewer than 90% of its terms
+carry a passage, or fewer than 50% of its relations have a sentence naming both ends, or ANY PAPER has fewer than 80% of its
+own terms with a passage (the per-paper floor). The suite must raise none of them, and every stored passage must be found in
+the page it names. The numbers are a pure function of the script, so a change to the locator, the quality rules or the
+grounding that lowers them fails here. (Earlier the third figure was read as a share of quoted passages; that share, quoted
+over quoted plus located, only measured the scripted model's fidelity and no rule in the application used it.)
 """
 from __future__ import annotations
 
@@ -17,14 +19,14 @@ import pytest
 
 from app.modules.term_extractor import orchestrator as orch_mod
 from app.modules.term_extractor import passages as P
-from app.modules.term_extractor.orchestrator import Orchestrator
+from app.modules.term_extractor.orchestrator import PAPER_FLOOR_RATIO, Orchestrator, coverage_warnings
 from app.modules.term_extractor.services import Services
 from tests.extraction.test_passage_capture_real_path import FakeMergeIndex, ToolAwareScript, call
 from tests.library.passages_fixtures import make_pdf
 
 TERM_COVERAGE_MIN = 0.90
 RELATION_COVERAGE_MIN = 0.50
-QUOTED_SHARE_MIN = 0.80
+PAPER_TERM_FLOOR = 0.80
 
 # Three papers, two pages each; every sentence is over 120 characters so it stands as a passage on its own.
 PAPERS: dict[str, list[list[str]]] = {
@@ -147,10 +149,12 @@ def test_the_suite_meets_the_coverage_thresholds_and_every_passage_is_in_its_pag
     assert len(terms) == 17 and total["terms"] == 18   # hole mobility is registered in two papers
     term_coverage = total["with_passage"] / total["terms"]
     relation_coverage = total["relations_with_evidence"] / total["relations"]
-    quoted_share = total["quoted"] / (total["quoted"] + total["located"])
     assert term_coverage >= TERM_COVERAGE_MIN, total
     assert relation_coverage >= RELATION_COVERAGE_MIN, total
-    assert quoted_share >= QUOTED_SHARE_MIN, total
+    for name, row in result["passages"]["papers"].items():
+        assert row["with_passage"] / row["terms"] >= PAPER_TERM_FLOOR, (name, row)   # the per-paper floor
+    assert PAPER_FLOOR_RATIO == PAPER_TERM_FLOOR
+    assert coverage_warnings(total, result["passages"]["papers"]) == []              # the application raises none of its warnings
     assert total["uncovered"] == 1 and terms["unseen notion"]["context_snippets"] == []   # the absent term stays uncovered
     assert total["rejected"] == 1                                                           # the paraphrase was rejected, not stored
     pages = {name: P.page_texts(pdf_dir / name) for name in PAPERS}
@@ -165,3 +169,22 @@ def test_the_suite_meets_the_coverage_thresholds_and_every_passage_is_in_its_pag
     located = terms["hole mobility"]["context_snippets"]
     assert any(s.get("kind") == "located" and s["source_paper"] == "alpha.pdf" for s in located)
     assert any(s.get("kind", "quoted") == "quoted" and s["source_paper"] == "gamma.pdf" for s in located)
+
+
+def _row(terms: int, with_passage: int, relations: int = 0, with_evidence: int = 0) -> dict[str, int]:
+    return {"terms": terms, "with_passage": with_passage, "relations": relations, "relations_with_evidence": with_evidence}
+
+
+def test_the_warning_rules_totals_at_90_and_50_and_a_floor_of_80_per_paper():
+    ok = {"a.pdf": _row(10, 10, 4, 2), "b.pdf": _row(10, 8, 4, 2)}
+    total = _row(20, 18, 8, 4)
+    assert coverage_warnings(total, ok) == []                       # 90% of terms, 50% of relations, 80% in the weakest paper: all on the limit
+    low_total = coverage_warnings(_row(20, 17, 8, 4), {"a.pdf": _row(10, 9), "b.pdf": _row(10, 8)})
+    assert len(low_total) == 1 and "17 of 20 terms (85%)" in low_total[0] and "limit 90%" in low_total[0]
+    low_paper = coverage_warnings(_row(20, 18, 8, 4), {"a.pdf": _row(10, 10), "b.pdf": _row(10, 7)})   # the total is fine, one paper is not
+    assert len(low_paper) == 1 and low_paper[0].startswith("b.pdf: only 7 of 10 terms (70%)") and "floor 80% per paper" in low_paper[0]
+    low_relations = coverage_warnings(_row(20, 20, 8, 3), {"a.pdf": _row(20, 20, 8, 3)})
+    assert len(low_relations) == 1 and "3 of 8 relations (38%)" in low_relations[0] and "limit 50%" in low_relations[0]
+    assert coverage_warnings(_row(0, 0), {"empty.pdf": _row(0, 0)}) == []   # no terms, nothing to judge
+    several = coverage_warnings(_row(20, 10, 8, 1), {"a.pdf": _row(10, 5), "b.pdf": _row(10, 5)})
+    assert len(several) == 4                                         # terms total, relations total, and both papers

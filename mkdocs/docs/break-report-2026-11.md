@@ -57,7 +57,7 @@ Each is in the break log with its reasoning; the list here is the index.
 6. A table row counts as `located` in the coverage counts; the snippet carries `kind: table_row`.
 7. No OCR pass for scanned pages; the pages without a text layer are counted and reported.
 8. No relation evidence over table rows.
-9. "80" in 90/50/80 is read as the share of stored passages that are the model's quoted sentence verified in the paper.
+9. ~~"80" in 90/50/80 read as the share of quoted passages~~ — reversed by the owner on 2026-11-30: 80% is the per-paper floor for terms (see the break log).
 10. The real-backend suite runs without a disposable Tiled (Publish to Tiled stays with the T18C/T20B suites) and with
     `F2W_DISCLOSE_SNIPPETS=1`, as the pilot opts in.
 11. `GET /v1/jobs/{id}/stream` is not retired: part of the frozen `/v1` contract; the owner's call.

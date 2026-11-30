@@ -1,6 +1,7 @@
 import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
+  PAPER_FLOOR_RATIO,
   PASSAGE_WARN_RATIO,
   RELATION_WARN_RATIO,
   RECOVERY_REASON_TEXT,
@@ -17,20 +18,22 @@ export function percentOf(part: number, whole: number): number | null {
   return whole > 0 ? Math.round((part / whole) * 100) : null;
 }
 
-/** Names of the papers with terms where fewer than {@link PASSAGE_WARN_RATIO} carry a passage, with their percentage. */
-export function papersUnderThreshold(passages: PassagesBlock): Array<{ name: string; percent: number }> {
+/** Names of the papers with terms where fewer than {@link PAPER_FLOOR_RATIO} carry a passage (the per-paper floor), with their percentage. */
+export function papersUnderFloor(passages: PassagesBlock): Array<{ name: string; percent: number }> {
   return Object.entries(passages.papers)
-    .filter(([, row]) => row.terms > 0 && row.with_passage < PASSAGE_WARN_RATIO * row.terms)
+    .filter(([, row]) => row.terms > 0 && row.with_passage < PAPER_FLOOR_RATIO * row.terms)
     .map(([name, row]) => ({ name, percent: percentOf(row.with_passage, row.terms) ?? 0 }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Papers with relations where fewer than {@link RELATION_WARN_RATIO} have a sentence naming both ends, with their percentage. */
-export function papersUnderRelationThreshold(passages: PassagesBlock): Array<{ name: string; percent: number }> {
-  return Object.entries(passages.papers)
-    .filter(([, row]) => (row.relations ?? 0) > 0 && (row.relations_with_evidence ?? 0) < RELATION_WARN_RATIO * (row.relations ?? 0))
-    .map(([name, row]) => ({ name, percent: percentOf(row.relations_with_evidence ?? 0, row.relations ?? 0) ?? 0 }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+/** Whether fewer than {@link PASSAGE_WARN_RATIO} of the run's terms carry a passage (a run with no terms has nothing to warn about). */
+export function termsUnderTarget(total: PassageCounts): boolean {
+  return total.terms > 0 && total.with_passage < PASSAGE_WARN_RATIO * total.terms;
+}
+
+/** Whether fewer than {@link RELATION_WARN_RATIO} of the run's relations have a sentence naming both ends. */
+export function relationsUnderTarget(total: PassageCounts): boolean {
+  return (total.relations ?? 0) > 0 && (total.relations_with_evidence ?? 0) < RELATION_WARN_RATIO * (total.relations ?? 0);
 }
 
 const relationRow = (counts: PassageCounts) => {
@@ -61,11 +64,14 @@ function Stat({ label, testId, children }: { label: string; testId?: string; chi
 /**
  * Supporting-text coverage of an extraction (`summary.passages`): the terms that carry a passage, how the passages were
  * found (quoted from the model, located by searching the paper), the model sentences that were not found in the paper
- * and the terms left without text, per paper and in total, with a warning line for papers under 90%. All text is plain.
+ * and the terms left without text, per paper and in total. Three warnings, each its own line: fewer than 90% of the run's
+ * terms with a passage, fewer than 50% of its relations with a sentence naming both ends, and any paper under 80% of its own
+ * terms (the per-paper floor). All text is plain.
  */
 export function ExtractionCoverage({ passages }: { passages: PassagesBlock }) {
-  const under = papersUnderThreshold(passages);
-  const relationsUnder = papersUnderRelationThreshold(passages);
+  const underFloor = papersUnderFloor(passages);
+  const termsLow = termsUnderTarget(passages.total);
+  const relationsLow = relationsUnderTarget(passages.total);
   const hasRelations = (passages.total.relations ?? 0) > 0;
   const papers = Object.entries(passages.papers).sort(([a], [b]) => a.localeCompare(b));
   return (
@@ -84,22 +90,29 @@ export function ExtractionCoverage({ passages }: { passages: PassagesBlock }) {
           <Stat label="Relations without">{n(passages.total.relations_without)}</Stat>
         </dl>
       )}
-      {relationsUnder.length > 0 && (
+      {relationsLow && (
         <p role="status" className="flex items-start gap-1 text-xs text-amber-700 dark:text-amber-300" data-testid="relations-warning">
           <TriangleAlert aria-hidden="true" size={14} className="mt-0.5 shrink-0" />
           <span>
-            Under {Math.round(RELATION_WARN_RATIO * 100)}% of the relations have a sentence naming both ends for{' '}
-            {relationsUnder.map(item => `${item.name} (${item.percent}%)`).join(', ')}.
+            Under {Math.round(RELATION_WARN_RATIO * 100)}% of the relations have a sentence naming both ends ({relationRow(passages.total)}).
           </span>
         </p>
       )}
-      {under.length > 0 && (
+      {termsLow && (
         <p role="status" className="flex items-start gap-1 text-xs text-amber-700 dark:text-amber-300" data-testid="passages-warning">
           <TriangleAlert aria-hidden="true" size={14} className="mt-0.5 shrink-0" />
           <span>
-            Under {Math.round(PASSAGE_WARN_RATIO * 100)}% of the terms have supporting text for{' '}
-            {under.map(item => `${item.name} (${item.percent}%)`).join(', ')}. Find supporting text on this page can add
-            more.
+            Under {Math.round(PASSAGE_WARN_RATIO * 100)}% of the terms have supporting text ({row(passages.total)}). Find
+            supporting text on this page can add more.
+          </span>
+        </p>
+      )}
+      {underFloor.length > 0 && (
+        <p role="status" className="flex items-start gap-1 text-xs text-amber-700 dark:text-amber-300" data-testid="papers-warning">
+          <TriangleAlert aria-hidden="true" size={14} className="mt-0.5 shrink-0" />
+          <span>
+            Under {Math.round(PAPER_FLOOR_RATIO * 100)}% of a paper&apos;s own terms have supporting text for{' '}
+            {underFloor.map(item => `${item.name} (${item.percent}%)`).join(', ')}.
           </span>
         </p>
       )}

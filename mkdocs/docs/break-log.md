@@ -47,8 +47,8 @@ run 45713088709). Model calls used so far: **13 of the 400 allowed** (the genera
   coverage entry (covered by the existing route test). The live 200 KB Tiled write and the `read_state` timing ran locally (throwaway
   Tiled 0.2.18): the 200 KB write 19 ms; `read_state` over 101 nodes (one of 200 KB, 100 of 3 KB) 29 ms; after 100 more
   nodes of 20 KB each 62 ms; the double read 128 ms. Recorded on the design page.
-  - Decision taken: "80" in the owner's 90/50/80 is read as the share of stored passages that are the model's quoted sentence
-    verified in the paper (the rest located); the test also requires every stored passage to be found in the page it names.
+  - Decision taken (REVERSED by the owner on 2026-11-30, see the entry below): "80" in the owner's 90/50/80 was read as the
+    share of stored passages that are the model's quoted sentence verified in the paper.
 - **Tier 1 C (in progress at this entry):** the Harvester's "Schema (label only)" is now "Schema to record with the run" with
   help text that says what it does next to "Create or edit a schema".
 - **Tier 2 D (in progress at this entry): the UI contract sweep.** `tests/api_v1/test_ui_contracts.py` drives the real `:local`
@@ -135,3 +135,18 @@ run 45713088709). Model calls used so far: **13 of the 400 allowed** (the genera
   not call it, but it is part of the frozen `/v1` contract pinned by the route tables, the packaging consumer contract and
   the live security tests; retiring it is the owner's call. There is no Harvester stream route to retire (the Harvester
   polls the job logs).
+
+## 2026-11-30 (owner back; three fixes only, everything else held on `forge_merge`)
+
+- **"80" in 90/50/80 corrected.** The owner's rule: warn when fewer than 90% of the run's terms have a passage, or fewer than
+  50% of its relations have evidence, or ANY PAPER has fewer than 80% of its own terms with a passage (a per-paper floor).
+  Built as `coverage_warnings` in `orchestrator.py` (run totals judged once at the end of the run, the floor logged as each
+  paper ends), mirrored on the Extract page as three lines (`passages-warning` for the run's terms, `relations-warning` for
+  the run's relations, `papers-warning` for papers under the floor), pinned by a unit test at the limits and by the suite
+  test, which no longer asserts a quoted share. Before this change the app warned **per paper** at 90% (terms) and at 50%
+  (relations); there was no 80% anywhere in the app.
+  - What the quoted share measured: `quoted / (quoted + located)` over the run's counts, i.e. how often the model's own
+    sentence was found verbatim in the paper (kind `quoted`) rather than the locator's fallback sentence (kind `located`). It
+    measures the extraction model's citation fidelity. Only the suite test read it (`QUOTED_SHARE_MIN`); no application code,
+    UI line, log line, API field, fixture or doc rule depended on it. The `Quoted` and `Located` counters themselves are
+    unchanged and still shown on the run view as information.

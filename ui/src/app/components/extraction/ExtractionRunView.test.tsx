@@ -149,14 +149,15 @@ describe('ExtractionRunView', () => {
     expect(screen.queryByTestId('export-notice')).not.toBeInTheDocument();
   });
 
-  it('shows the supporting-text coverage of the run when the summary carries it, with the 90% warning', () => {
+  it('shows the supporting-text coverage of the run when the summary carries it, with the 90% and per-paper 80% warnings', () => {
     const counts = (terms: number, withPassage: number) => ({
       terms, with_passage: withPassage, quoted: withPassage, located: 0, rejected: 1, uncovered: terms - withPassage,
     });
     setup({ job: job({ state: 'succeeded', summary: summary({ state: 'succeeded', outcome: 'succeeded', passages: {
       total: counts(20, 16), papers: { 'a.pdf': counts(10, 10), 'b.pdf': counts(10, 6) } } }) }) });
     expect(screen.getByTestId('passages-total')).toHaveTextContent('16 of 20 (80%)');
-    expect(screen.getByTestId('passages-warning')).toHaveTextContent('b.pdf (60%)');
+    expect(screen.getByTestId('passages-warning')).toHaveTextContent('Under 90% of the terms have supporting text (16 of 20 (80%))');
+    expect(screen.getByTestId('papers-warning')).toHaveTextContent('b.pdf (60%)');
   });
 
   it('shows no coverage block for a run whose summary has none (an older server)', () => {
@@ -168,6 +169,7 @@ describe('ExtractionRunView', () => {
     setup({ job: job({ state: 'succeeded', summary: summary({ state: 'succeeded', outcome: 'succeeded',
       passages: extractionSummary.passages }) }) });
     expect(screen.getByTestId('passages-total')).toHaveTextContent('6 of 9 (67%)');
-    expect(screen.getByTestId('passages-warning')).toHaveTextContent('a.pdf (67%), b.pdf (67%), c.pdf (67%)');
+    expect(screen.getByTestId('passages-warning')).toHaveTextContent('Under 90% of the terms have supporting text (6 of 9 (67%))');
+    expect(screen.getByTestId('papers-warning')).toHaveTextContent('a.pdf (67%), b.pdf (67%), c.pdf (67%)');
   });
 });

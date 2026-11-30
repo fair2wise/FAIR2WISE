@@ -14,7 +14,7 @@ extracted-bundle KG build keeps the passages of a node that already existed) sta
 
 Status 2026-11-26: steps 1 to 7 of the plan are on `forge_merge` (locator and rules, grounding, located-only relation evidence,
 coverage counters and the Extract page block, the recovery job with its button, the deterministic real-extraction suite test
-with the 90/50/80 thresholds in `tests/extraction/test_passage_suite_thresholds.py`, these docs). Since then: aliases, the
+with the 90/50/80 rules (totals at 90% and 50%, a floor of 80% per paper) in `tests/extraction/test_passage_suite_thresholds.py`, these docs). Since then: aliases, the
 table_row kind, short factual clauses, OCR-tolerant quotes, pages without a text layer, and the searched-and-empty record of
 the recovery job (`recovery_state.json` per bundle, keyed by the paper's sha256 and the rules' revision). The measurements
 below are the ones the plan started from.
@@ -194,8 +194,10 @@ Counters added to the run summary (ints ride through the existing `counters` cha
 per-paper unit result): `terms_total`, `terms_with_passage`, `relations_total`, `relations_with_passage`,
 `passages_quoted`, `passages_located`, `passages_rejected_not_found`, and per paper the same four counts. Shown on the
 Extract page's run view (next to KG growth) and as one plain log line per paper plus a summary line. **Warning
-threshold (proposed):** a warning in the log and on the page when terms with a passage are below 90% of terms, or
-relations with evidence below 50% of relations (built: a log warning per paper and a warning line on the run view), or any paper below 80% of its terms; the figures above justify 90% for
+rules (built; the owner's 90/50/80, as clarified 2026-11-30):** a warning when fewer than 90% of the run's terms have a
+passage, or fewer than 50% of its relations have a sentence naming both ends, or ANY PAPER has fewer than 80% of its own
+terms with a passage (the per-paper floor). The run totals are judged once at the end of the run; the floor is logged as each
+paper ends; the Extract page shows the three as separate lines. The figures above justify 90% for
 terms (90.5% of names are findable, 84% of model calls carry a sentence, and the located fallback covers most of the
 rest), the relation figure is a first guess to revisit after the first real runs. The same counts are written into the
 bundle manifest (`passages` block) so a KG's coverage is visible later.
@@ -204,8 +206,8 @@ bundle manifest (`passages` block) so a KG's coverage is visible later.
 
 - Real extraction in the suite: the real `Orchestrator` and LangGraph tool loop with a scripted model (the seam used by
   `tests/extraction/test_passage_capture_real_path.py`) over a generated 3-paper PDF set with known sentences; the test
-  fails when term coverage is below 90% or relation coverage below 50%, or when any stored passage is not found in its
-  page.
+  fails when term coverage is below 90% or relation coverage below 50% in total, when any paper is below 80% of its own
+  terms, or when any stored passage is not found in its page (a unit test pins the three rules at their limits).
 - Unit tests: locator (every variant above, plus the short-acronym and `(ABBR)` rules), quality rules on the real-paper
   examples, grounding (a rejected model sentence is counted and not stored; a located fallback is marked `located`),
   merging at store and build (counts before and after, per paper), relation evidence round trip through
@@ -339,8 +341,8 @@ About 10 working days. (1) locator and quality rules as one module with the real
 grounding: verify the model's sentence, located fallback, rejected counts, remove the old fallback; (3) relationship
 evidence, located only, through tool, store, build, `kg_to_terms` and the recovery job (built); (4) coverage counters, log lines, warning threshold and
 the Extract page block (built); (5) the recovery job and its button (built); (6) the deterministic real-extraction suite test with the
-thresholds (built: 90% of terms with a passage, 50% of relations with a sentence naming both ends, 80% of stored passages quoted
-and verified, every stored passage found in its page); (7) docs (this page). All seven steps are done.
+rules (built: 90% of the run's terms with a passage, 50% of its relations with a sentence naming both ends, no paper under
+80% of its own terms, every stored passage found in its page); (7) docs (this page). All seven steps are done.
 
 ## Table-heavy and scanned papers (measured 2026-11-25, proposals not built)
 
