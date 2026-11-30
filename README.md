@@ -10,6 +10,8 @@ This repository builds materials-science knowledge graphs from research papers (
 4. Optionally publish an approved JSON snapshot into Tiled Graph through the `/v1/publications` path: on the `:local` image into the container's own Tiled (walk-through: [`mkdocs/docs/local-image.md`](mkdocs/docs/local-image.md)); every other target stays gated at H5. The legacy `splash_links` import is kept only as the legacy editable mode, see [Step 4](#step-4--legacy-import-into-splash_links)
 5. Query the graph via KG-RAG chat (web UI, CLI or Open WebUI)
 
+The reviewer quick start of the GigaScience submission (June 2026) is kept in [docs/gigascience/](docs/gigascience/NOTE.md).
+
 **Optional — automated agent pipeline:** [`app.modules.launchers.f2w_agent`](app/modules/launchers/f2w_agent.py) launches the Academy workflow that answers from the KG when evidence suffices and otherwise searches for papers, requests approval, extracts terms, rebuilds the KG, and re-queries. See **[3-Agent KG-RAG Pipeline](#3-agent-kg-rag-pipeline)**.
 
 ---
