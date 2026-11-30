@@ -527,6 +527,7 @@ class Orchestrator:
         tool_state = getattr(self, "_tool_state", None)
         if tool_state is not None:
             tool_state.paper_pages = None
+        passages.clear_page_caches()   # the per-page caches served this paper only
         row = self.store.run_passage_stats().get(filename) or dict.fromkeys(PASSAGE_COUNTS, 0)
         logger.info(
             "passages %s: %d terms, %d with a passage (%d quoted, %d located), %d sentences rejected, %d uncovered",

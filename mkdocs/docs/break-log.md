@@ -208,3 +208,14 @@ run 45713088709). Model calls used so far: **13 of the 400 allowed** (the genera
   set-variable-wins rule, an `--apply` run whose fetcher logs request lines and URLs (nothing with `://` or a host reaches the logs,
   stdout or stderr), and a pinned table of the twelve documented scripts. The audit of the twelve is in `scripts.md`: only the
   backfill and the doctor resolve directories (the others take them as arguments or need only a key from the pod's own environment).
+- **Find supporting text was quadratic on a paper of more than 512 pages (found while answering "where did the time go", 2026-11-30).**
+  Every term and every relation of a paper walks all its pages in order, and the per-page index cache (`page_index`, `lru_cache`)
+  held 512 pages: with more pages than that every access missed (the classic cyclic-access failure of an LRU). Timed on generated
+  pages (this machine, one core; a term search and a relation search each walk every page): 40 pages 2.3 ms per term and 1.6 ms per
+  relation; 300 pages 19 ms and 11 ms; **600 pages 4,550 ms and 4,540 ms** (900 terms and 9,000 relations: about 11 hours). The cache is
+  now 4,096 pages and every per-page cache is dropped at the end of a paper (`clear_page_caches`, in the job and in the extraction),
+  so memory stays bounded by one paper: 600 pages 38 ms per term and 22 ms per relation (about 4 minutes for the same work).
+  Whether the owner's papers were over 512 pages is not known to me (the 1904 monograph may be); for papers under it the cost is
+  the linear one above (about 0.04 ms per page per relation, so a 9,000-relation KG over 9 papers is minutes, matching "several
+  minutes at one core"). Test: `tests/library/test_page_cache_long_papers.py` counts cache misses on a 700-page book (fails with the
+  old size).

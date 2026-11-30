@@ -296,7 +296,10 @@ class LibraryPassages:
             if sum(len(t.split()) for t in pages) < MIN_TEXT_WORDS:
                 ctx.log(f"{paper}: skipped, {REASON_TEXT[REASON_NO_TEXT]}", level="warning")
                 return {"recovery": {"reason": REASON_NO_TEXT, "text": REASON_TEXT[REASON_NO_TEXT]}}
-            result = self._recover_paper(sc, bundle, terms_path, paper, pages, state=state, sha=sha_by_name.get(paper))
+            try:
+                result = self._recover_paper(sc, bundle, terms_path, paper, pages, state=state, sha=sha_by_name.get(paper))
+            finally:
+                P.clear_page_caches()   # the per-page caches served this paper's searches only
             changed["added"] += (result["located_added"] + result["evidence_added"] + result["publication_terms_corrected"]
                                  + result["aliases_added"])
             ctx.log(f"{paper}: {result['terms']} terms, {result['with_passage_before']} with text before, "

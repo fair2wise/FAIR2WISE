@@ -585,10 +585,24 @@ def _build_index(text: str) -> PageIndex:
     return PageIndex(text, key, index, tuple(sentences))
 
 
-@lru_cache(maxsize=512)
+#: Pages whose :class:`PageIndex` is kept. It must exceed the longest paper searched: every term and relation walks all the pages
+#: of its paper in order, so a cache smaller than the paper misses on every access (a 600-page book cost 4.5 s per term with 512).
+PAGE_INDEX_CACHE_SIZE = 4096
+
+
+@lru_cache(maxsize=PAGE_INDEX_CACHE_SIZE)
 def page_index(page_text: str) -> PageIndex:
     """Return the cached :class:`PageIndex` of a page text (verdicts are computed once per page text)."""
     return _build_index(page_text)
+
+
+def clear_page_caches() -> None:
+    """Drop the per-page caches (call at the end of a paper: they exist to serve one paper's searches, not to grow)."""
+    page_index.cache_clear()
+    table_like_page.cache_clear()
+    _page_words.cache_clear()
+    _locate_cached.cache_clear()
+    _paper_abbr_defined.cache_clear()
 
 
 _REFERENCES_HEADING = re.compile(
