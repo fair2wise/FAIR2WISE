@@ -360,3 +360,42 @@ def test_write_failure_does_not_fail_the_turn(
     with caplog.at_level(logging.WARNING):
         finish_turn()
     assert any("Trace write failed" in record.message for record in caplog.records)
+
+
+PROVIDER_ERRORS = [
+    "Error code: 404 - {'error': 'no route for https://api.cborg.example.org/v1/chat/completions?key=abc'}",
+    "HTTPSConnectionPool(host='api.cborg.example.org', port=443): Max retries exceeded with url: /v1/chat/completions (Caused by NewConnectionError)",
+    "HTTPConnectionPool(host='127.0.0.1', port=11434): Read timed out. (read timeout=60) for http://127.0.0.1:11434/api/chat",
+    "tiled://graphql refused; see wss://stream.example.org/events",
+]
+
+
+@pytest.mark.parametrize("message", PROVIDER_ERRORS)
+def test_no_url_reaches_an_error_message_of_a_trace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, message: str) -> None:
+    """The trace's own error entries and the failed-llm-call entries carry the error's type and no URL, host or path of a provider."""
+    from app.modules.f2w_agent.trace import note_error
+
+    _enable(monkeypatch, tmp_path)
+    open_turn(client_turn_id="turn-urls-1", session_id="s-urls", request={"message": "q"})
+    note_error("RetrievalAgent.query", RuntimeError(message))
+    record_llm_call(label="x", model="m", messages=[{"role": "user", "content": "q"}], response=None,
+                    latency_ms=1.0, error=RuntimeError(message))
+    finish_turn()
+    detail, _ = _detail_and_summary(tmp_path, "turn-urls-1")
+    texts = [detail["errors"][0]["message"], detail["llm_calls"][0]["error"]["message"]]
+    for text in texts:
+        for forbidden in ("://", "cborg.example.org", "stream.example.org", "127.0.0.1", "/v1/chat/completions", "/api/chat", "?key="):
+            assert forbidden not in text, (forbidden, text)
+    assert detail["errors"][0]["type"] == "RuntimeError" and detail["errors"][0]["where"] == "RetrievalAgent.query"
+    assert detail["llm_calls"][0]["error"]["type"] == "RuntimeError"
+
+
+def test_a_message_without_a_url_is_kept_as_it_was(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.modules.f2w_agent.trace import note_error
+
+    _enable(monkeypatch, tmp_path)
+    open_turn(client_turn_id="turn-urls-2", session_id="s-urls", request={"message": "q"})
+    note_error("x", ValueError("page 3 of 12 has no text layer"))
+    finish_turn()
+    detail, _ = _detail_and_summary(tmp_path, "turn-urls-2")
+    assert detail["errors"][0]["message"] == "page 3 of 12 has no text layer"

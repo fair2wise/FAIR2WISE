@@ -65,11 +65,14 @@ at most the length cap); a bad value refuses startup with the rule, never the va
   URL (pinned by `test_generate_route_typed_errors_have_no_key_or_url`).
 - Traces: the new label `kg-alternatives` is in the closed set; the trace payload holds the label and sizes.
 
-**ok**, with the one open point below.
+**ok**; its one open point was closed on 2026-11-30 (below).
 
-## Open for the owner
+## Closed after the owner's answer (2026-11-30)
 
-- The chat's alternative-terms helper and the pending-download interpreter record a failed call through `note_error`, whose
-  text is the exception's message. For an `httpx` transport error that message can name the provider base URL (no query
-  string, no key). That is the existing behaviour of every helper; if the base URL itself must stay out of traces, the fix is
-  one place (`note_error`), not these callers.
+- The trace's error entries (`note_error`) and the failed-llm-call entries carried the exception's message, which for a
+  transport error can name the provider base URL, its host or a request path. Both now go through `scrub_urls`
+  (`app/modules/f2w_agent/trace.py`): every `scheme://...` URL, every `host='...'` argument and every `url: /path` is
+  replaced by a placeholder, and the exception's type and the rest of its words are kept. `tests/test_trace.py` pins four
+  provider-error shapes (an OpenAI-style 404 with a query string, a `requests` connection error, an Ollama timeout, a
+  `tiled://`/`wss://` pair) and the unchanged plain message.
+

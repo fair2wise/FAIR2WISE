@@ -560,7 +560,7 @@ class TurnTrace:
         """Append an error entry with exception type, message and the ``where`` location."""
         entry = {
             "type": type(exc).__name__,
-            "message": str(exc),
+            "message": scrub_urls(str(exc)),
             "where": where,
         }
         with self._lock:
@@ -629,10 +629,26 @@ class TurnTrace:
             self._tokens = []
 
 
+_URL = re.compile(r"\b[A-Za-z][A-Za-z0-9+.-]*://[^\s'\"<>)\]}]+")
+_HOST_ARG = re.compile(r"\bhost=(['\"])[^'\"]*\1")
+_URL_PATH = re.compile(r"\burl:\s*/\S*")
+
+
+def scrub_urls(text: str) -> str:
+    """``text`` with every URL, ``host='...'`` argument and ``url: /path`` of a client library's error removed.
+
+    A provider error can name the provider's base URL, its host or a request path (and a query with a key in it); none of
+    that belongs in a trace or an error message. The exception's type and the rest of its words are kept.
+    """
+    out = _URL.sub("[url]", text)
+    out = _HOST_ARG.sub("host=[host]", out)
+    return _URL_PATH.sub("url: [path]", out)
+
+
 def _error_dict(exc: BaseException | None) -> dict[str, str] | None:
     if exc is None:
         return None
-    return {"type": type(exc).__name__, "message": str(exc)}
+    return {"type": type(exc).__name__, "message": scrub_urls(str(exc))}
 
 
 def parse_citations(answer: str) -> dict[str, list[str]]:
