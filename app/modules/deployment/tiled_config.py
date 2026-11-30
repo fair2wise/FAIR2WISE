@@ -49,6 +49,11 @@ PINNED_TILED_WHEEL = "tiled-0.2.18-py3-none-any.whl"
 PINNED_TILED_WHEEL_SHA256 = "416079d4b5c9acc5498197d48c05a951ee8f7c699ac3b07920ae907a8da7fa06"
 PINNED_TILED_SDIST_SHA256 = "2f3943260c46824b162796fcb8a43c3d02f41205e2ccefc64e365b18b6ec1e27"
 
+#: Versions the external Tiled of the ``local`` profile (the ``als-hub-dev`` image) may expect: the pin, and the
+#: hub's Tiled 0.2.21 (owner decision 2026-11-30), whose graph writes have a dialect in
+#: ``graph.backends.tiled_dialect``. ``PINNED_TILED_VERSION`` and every managed or ALS server are unchanged.
+HUB_TILED_VERSIONS = (PINNED_TILED_VERSION, "0.2.21")
+
 PROFILES = ("local", "als-dev", "als-prod", "test")
 MODES = ("managed", "external")
 #: Modes each profile allows; the first one is the default.
@@ -264,7 +269,8 @@ class ExternalTiledConfig:
 
     def __post_init__(self) -> None:
         validate_external_url(self.profile, self.url)
-        _require_pinned(self.expected_version)
+        if not (self.profile == "local" and self.expected_version in HUB_TILED_VERSIONS):
+            _require_pinned(self.expected_version)
         if self.writer_scheme not in ("Apikey", "Bearer"):
             raise TiledConfigError(f"Unsupported Tiled credential scheme {self.writer_scheme!r}")
 

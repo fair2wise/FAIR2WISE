@@ -101,4 +101,4 @@ def test_0221_refuses_delete_entity_because_the_cascade_is_blind():
     with pytest.raises(ContractError) as exc:
         _client(td.DIALECT_0221, s).delete_entity(row, "g")
     assert exc.value.code is ErrorCode.DENIED and not s.posts
-    _client(td.DIALECT_0218, _Session()).delete_entity(row, "g")   # 0.2.18 keeps its (scanned) delete
+    _client(td.DIALECT_0218, _Session(version="0.2.18")).delete_entity(row, "g")   # 0.2.18 keeps its (scanned) delete

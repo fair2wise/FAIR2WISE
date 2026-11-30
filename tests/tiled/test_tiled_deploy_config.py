@@ -240,3 +240,17 @@ def test_exclusive_private_file_never_truncates_an_existing_key(tmp_path):
         tc.write_private_file(path, "second\n", exclusive=True)
     assert path.read_text(encoding="utf-8") == "first\n"
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_only_the_local_external_tiled_may_expect_the_hubs_version(tmp_path):
+    secret = tmp_path / "k"
+    secret.write_text("abc123\n")
+    secret.chmod(0o600)
+    local = _env(F2W_DEPLOYMENT_PROFILE="local", F2W_TILED_MODE="external", F2W_TILED_URL="http://tiled:8000",
+                 F2W_TILED_WRITER_SECRET_FILE=secret)
+    assert tc.load_tiled_settings({**local, "F2W_TILED_EXPECTED_VERSION": "0.2.21"}).external.expected_version == "0.2.21"
+    with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.18"):
+        tc.load_tiled_settings({**local, "F2W_TILED_EXPECTED_VERSION": "0.2.19"})
+    with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.18"):
+        tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="als-dev", F2W_TILED_EXPECTED_VERSION="0.2.21"))
+    assert tc.PINNED_TILED_VERSION == "0.2.18"
