@@ -192,3 +192,10 @@ run 45713088709). Model calls used so far: **13 of the 400 allowed** (the genera
   scripted judge and chat client: the five turns of the 2026-11-25 session, the two cases of the diagnosis, what the guard still
   catches, the shared source) failed 14 of 19 before the change; the library browser suite has a seventh step on the real retrieval
   agent in JSON mode (questions that share no word with a node name, a misspelled follow-up). T18C: 8 of 14 (was 6).
+- **A declined offer is scoped to its own topic (pilot finding 2, 2026-11-30).** "tell me about plecos" (offer) then "tell me about
+  catfish" answered "you've already indicated you don't want to download a paper on this topic". Cause: the decline memory compared
+  the 4-letter words of the two questions, so "tell" and "about" made them two-thirds alike. Now `_same_topic` compares topic
+  words only (`topic_match.question_topic_words`: no stopwords, a question with no topic word matches nothing), and a new question
+  ends every decline that is not about its topic (`_forget_unrelated_declines`), so the plecos decline is gone after the catfish
+  question. Kept: a rephrase of the declined topic right after the decline is still not offered again. Tests:
+  `tests/demo_qa/test_qa_decline_scope.py` replays both turns through the chat route in JSON mode (failed 2 of 4 before the change).

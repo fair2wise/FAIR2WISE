@@ -112,6 +112,7 @@ from .retrieval_agent import (
     _is_ops_layout_question,
 )
 from .session_memory import SessionMemory
+from .topic_match import question_topic_words
 from .trace import (
     append_annotation,
     append_ui_events,
@@ -4921,26 +4922,34 @@ class AgentPipelineService:
         # Keep the newest MAX_DECLINED_DOWNLOAD_TOPICS declines; oldest are evicted first.
         self.workflow.update(declined_download_topics=declined[-MAX_DECLINED_DOWNLOAD_TOPICS:])
 
-    def _was_download_recently_declined(self, question: str) -> bool:
-        """Return True when the user already said 'no' to a download for a similar topic.
+    @staticmethod
+    def _same_topic(question: str, other: str) -> bool:
+        """Whether two questions are about the same thing: at least half of the shorter one's topic words are in the other.
 
-        Uses word-overlap similarity (≥50 % of the shorter question's 4+-char tokens
-        must appear in the declined topic) to handle minor rephrasing.
+        Only topic words count (:func:`~app.modules.f2w_agent.topic_match.question_topic_words`: no stopwords, so "tell me about" is
+        not a topic), and a question with no topic word is about nothing in particular.
+        """
+        a, b = question_topic_words(question), question_topic_words(other)
+        if not a or not b:
+            return False
+        return len(a & b) / min(len(a), len(b)) >= DECLINED_TOPIC_OVERLAP_MIN
+
+    def _was_download_recently_declined(self, question: str) -> bool:
+        """Return True when the user already said 'no' to a download for the same topic as ``question``.
+
+        The memory is scoped to the declined offer's own topic (:meth:`_same_topic`): a different question never matches.
         """
         declined: list[str] = list(self.workflow.data.get("declined_download_topics") or [])
-        if not declined:
-            return False
-        q_tokens = set(re.findall(r"\w{4,}", question.lower()))
-        if not q_tokens:
-            return False
-        for topic in declined:
-            t_tokens = set(re.findall(r"\w{4,}", topic.lower()))
-            if not t_tokens:
-                continue
-            overlap = len(q_tokens & t_tokens) / min(len(q_tokens), len(t_tokens))
-            if overlap >= DECLINED_TOPIC_OVERLAP_MIN:
-                return True
-        return False
+        return any(self._same_topic(question, topic) for topic in declined)
+
+    def _forget_unrelated_declines(self, question: str) -> None:
+        """A new question ends the declines that are not about its topic (a question with no topic word changes nothing)."""
+        declined: list[str] = list(self.workflow.data.get("declined_download_topics") or [])
+        if not declined or not question_topic_words(question):
+            return
+        kept = [topic for topic in declined if self._same_topic(question, topic)]
+        if len(kept) != len(declined):
+            self.workflow.update(declined_download_topics=kept)
 
     def _normalize_pending_state(self) -> dict[str, Any] | None:
         """Migrate legacy/in-memory pending payloads into durable token state."""
@@ -5923,6 +5932,7 @@ class AgentPipelineService:
         kg_words = self._kg_vocabulary(active_graph_source, list(resolved_files))
         retried_with: list[str] | None = None
 
+        self._forget_unrelated_declines(question)   # a new question ends a decline that is not about its topic
         for round_no in range(1, self.cfg.max_rounds + 1):
             await self._emit(
                 emit,
