@@ -161,11 +161,27 @@ server as they are now, not yet diagnosed to the bottom:
   viewer opens in Force-directed, so the click times out. The helper needs to select Fixed Layout first (the library browser
   suite does).
 - `publications-disclosure.full.ts` D19/O-D2, `tiled.full.ts` UI27/UI19 and `sessions.full.ts` UI13/UI25: an ordinary question
-  (`[quote]`, the Tiled identity question, "Tell me more about Term A") ends in a download offer instead of an answer (the
-  failure screenshot shows the candidate list), so `View Knowledge Graph` never appears or the status is
-  `awaiting_download_decision`. The fake retrieval returns the scripted answer; the JSON-graph guard that decides whether the
-  retrieved nodes address the question (no token overlap with the question) appears to turn it into an insufficient verdict.
-  Not confirmed by tracing.
+  ends in a download offer instead of an answer. **Diagnosed 2026-11-30, from the server's own capture and the real guard
+  functions.** Since 2026-11-23 (`2fd27125`, `c7badbc6`: "JSON is the default KG source") the UI runs the chat in **JSON
+  mode**; the suite was last edited on 2026-10-16, when the default was Splash. In JSON mode `_json_graph_should_search_candidates`
+  (`api.py`) runs after every sufficient verdict: it keeps the answer only when at least one significant word of the question
+  occurs in the ids or names of the **selected** nodes (`_json_graph_nodes_address_question`, even for a genuine sufficient
+  answer); otherwise it discards the answer and runs the candidate search that ends in the offer.
+  - `[quote] what does RSoXS contrast depend on?` and `[tiled] Which samples are on ESAF ...`: the launcher's scripted verdict
+    always selects `matkg:TermA` and `matkg:Other`, whatever the question; no question word occurs in those names, so the guard
+    discards the scripted answer. Working as designed; the scripts do not fit a guard that did not exist in Splash mode.
+  - `Tell me more about Term A` (sessions): the follow-up is rewritten through the model first (`_rewrite_standalone_question`);
+    the suite's fake model answers every prompt with "Synthetic deterministic model text.", so the question the guard sees is
+    that sentence, which shares no word with the selected nodes. A fake-model artifact. On the raw question the guard says yes.
+  - **A real gap behind them, not covered by either browser suite** (reproduced with the real functions, 2026-11-30): the guard
+    reads only ids and names, while retrieval's own off-domain check (`_off_domain` in `retrieval_agent.py`) reads name,
+    description, category and paper title, and neither reads **aliases**. (a) "What does the contrast depend on?" with the
+    selected nodes "domain purity" and "photon energy" and a sufficient, genuine answer: retrieval says on-domain, the guard
+    says the nodes do not address the question, and the chat offers papers instead of the answer. (b) "What do plecos eat?" with
+    one node `Loricariidae` carrying the alias `pleco`: `_off_domain` is true, so the turn answers "The knowledge graph has no
+    information on this question" although the alias retrieval found the node, and the guard would also reject it. The two
+    suites do not reach this: the library browser suite uses questions that share words with the scripted nodes and runs in
+    Splash mode, and this suite's scripts do not overlap their questions.
 - `tiled.full.ts` UI01/UI27 settings: the saved `graph_source` is `json` where the spec expects `splash`.
 
 Fixing the eight is test-side work (helpers and expectations) plus, for the three offer cases, a decision on whether the

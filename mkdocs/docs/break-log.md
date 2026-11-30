@@ -165,3 +165,17 @@ run 45713088709). Model calls used so far: **13 of the 400 allowed** (the genera
   command was never run by an agent.
 - **Correction to the handover:** the pilot does not set `F2W_KG_RELEASE_DIR`; it uses the default
   `<F2W_WORKDIR>/kg_releases`. Only the browser-suite launcher sets it (to the workspace `storage/kg`).
+- **T18C: the three "download offer instead of an answer" tests, diagnosed (nothing changed).** The suite was written when the
+  UI's default KG source was Splash; since 2026-11-23 it is JSON, which activates the JSON-graph guard on every sufficient
+  verdict: the answer is kept only if a significant question word occurs in the ids or names of the selected nodes, else the
+  candidate search and the offer run. Two of the tests (`[quote]`, `[tiled]`) fail because the scripted verdict's nodes never
+  share a word with the question; the third (sessions) because the suite's fake model rewrites the follow-up "Tell me more
+  about Term A" into "Synthetic deterministic model text." before the guard sees it. **The real gap** (reproduced with the real
+  functions, probes in the scratchpad of the session): the guard reads ids and names only, retrieval's `_off_domain` reads
+  names, descriptions, categories and paper titles, and neither reads aliases, so a genuine sufficient answer whose question
+  words are only in descriptions turns into a paper offer, and an alias-only question ("What do plecos eat?" for a node
+  `Loricariidae` with alias `pleco`) is answered as "the KG has no information". The aliases built during the break feed
+  retrieval scoring but not these two checks. Not covered by the real-backend browser suite (Splash mode, overlapping
+  scripted words). Proposed, not built (held for the owner's browser findings): one shared token source (name, id, category,
+  description, paper title, aliases) for `_off_domain` and the guard, regression tests on the exact cases above, and a chat
+  step in the library suite with the real retrieval agent and a scripted judge.
