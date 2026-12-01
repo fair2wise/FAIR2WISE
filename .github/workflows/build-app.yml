@@ -21,9 +21,10 @@
 # No secret is referenced: candidates never receive CBORG, Tiled or any runtime credential, and
 # every check container runs with --network none.
 #
-# The legacy main-branch test job keeps its behaviour; the MkDocs gh-deploy and README tree
-# steps moved into docs-deploy, the only job with a write permission, which runs only on a
-# standalone push to main and never for a pull request or inside the publish workflow.
+# The legacy main-branch test job keeps its behaviour. The MkDocs gh-deploy and README tree steps
+# live in docs-deploy.yml: no job here holds a write permission, because publish-image.yml calls
+# this workflow with `contents: read` and a called workflow may not ask for more than its caller
+# grants (the v0.1.0 publish run failed at parse time on exactly that).
 name: Build and check image candidates
 
 on:
@@ -100,27 +101,6 @@ jobs:
           PY
       - name: Build MkDocs site strictly
         run: mkdocs build --strict -f mkdocs/mkdocs.yml
-
-  docs-deploy:
-    name: Deploy MkDocs to GitHub Pages (push to main only)
-    needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !inputs.publish_candidate
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
-        with: { fetch-depth: 0 }
-      - name: Install pixi (pinned release, sha256-verified)
-        run: scripts/ci/install_pixi.sh
-      - name: Install the locked dev environment (pixi.lock, --locked)
-        run: |
-          pixi install --locked -e dev
-          echo "$PWD/.pixi/envs/dev/bin" >> "$GITHUB_PATH"
-      - name: Build MkDocs site
-        run: mkdocs gh-deploy --force -f mkdocs/mkdocs.yml
-      - name: Update Readme Tree
-        run: python scripts/update_readme_tree.py
 
   image-static-tests:
     name: Image static tests (tests/images, tests/ci)

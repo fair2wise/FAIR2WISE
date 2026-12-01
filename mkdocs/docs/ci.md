@@ -100,3 +100,14 @@ until the workflow is on `main`). The common regressions are caught on the push 
 need a Tiled server (the Tiled-backed tests skip), lint and types, and Vitest. Docs-only commits skip the Python
 tests, so a Markdown file that a test pins is only caught by the next code push. Dockerfile and `docker/` changes are
 covered on the push path by the static tests only; dispatch `build-app.yml` before a release.
+
+## Docs deploy (push to `main` only)
+
+`.github/workflows/docs-deploy.yml`, workflow `Deploy docs to GitHub Pages`: strict MkDocs build, then
+`mkdocs gh-deploy` to the `gh-pages` branch with the job token (`contents: write`, the only write scope in any
+workflow). It used to be a job of `build-app.yml`; it moved out because `publish-image.yml` calls `build-app.yml`
+with `contents: read`, and a called workflow may not ask for more than its caller grants: the first release's
+publish run failed at parse time on that. `tests/ci/test_workflows.py` now checks every reusable-workflow call
+against the caller's permissions. The deploy no longer waits for the legacy test job (a separate workflow cannot
+depend on another without `workflow_run`, which the rules forbid); the branch ruleset on `main` is what keeps
+untested commits off `main`.
