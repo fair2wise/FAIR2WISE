@@ -1834,6 +1834,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#releasing-merge-wait-create-the-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Releasing: merge, wait, create the release
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#on-every-push-and-pull-request-to-forge_merge-and-every-pull-request-into-main" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1893,6 +1904,17 @@
     <span class="md-ellipsis">
       
         Docs deploy (push to main only)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#publish-path-the-merge-push-builds-and-publishes-the-tag-re-tags" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Publish path: the merge push builds and publishes, the tag re-tags
       
     </span>
   </a>
@@ -2481,6 +2503,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#releasing-merge-wait-create-the-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Releasing: merge, wait, create the release
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#on-every-push-and-pull-request-to-forge_merge-and-every-pull-request-into-main" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2547,6 +2580,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#publish-path-the-merge-push-builds-and-publishes-the-tag-re-tags" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Publish path: the merge push builds and publishes, the tag re-tags
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#publish-path-what-the-after-load-verify-checks" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2583,6 +2627,19 @@
 
 
 <h1 id="ci-what-runs-on-a-push-and-what-runs-elsewhere">CI: what runs on a push, and what runs elsewhere<a class="headerlink" href="#ci-what-runs-on-a-push-and-what-runs-elsewhere" title="Permanent link">&para;</a></h1>
+<h2 id="releasing-merge-wait-create-the-release">Releasing: merge, wait, create the release<a class="headerlink" href="#releasing-merge-wait-create-the-release" title="Permanent link">&para;</a></h2>
+<ol>
+<li>Merge the pull request into <code>main</code>. The push builds, checks and publishes the three images for both platforms and moves <code>:local</code>, <code>:als-dev</code> and <code>:als-prod</code>, with no approval step (<code>publish-image.yml</code>).</li>
+<li>Wait for that run to be green. Nothing else is built or pushed anywhere.</li>
+<li>Create the GitHub release with a new tag <code>vX.Y.Z</code> on that merge commit. The tag run re-tags the published digests as <code>vX.Y.Z-&lt;variant&gt;</code>, registry-side, no build, no approval.</li>
+<li>A tag on a commit that was never published fails with the fix in its message: merge first, then tag the merge commit.</li>
+<li>Re-running the tag run is safe: release tags already on the right digests are accepted; one on another digest refuses.</li>
+</ol>
+<p>What still stops a bad release: the required checks on the pull request, the image checks and the after-load verify
+inside the publish run, and the repository variable <code>O06_APPROVED</code> (anything but <code>true</code> stops publishing). To roll
+<code>:als-prod</code> back: Actions → "Publish images and move channels (O06)" → Run workflow with variant <code>als-prod</code>, the previous
+published digest (from that run's <code>release-publication</code> artifact, or <code>sha-&lt;older commit&gt;-als-prod</code>), rollback <code>true</code> and
+a reason; the same dispatch moves <code>:local</code> and <code>:als-dev</code>.</p>
 <p>Commits land directly on <code>forge_merge</code>, so a red run there is the signal. The push path is
 therefore kept to lint, type checks and unit tests, and aims at <strong>under 5 minutes</strong> wall
 clock. Everything slow runs nightly, on dispatch, or on request.</p>
@@ -2772,6 +2829,13 @@ publish run failed at parse time on that. <code>tests/ci/test_workflows.py</code
 against the caller's permissions. The deploy no longer waits for the legacy test job (a separate workflow cannot
 depend on another without <code>workflow_run</code>, which the rules forbid); the branch ruleset on <code>main</code> is what keeps
 untested commits off <code>main</code>.</p>
+<h2 id="publish-path-the-merge-push-builds-and-publishes-the-tag-re-tags">Publish path: the merge push builds and publishes, the tag re-tags<a class="headerlink" href="#publish-path-the-merge-push-builds-and-publishes-the-tag-re-tags" title="Permanent link">&para;</a></h2>
+<p>Images are built and pushed only by the push to <code>main</code> that contains a commit (<code>gate</code> → <code>candidate</code> → <code>publish</code> →
+<code>publish-als-prod</code>). A <code>vX.Y.Z</code> tag runs <code>gate</code> → <code>release-tag</code>: it requires the tagged commit's <code>sha-&lt;commit&gt;-&lt;variant&gt;</code>
+index and per-platform tags to exist and agree, then creates <code>vX.Y.Z-&lt;variant&gt;</code> as a registry re-tag of each index
+digest (<code>scripts/ci/release_tag.py</code>). Nothing is rebuilt: a rebuild is not byte-identical and would meet the
+immutability refusal, which stays as the guard of the merge-push path. GitHub environments: neither <code>ghcr-publish</code> nor
+<code>ghcr-als-prod</code> has a required reviewer (decided 2026-12-01).</p>
 <h2 id="publish-path-what-the-after-load-verify-checks">Publish path: what the after-load verify checks<a class="headerlink" href="#publish-path-what-the-after-load-verify-checks" title="Permanent link">&para;</a></h2>
 <p><code>publish-image.yml</code> loads each platform's tested archive on the amd64 publish runner and verifies the loaded images
 against that platform's release manifest: found by tag, same rootfs layers, same labels (profile, revision and the rest
