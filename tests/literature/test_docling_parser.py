@@ -199,7 +199,7 @@ def test_missing_docling_is_an_import_error_for_the_parse_service(monkeypatch, t
 
 
 @pytest.mark.docling(weights=True)
-def test_real_conversion_of_a_generated_pdf(tmp_path):
+def test_real_conversion_of_a_generated_pdf(tmp_path, docling_parser):
     """Docling's own models read a text PDF: headings, body text and page geometry come through."""
     path = tmp_path / "real.pdf"
     pdf = canvas.Canvas(str(path), pagesize=(PAGE_W, PAGE_H), invariant=1)
@@ -225,7 +225,7 @@ def test_real_conversion_of_a_generated_pdf(tmp_path):
         pdf.drawString(72, PAGE_H - 130 - 14 * i, line)
     pdf.showPage()
     pdf.save()
-    parsed = DoclingParser().parse(path, tmp_path / "work", source_ref=SOURCE)
+    parsed = docling_parser.parse(path, tmp_path / "work", source_ref=SOURCE)
     assert parsed.num_pages == 1 and parsed.pages[0].width == PAGE_W
     assert "Thin films of polymer semiconductors" in parsed.markdown
     assert parsed.parser == "docling" and parsed.parser_version

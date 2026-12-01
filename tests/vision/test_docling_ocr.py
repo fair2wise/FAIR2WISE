@@ -229,7 +229,7 @@ def test_fetch_script_verifies_checkpoints_against_the_registry(tmp_path):
 # --- real Docling OCR (needs the weights fetched at image build) ----------------------------------------------
 
 @pytest.mark.docling(weights="ocr")
-def test_real_docling_ocr_reads_axis_labels_of_a_synthetic_figure():
+def test_real_docling_ocr_reads_axis_labels_of_a_synthetic_figure(docling_ocr_engine):
     try:
         font = ImageFont.load_default(size=22)
     except TypeError:   # pragma: no cover - very old Pillow
@@ -240,7 +240,7 @@ def test_real_docling_ocr_reads_axis_labels_of_a_synthetic_figure():
     for text, xy in labels.items():
         draw.text(xy, text, fill=0, font=font)
     draw.text((200, 20), "q (nm-1)", fill=0, font=font)
-    found = DoclingOcrEngine().detect(np.asarray(img))
+    found = docling_ocr_engine.detect(np.asarray(img))
     by_text = {d.text.strip(): d for d in found}
     for text, (x, y) in labels.items():
         assert text in by_text, (text, sorted(by_text))
