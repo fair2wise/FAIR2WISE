@@ -36,7 +36,9 @@ REPO = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPO / ".github" / "workflows"
 BUILD = WORKFLOWS / "build-app.yml"
 PUBLISH = WORKFLOWS / "publish-image.yml"
+DOCS = WORKFLOWS / "docs-deploy.yml"
 OWNED = (BUILD, PUBLISH)
+LEVEL = {"none": 0, "read": 1, "write": 2}
 VARIANTS = ("local", "als-dev", "als-prod")
 PROPOSAL = REPO / "docs" / "migration" / "reviews" / "H6" / "o06_tag_rules_proposal.md"
 
@@ -179,7 +181,7 @@ def test_no_host_deployment(path: Path) -> None:
 @pytest.mark.parametrize("path", OWNED, ids=lambda p: p.name)
 def test_checkouts_do_not_persist_credentials_where_not_needed(path: Path) -> None:
     for job_id, step in steps(load(path)):
-        if str(step.get("uses", "")).startswith("actions/checkout@") and job_id != "docs-deploy":
+        if str(step.get("uses", "")).startswith("actions/checkout@"):
             assert (step.get("with") or {}).get("persist-credentials") is False, f"{path.name}:{job_id}"
 
 
@@ -195,11 +197,9 @@ def test_build_runs_for_prs_with_read_only_permissions(build: Dict[str, Any]) ->
     assert on["workflow_call"].get("secrets") is None
     assert build["permissions"] == {"contents": "read"}
     for job_id, job in build["jobs"].items():
-        scopes = write_scopes(job.get("permissions"))
-        if scopes:
-            assert scopes == ["contents"], f"{job_id}: unexpected write scopes {scopes}"
-            cond = job.get("if", "")
-            assert "github.event_name == 'push'" in cond and "refs/heads/main" in cond, job_id
+        # No write scope anywhere: publish-image.yml calls this workflow with contents: read, and a called
+        # workflow may not ask for more than its caller grants (the v0.1.0 run failed at parse time on this).
+        assert write_scopes(job.get("permissions")) == [], f"{job_id}: a write scope would break the publish call"
         assert "environment" not in job, f"{job_id}: build jobs need no environment"
         assert "id-token" not in (job.get("permissions") or {})
 
@@ -211,8 +211,7 @@ def test_main_commits_are_built_once_inside_the_publish_call(build: Dict[str, An
     assert "github.event_name != 'push'" in static and "github.ref != 'refs/heads/main'" in static
     assert "inputs.publish_candidate" in static
     assert "if" not in build["jobs"]["build-candidates"], "inherits the skip through needs"
-    for job_id in ("test", "docs-deploy"):
-        assert "!inputs.publish_candidate" in build["jobs"][job_id]["if"], job_id
+    assert "!inputs.publish_candidate" in build["jobs"]["test"]["if"]
 
 
 def test_build_never_logs_in_pushes_or_publishes(build: Dict[str, Any]) -> None:
@@ -309,11 +308,61 @@ def test_publish_joins_both_platforms_into_one_index(publish: Dict[str, Any]) ->
 
 
 def test_main_side_effects_stay_main_only(build: Dict[str, Any]) -> None:
-    deploy = build["jobs"]["docs-deploy"]
-    assert deploy["if"] == ("github.event_name == 'push' && github.ref == 'refs/heads/main' "
-                            "&& !inputs.publish_candidate")
-    test_job = build["jobs"]["test"]
-    assert "gh-deploy" not in "\n".join(s.get("run", "") for s in test_job["steps"])
+    """The Pages deploy lives in docs-deploy.yml (push to main only, its own contents: write); build-app.yml
+    has no job that writes anywhere."""
+    assert "docs-deploy" not in build["jobs"]
+    assert "gh-deploy" not in "\n".join(step.get("run", "") for _, step in steps(build)), "no build job deploys the site"
+    docs = load(DOCS)
+    assert triggers(docs) == {"push": {"branches": ["main"]}}
+    assert "workflow_call" not in triggers(docs), "a called workflow would carry its write scope into the caller"
+    assert docs["permissions"] == {"contents": "read"}
+    assert set(docs["jobs"]) == {"docs-deploy"}
+    deploy = docs["jobs"]["docs-deploy"]
+    assert deploy["if"] == "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+    assert deploy["permissions"] == {"contents": "write"}, "gh-deploy pushes the gh-pages branch; nothing more"
+    assert "id-token" not in deploy["permissions"] and "pages" not in deploy["permissions"]
+    assert "secrets" not in deploy and "environment" not in deploy
+    runs = "\n".join(s.get("run", "") for s in deploy["steps"])
+    assert "mkdocs build --strict" in runs and "mkdocs gh-deploy" in runs
+    assert runs.index("mkdocs build --strict") < runs.index("mkdocs gh-deploy"), "a broken site is never deployed"
+
+
+def _granted(workflow: Dict[str, Any], job: Dict[str, Any]) -> Dict[str, str]:
+    perms = job.get("permissions", workflow.get("permissions"))
+    if perms == "read-all":
+        return {"*": "read"}
+    if perms == "write-all":
+        return {"*": "write"}
+    return dict(perms or {})
+
+
+def _fits(scope: str, level: str, granted: Dict[str, str]) -> bool:
+    have = granted.get(scope, granted.get("*", "none"))
+    return LEVEL[level] <= LEVEL[have]
+
+
+def test_every_reusable_workflow_call_fits_inside_its_callers_permissions() -> None:
+    """GitHub rejects the whole calling workflow at parse time when any job of a called workflow asks for a scope
+    the calling job does not grant (v0.1.0: docs-deploy's contents: write inside build-app.yml, called by
+    publish-image.yml with contents: read; no run, no gate, nothing published). Checked for every
+    ``uses: ./...`` job in every workflow, against the calling job's own permissions block, which must be explicit."""
+    calls = 0
+    for path in sorted(WORKFLOWS.glob("*.y*ml")):
+        caller = load(path)
+        for job_id, job in caller["jobs"].items():
+            uses = str(job.get("uses", ""))
+            if not uses.startswith("./"):
+                continue
+            calls += 1
+            assert "permissions" in job, f"{path.name}:{job_id} calls {uses} without an explicit permissions block"
+            granted = _granted(caller, job)
+            callee = load(REPO / uses)
+            for callee_id, callee_job in callee["jobs"].items():
+                asked = _granted(callee, callee_job)
+                for scope, level in asked.items():
+                    assert _fits(scope, level, granted), (
+                        f"{path.name}:{job_id} grants {granted} but {uses}:{callee_id} asks {scope}: {level}")
+    assert calls == 1, "publish-image.yml -> build-app.yml is the only reusable-workflow call"
 
 
 # ---------------------------------------------------------------- publish-image.yml ------

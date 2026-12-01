@@ -1,0 +1,51 @@
+# Publish the MkDocs site to GitHub Pages after a push to main.
+#
+# Moved out of build-app.yml (release 1 fix). build-app.yml is also called by publish-image.yml
+# (workflow_call), and a called workflow may not ask for more than the calling job grants: the
+# caller grants `contents: read`, so a `contents: write` job inside build-app.yml made the whole
+# publish workflow invalid at parse time (the v0.1.0 run never started). This workflow is only
+# triggered, never called, so its write scope stays with it.
+#
+# `mkdocs gh-deploy` pushes the built site to the gh-pages branch with the job token, and Pages
+# serves that branch; `contents: write` is therefore the only scope needed (`pages: write` and
+# `id-token: write` belong to the artifact-based actions/deploy-pages path, which this is not).
+# scripts/update_readme_tree.py rewrites README.md in the checkout and runs no git command, as
+# before: it commits nothing. The strict build runs first so a broken site is never deployed;
+# the old job also waited for the legacy test job, an ordering a separate workflow cannot keep
+# without workflow_run, which tests/ci/test_workflows.py forbids.
+name: Deploy docs to GitHub Pages
+
+on:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-deploy
+  cancel-in-progress: false
+
+jobs:
+  docs-deploy:
+    name: Deploy MkDocs to GitHub Pages (push to main only)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with: { fetch-depth: 0 }
+      - name: Install pixi (pinned release, sha256-verified)
+        run: scripts/ci/install_pixi.sh
+      - name: Install the locked dev environment (pixi.lock, --locked)
+        run: |
+          pixi install --locked -e dev
+          echo "$PWD/.pixi/envs/dev/bin" >> "$GITHUB_PATH"
+      - name: Build MkDocs site strictly
+        run: mkdocs build --strict -f mkdocs/mkdocs.yml
+      - name: Deploy the site to the gh-pages branch
+        run: mkdocs gh-deploy --force -f mkdocs/mkdocs.yml
+      - name: Update Readme Tree
+        run: python scripts/update_readme_tree.py

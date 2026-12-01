@@ -51,7 +51,7 @@ Each row gives the location, what the source does now, and the change task that 
 | W4 | `.github/workflows/publish-image.yml:38-46` | `build-push-action` with `target: agent`, `push: true`. No `platforms:`, no `setup-qemu`/`setup-buildx` step. | Matrix over `local`/`als-dev`/`als-prod`, with digest capture and a platforms decision (O08) (T24D). |
 | W5 | `.github/workflows/publish-image.yml:32-36` | `docker/metadata-action` defaults: branch/tag/semver tags. `:local`/`:als-*` are not produced. | Explicit tags per variant, plus an immutable commit+variant reference (T24D). |
 | W6 | `.github/workflows/build-app.yml:3-7` | Tests run only for `main` push and PR. | Add `forge_merge` and PRs targeting it (T24D). |
-| W7 | `.github/workflows/build-app.yml:41-46` | `mkdocs gh-deploy` and README tree update, guarded to `main` push. | Keep the guards; never broaden them (T24D). |
+| W7 | `.github/workflows/docs-deploy.yml` (was `build-app.yml:41-46`; moved for the release 1 fix, since `publish-image.yml` calls `build-app.yml` with `contents: read`) | `mkdocs gh-deploy` and README tree update, guarded to `main` push. | Keep the guards; never broaden them (T24D). |
 | W8 | `.github/workflows/build-app.yml:14,16` | `actions/checkout@v4` and `setup-python@v5` are pinned by tag, not SHA. In `publish-image.yml`, the docker actions are SHA-pinned but `checkout@v4` (`:21`) is not. | Pin everything by reviewed SHA (T24D). |
 
 ## 4. Browser and base path
