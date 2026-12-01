@@ -65,7 +65,7 @@ jobs:
       frontend: ${{ steps.paths.outputs.frontend }}
       docs: ${{ steps.paths.outputs.docs }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: { fetch-depth: 0 }
       - name: No .env in the checkout
         run: test ! -e .env
@@ -96,7 +96,7 @@ jobs:
     timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
       - name: Install the locked dev environment (pixi.lock, --locked)
@@ -108,7 +108,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/home"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
             python -m pytest tests/contracts -n auto -m "not slow" -q -p no:cacheprovider --junitxml=contracts.xml
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with: { name: contracts-junit, path: contracts.xml }
 
@@ -126,7 +126,7 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
       - name: Install the locked dev environment (pixi.lock, --locked)
@@ -150,7 +150,7 @@ jobs:
           test -s full.xml || exit "$status"
       - name: Compare with the known-failure set (the gate)
         run: python scripts/ci/compare_known_failures.py full.xml docs/migration/reviews/H0/known_failures.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with: { name: "full-junit-${{ matrix.shard }}", path: full.xml }
 
@@ -166,7 +166,7 @@ jobs:
     timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
       - name: Install the locked dev environment (pixi.lock, --locked)
@@ -188,7 +188,7 @@ jobs:
           isort --check-only app
           mypy
           python scripts/ci/docstring_style.py --check
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with: { name: quality-report, path: quality }
 
@@ -206,7 +206,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
       - name: Install the locked dev environment (pixi.lock, --locked)
@@ -229,7 +229,7 @@ jobs:
             python -m pytest tests/tiled tests/graph tests/graph_import tests/security_live tests/api_v1_live \
               tests/images tests/contracts/legacy_ui/closure \
               -n auto -m "not slow" -q -p no:cacheprovider --junitxml=tiled.xml
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with: { name: tiled-junit, path: tiled.xml }
 
@@ -242,7 +242,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
       - name: Install the locked dev environment (pixi.lock, --locked)
@@ -259,7 +259,7 @@ jobs:
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
             F2W_TILED_PYTHON="$PWD/.pixi/envs/tiled-server/bin/python" \
             python -m pytest tests/operations -n auto -m slow -q -p no:cacheprovider --junitxml=slow.xml
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with: { name: slow-junit, path: slow.xml }
 
@@ -272,7 +272,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
       - name: Install the locked dev environment (pixi.lock, --locked)
@@ -291,7 +291,7 @@ jobs:
           coverage combine 2>/dev/null || true
           coverage report --skip-empty > quality/coverage.txt || true
           tail -n 3 quality/coverage.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with: { name: coverage-report, path: quality }
 
@@ -302,7 +302,7 @@ jobs:
     timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
       - name: Install the locked dev environment (pixi.lock, --locked)
@@ -364,8 +364,8 @@ jobs:
             base: /fair2wise/
             api: /fair2wise/api
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with: { node-version: "${{ env.NODE_VERSION }}", cache: npm, cache-dependency-path: ui/package-lock.json }
       - run: npm ci
       - run: npm test
@@ -382,15 +382,15 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: ui } }
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with: { node-version: "${{ env.NODE_VERSION }}", cache: npm, cache-dependency-path: ui/package-lock.json }
       - run: npm ci
       - run: npx playwright install --with-deps chrome
       # `github` adds an annotation per failure (file, line, message) readable without the logs; `html` feeds the artifact.
       - run: npx playwright test --reporter=line,github,html
         env: { CI: "1" }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: failure()
         with: { name: playwright-report, path: ui/playwright-report }
 
@@ -404,12 +404,12 @@ jobs:
     timeout-minutes: 40
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
       - name: Install the locked dev environment (pixi.lock, --locked)
         run: pixi install --locked -e dev
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with: { node-version: "${{ env.NODE_VERSION }}", cache: npm, cache-dependency-path: ui/package-lock.json }
       - run: npm ci
         working-directory: ui
@@ -422,7 +422,7 @@ jobs:
           F2W_LIVE_PYTHON: ${{ github.workspace }}/.pixi/envs/dev/bin/python
           F2W_LIVE_ARTIFACTS: ${{ runner.temp }}/library-live
         run: ui/node_modules/.bin/playwright test -c tests/e2e/live_backend/library/playwright.library.config.ts --reporter=line,github
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
           name: library-live-screenshots
@@ -430,7 +430,7 @@ jobs:
             ${{ runner.temp }}/library-live/screenshots
             ${{ runner.temp }}/library-live/results.json
             ${{ runner.temp }}/library-live/backend/server.log
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: failure()
         with: { name: library-live-traces, path: "${{ runner.temp }}/library-live/test-results" }
 
@@ -441,7 +441,7 @@ jobs:
     timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
       - name: Install the locked docs environment (pixi.lock, --locked)

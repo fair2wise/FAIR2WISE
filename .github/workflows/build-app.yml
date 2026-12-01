@@ -59,7 +59,7 @@ jobs:
     if: (github.ref == 'refs/heads/main' || github.base_ref == 'main') && !inputs.publish_candidate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: { persist-credentials: false }
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
@@ -110,7 +110,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: { persist-credentials: false }
       - name: No .env in the checkout
         run: test ! -e .env
@@ -145,11 +145,11 @@ jobs:
       PLATFORM: ${{ matrix.platform }}
       ARCH: ${{ matrix.arch }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: { persist-credentials: false }
       - name: No .env in the checkout
         run: test ! -e .env
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: { python-version: "${{ env.PYTHON_VERSION }}" }
       - name: Free runner disk for three images
         run: |
@@ -208,7 +208,7 @@ jobs:
             python -c 'import json,sys; m=json.load(open(sys.argv[1])); print(json.dumps({"platform": m["platform"], "candidate_ok": m["candidate_ok"], "problems": m["problems"], "variants": {k: v["image_id"] for k, v in m["variants"].items()}, "base_image_digests": m["base_image_digests"], "binary_report": (m["binary_report"] or {}).get("path")}, indent=2))' candidate/manifest/release-manifest.json
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()
         with:
           name: release-manifest-${{ matrix.arch }}
@@ -222,7 +222,7 @@ jobs:
           mkdir -p candidate/images
           docker save "$CANDIDATE:local-$ARCH" "$CANDIDATE:als-dev-$ARCH" "$CANDIDATE:als-prod-$ARCH" | gzip -1 > candidate/images/images.tar.gz
           (cd candidate/images && sha256sum images.tar.gz > images.tar.gz.sha256 && cat images.tar.gz.sha256)
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: github.event_name != 'pull_request'
         with:
           name: release-images-${{ matrix.arch }}
