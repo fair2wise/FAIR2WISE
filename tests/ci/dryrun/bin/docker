@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""A `docker` for the publish dry run (tests/ci/test_publish_dry_run.py): the few calls the publish job's step scripts make.
+
+State is one JSON file (F2W_DRYRUN_STATE). F2W_DRYRUN_ID_FORM says what `load` reports as an image id: "config" (the
+config digest, Docker's default store) or "manifest" (another digest, as a daemon with a different image store reports).
+Nothing here touches a network or a real daemon; `login` consumes the password from stdin and never stores it.
+"""
+import hashlib
+import io
+import json
+import os
+import sys
+import tarfile
+
+STATE = os.environ["F2W_DRYRUN_STATE"]
+MANIFEST = "application/vnd.oci.image.manifest.v1+json"
+INDEX = "application/vnd.oci.image.index.v1+json"
+
+
+def sha(data: bytes) -> str:
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def canon(obj) -> bytes:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()
+
+
+def load_state():
+    if os.path.exists(STATE):
+        return json.load(open(STATE))
+    return {"local": {}, "tags": {}, "manifests": {}, "logged_in": False, "calls": []}
+
+
+def save_state(s):
+    json.dump(s, open(STATE, "w"), indent=1, sort_keys=True)
+
+
+def fail(msg, code=1):
+    print(msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def resolve(s, ref):
+    if "@" in ref:
+        d = ref.split("@", 1)[1]
+        return d if d in s["manifests"] else None
+    return s["tags"].get(ref)
+
+
+def main(argv):
+    s = load_state()
+    s["calls"].append(argv)
+    try:
+        if argv[:1] == ["load"]:
+            tar = tarfile.open(fileobj=io.BytesIO(sys.stdin.buffer.read()), mode="r:")
+            members = {m.name: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
+            for entry in json.loads(members["manifest.json"]):
+                config = members[entry["Config"]]
+                cfg = json.loads(config)
+                config_digest = sha(config)
+                other = sha(canon({"config": config_digest, "layers": entry["Layers"]}))
+                image = {"id": config_digest if os.environ.get("F2W_DRYRUN_ID_FORM", "config") == "config" else other,
+                         "config_digest": config_digest, "diff_ids": cfg["rootfs"]["diff_ids"],
+                         "labels": cfg["config"].get("Labels") or {}, "arch": cfg["architecture"],
+                         "tags": list(entry.get("RepoTags") or [])}
+                for tag in image["tags"]:
+                    s["local"][tag] = image
+                    print(f"Loaded image: {tag}")
+            return
+        if argv[:2] == ["image", "inspect"]:
+            out = []
+            for ref in argv[2:]:
+                img = s["local"].get(ref) or fail(f"Error: No such image: {ref}")
+                out.append({"Id": img["id"], "RepoTags": [t for t, i in s["local"].items() if i["id"] == img["id"]],
+                            "RootFS": {"Type": "layers", "Layers": img["diff_ids"]}, "Config": {"Labels": img["labels"]},
+                            "Architecture": img["arch"], "Os": "linux"})
+            print(json.dumps(out))
+            return
+        if argv[:1] == ["login"]:
+            if "--password-stdin" not in argv:
+                fail("dry run: login only with --password-stdin")
+            sys.stdin.read()
+            s["logged_in"] = True
+            print("Login Succeeded")
+            return
+        if argv[:1] == ["logout"]:
+            s["logged_in"] = False
+            return
+        if argv[:1] == ["tag"]:
+            s["local"][argv[2]] = s["local"].get(argv[1]) or fail(f"Error: No such image: {argv[1]}")
+            return
+        if argv[:1] == ["push"]:
+            if not s["logged_in"]:
+                fail("denied: not logged in")
+            img = s["local"].get(argv[1]) or fail(f"Error: No such image: {argv[1]}")
+            platform = {"os": "linux", "architecture": img["arch"]}
+            digest = sha(canon({"config": img["config_digest"], "layers": img["diff_ids"], "platform": platform}))
+            s["manifests"][digest] = {"mediaType": MANIFEST, "platform": platform,
+                                      "image": {"architecture": img["arch"], "os": "linux",
+                                                "config": {"Labels": img["labels"]}, "rootfs": {"diff_ids": img["diff_ids"]}}}
+            s["tags"][argv[1]] = digest
+            print(f"{argv[1]}: digest: {digest}")
+            return
+        if argv[:3] == ["buildx", "imagetools", "inspect"]:
+            digest = resolve(s, argv[3]) or fail(f"ERROR: {argv[3]}: not found")
+            m = s["manifests"][digest]
+            fmt = argv[argv.index("--format") + 1]
+            if fmt == "{{json .Manifest}}":
+                desc = {"digest": digest, "mediaType": m["mediaType"]}
+                if m["mediaType"] == INDEX:
+                    desc["manifests"] = m["manifests"]
+                print(json.dumps(desc))
+            elif fmt == "{{json .Image}}":
+                if m["mediaType"] == INDEX:
+                    print(json.dumps({f"{c['platform']['os']}/{c['platform']['architecture']}":
+                                      s["manifests"][c["digest"]]["image"] for c in m["manifests"]}))
+                else:
+                    print(json.dumps(m["image"]))
+            else:
+                fail(f"dry run: unsupported format {fmt}")
+            return
+        if argv[:3] == ["buildx", "imagetools", "create"]:
+            if not s["logged_in"]:
+                fail("denied: not logged in")
+            tag = argv[argv.index("--tag") + 1]
+            sources = [resolve(s, r) or fail(f"ERROR: {r}: not found") for r in argv[argv.index("--tag") + 2:]]
+            if len(sources) == 1:
+                s["tags"][tag] = sources[0]
+            else:
+                children = sorted(({"digest": d, "platform": s["manifests"][d]["platform"]} for d in sources),
+                                  key=lambda c: c["digest"])
+                digest = sha(canon(children))
+                s["manifests"][digest] = {"mediaType": INDEX, "manifests": children}
+                s["tags"][tag] = digest
+            return
+        if argv[:1] == ["version"]:
+            print("Client: dry run\nServer: dry run")
+            return
+        if argv[:1] == ["info"]:
+            print(f"driver=dryrun server=0 status=[] id_form={os.environ.get('F2W_DRYRUN_ID_FORM', 'config')}")
+            return
+        fail(f"dry run: unsupported docker call: {' '.join(argv)}", 2)
+    finally:
+        save_state(s)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
