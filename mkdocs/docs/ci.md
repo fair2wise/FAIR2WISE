@@ -120,4 +120,8 @@ the build recorded). The daemon's image id is reported, not required: the v0.1.1
 image because the publish runner's daemon gave it another id than the arm64 build runner had recorded, with layers and
 labels unchanged. On any refusal the job uploads `publish-diagnostics` (the loaded inspect output per platform, the
 manifests, the daemon's version and storage driver).
+`tests/ci/test_publish_dry_run.py` runs the real step scripts of the `publish` and `publish-als-prod` jobs against a fake
+daemon and registry (`tests/ci/dryrun/bin`): both id forms, both load orders, login before the first push, the immutable
+tags, the index, the semver tags, the three channel moves, and the diagnostics step on a refused archive. It needs a git
+checkout, so it runs in CI and in the worktree, not in the gate's archive export. GHCR itself is not covered.
 

@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""GNU sha256sum's two uses in the workflows (`sha256sum FILE`, `sha256sum -c LIST`), for hosts without it."""
+import hashlib
+import sys
+
+
+def digest(path):
+    return hashlib.sha256(open(path, "rb").read()).hexdigest()
+
+
+if sys.argv[1:2] == ["-c"]:
+    bad = 0
+    for line in open(sys.argv[2]):
+        expected, _, name = line.strip().partition("  ")
+        ok = digest(name) == expected
+        print(f"{name}: {'OK' if ok else 'FAILED'}")
+        bad += not ok
+    sys.exit(1 if bad else 0)
+for name in sys.argv[1:]:
+    print(f"{digest(name)}  {name}")
