@@ -60,7 +60,7 @@ TD = "tests/tiled/test_tiled_deploy_checks.py"
 TC = "tests/tiled/test_tiled_deploy_config.py"
 TL = "tests/tiled/test_tiled_server_lifecycle.py"
 TK = "tests/tiled/test_tiled_server_cli.py"
-TX = "tests/tiled/test_tiled_capabilities_0218.py"
+TX = "tests/tiled/test_tiled_capabilities.py"
 FP = "tests/vision/test_figure_pipeline.py"
 VK = "tests/vision/test_kernels.py"
 VO = "tests/vision/test_orientation_tables.py"
@@ -722,7 +722,7 @@ ORACLES: Dict[str, Dict[str, Any]] = {
         " landed); rollback of an F2W import on a shared Tiled needs the rehearsal (T13)",
     ),
     "TIL-07": oracle(
-        n(TC, "test_pin_is_exactly_0218", "test_version_override_must_match_pin")
+        n(TC, "test_pin_is_exactly_0221", "test_version_override_must_match_pin")
         + n(TD, "test_probe_environment_rejects_wrong_version_and_app_env")
         + whole(TX),
         "full",
@@ -1197,7 +1197,7 @@ ORACLES: Dict[str, Dict[str, Any]] = {
         " untested until then, audit PC-4; T24E/T28C)",
     ),
     "DEP-02": oracle(
-        n(TC, "test_local_profile_is_managed_on_loopback_8765", "test_pin_is_exactly_0218")
+        n(TC, "test_local_profile_is_managed_on_loopback_8765", "test_pin_is_exactly_0221")
         + n(TL, "test_launch_health_and_capabilities")
         + n(IMD, "test_only_local_bundles_the_managed_tiled_server", "test_tiled_server_pin_is_the_owner_pin_and_hash_checked")
         + n(IMT, "test_managed_tiled_starts_supervised_and_stops_on_sigterm_keeping_data")
