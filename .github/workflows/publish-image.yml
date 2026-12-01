@@ -185,12 +185,31 @@ jobs:
               --manifest "candidate/$arch/manifest/release-manifest.json" --commit "$GITHUB_SHA" --platform "linux/$arch"
             (cd "candidate/$arch/images" && sha256sum -c images.tar.gz.sha256)
             gunzip -c "candidate/$arch/images/images.tar.gz" | docker load
-            docker image inspect "f2w-candidate:local-$arch" "f2w-candidate:als-dev-$arch" "f2w-candidate:als-prod-$arch" > "$RUNNER_TEMP/loaded-$arch.json"
+            docker image inspect "f2w-candidate:local-$arch" "f2w-candidate:als-dev-$arch" "f2w-candidate:als-prod-$arch" > "candidate/$arch/loaded.json"
             python3 scripts/ci/release_manifest.py verify \
               --manifest "candidate/$arch/manifest/release-manifest.json" --commit "$GITHUB_SHA" --platform "linux/$arch" \
-              --inspect "$RUNNER_TEMP/loaded-$arch.json" \
+              --inspect "candidate/$arch/loaded.json" \
               --ref "local=f2w-candidate:local-$arch" --ref "als-dev=f2w-candidate:als-dev-$arch" --ref "als-prod=f2w-candidate:als-prod-$arch"
           done
+      - name: Diagnostics on a refusal (what the daemon loaded, what each manifest recorded, the daemon's store)
+        if: failure()
+        run: |
+          { docker version; docker info --format 'driver={{.Driver}} server={{.ServerVersion}} status={{json .DriverStatus}}'; } > candidate/docker-info.txt 2>&1 || true
+          for arch in amd64 arm64; do
+            if [ -f "candidate/$arch/loaded.json" ]; then
+              python3 -c 'import json,sys; [print(sys.argv[2], i.get("Id"), i.get("RepoTags")) for i in json.load(open(sys.argv[1]))]' "candidate/$arch/loaded.json" "$arch" || true
+            fi
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        if: failure()
+        with:
+          name: publish-diagnostics
+          path: |
+            candidate/docker-info.txt
+            candidate/*/loaded.json
+            candidate/*/manifest/release-manifest.json
+          retention-days: 90
+          if-no-files-found: ignore
       - name: Log in to ghcr.io with the job token
         env:
           GH_TOKEN: ${{ github.token }}

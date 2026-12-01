@@ -390,14 +390,52 @@ def test_manifest_without_untracked_files_records_an_empty_list(tmp_path: Path, 
     assert not any(p.startswith(rm.WARNING_PREFIX) for p in m["problems"])
 
 
+def _loaded(m: Dict[str, Any]) -> List[Dict[str, Any]]:
+    return [{"Id": e["image_id"], "RootFS": {"Layers": list(e["rootfs_layers"])}, "RepoTags": [f"f2w-candidate:{v}"],
+             "Config": {"Labels": dict(e["labels"])}} for v, e in m["variants"].items()]
+
+
 @needs_git
-def test_verify_images_needs_the_tested_ids_and_layers(tmp_path: Path) -> None:
+def test_verify_images_needs_the_tested_layers_labels_and_tags(tmp_path: Path) -> None:
     m = _manifest(tmp_path)
-    loaded = [{"Id": e["image_id"], "RootFS": {"Layers": e["rootfs_layers"]}, "RepoTags": [f"f2w-candidate:{v}"],
-               "Config": {"Labels": {"f2w.profile": v}}} for v, e in m["variants"].items()]
     refs = {v: f"f2w-candidate:{v}" for v in rm.VARIANTS}
-    rm.verify_images(m, loaded, refs)
+    rm.verify_images(m, _loaded(m), refs, commit=m["commit"])
+    loaded = _loaded(m)
     loaded[1]["RootFS"]["Layers"] = [digest("f")]
+    with pytest.raises(rm.ManifestError, match="rootfs layers"):
+        rm.verify_images(m, loaded, refs)
+    loaded = _loaded(m)
+    loaded[0]["Config"]["Labels"]["f2w.profile"] = "als-prod"
+    with pytest.raises(rm.ManifestError, match="profile label"):
+        rm.verify_images(m, loaded, refs)
+    loaded = _loaded(m)
+    loaded[2]["Config"]["Labels"]["org.opencontainers.image.revision"] = "0" * 40
+    with pytest.raises(rm.ManifestError, match="revision label"):
+        rm.verify_images(m, loaded, refs, commit=m["commit"])
+    loaded = _loaded(m)
+    loaded[2]["Config"]["Labels"]["f2w.tiled_mode"] = "managed"      # any other recorded label differs
+    with pytest.raises(rm.ManifestError, match="labels differ"):
+        rm.verify_images(m, loaded, refs)
+    loaded = _loaded(m)
+    loaded[0]["RepoTags"] = ["f2w-candidate:something-else"]
+    with pytest.raises(rm.ManifestError, match="expected exactly one"):
+        rm.verify_images(m, loaded, refs)
+    with pytest.raises(rm.ManifestError, match="no local tag"):
+        rm.verify_images(m, _loaded(m), {"local": "f2w-candidate:local"})
+
+
+@needs_git
+def test_verify_images_accepts_another_image_id_for_the_same_bytes_and_says_so(tmp_path: Path, capsys: Any) -> None:
+    """v0.1.1: the amd64 runner's daemon reported the loaded arm64 als-dev image under an id other than the one the arm64
+    build runner recorded, with identical layers and labels. The id is reported, the bytes decide."""
+    m = _manifest(tmp_path)
+    refs = {v: f"f2w-candidate:{v}" for v in rm.VARIANTS}
+    loaded = _loaded(m)
+    loaded[1]["Id"] = digest("c")
+    rm.verify_images(m, loaded, refs, commit=m["commit"])
+    err = capsys.readouterr().err
+    assert "warning" in err and digest("c") in err and m["variants"]["als-dev"]["image_id"] in err
+    loaded[1]["RootFS"]["Layers"] = loaded[1]["RootFS"]["Layers"][:-1]
     with pytest.raises(rm.ManifestError, match="rootfs layers"):
         rm.verify_images(m, loaded, refs)
 

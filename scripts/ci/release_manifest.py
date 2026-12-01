@@ -444,22 +444,40 @@ def verify_manifest(manifest: Mapping[str, Any], *, commit: str, platform: Optio
 
 
 def verify_images(manifest: Mapping[str, Any], inspected: Sequence[Mapping[str, Any]],
-                  refs: Mapping[str, str]) -> None:
-    """The loaded images (``docker image inspect`` output) are byte-for-byte the tested ones."""
-    by_id = {item.get("Id"): item for item in inspected}
+                  refs: Mapping[str, str], commit: Optional[str] = None) -> None:
+    """The loaded images (``docker image inspect`` output) are the tested ones.
+
+    Each variant is found by its local tag and must have the recorded rootfs layers (the filesystem bytes), the
+    recorded labels (profile, revision and the rest the build saw) and, when ``commit`` is given, that revision. The
+    daemon's image id is reported but not required: the v0.1.1 run refused the arm64 ``als-dev`` image because the
+    amd64 runner's daemon gave a loaded image an id other than the one the arm64 build runner recorded, with the
+    layers and labels unchanged. The archive's sha256 is checked before the load, and the publish and promotion
+    scripts compare layers and labels, never ids.
+    """
     for variant, entry in (manifest.get("variants") or {}).items():
-        item = by_id.get(entry["image_id"])
-        if item is None:
-            raise ManifestError(f"{variant}: tested image {entry['image_id']} is not among the loaded images")
+        ref = refs.get(variant)
+        if not ref:
+            raise ManifestError(f"{variant}: no local tag given to verify")
+        items = [item for item in inspected if ref in (item.get("RepoTags") or [])]
+        if len(items) != 1:
+            raise ManifestError(f"{variant}: {len(items)} loaded images are tagged {ref}, expected exactly one")
+        item = items[0]
         layers = list((item.get("RootFS") or {}).get("Layers") or [])
         if layers != entry["rootfs_layers"]:
             raise ManifestError(f"{variant}: rootfs layers differ from the tested image")
         labels = (item.get("Config") or {}).get("Labels") or {}
         if labels.get("f2w.profile") != variant:
             raise ManifestError(f"{variant}: loaded image has profile label {labels.get('f2w.profile')!r}")
-        ref = refs.get(variant)
-        if ref and ref not in (item.get("RepoTags") or []):
-            raise ManifestError(f"{variant}: loaded image is not tagged {ref}")
+        if commit is not None and labels.get("org.opencontainers.image.revision") != commit:
+            raise ManifestError(f"{variant}: loaded image has revision label "
+                                f"{labels.get('org.opencontainers.image.revision')!r}, not {commit}")
+        recorded = entry.get("labels") or {}
+        if recorded and dict(labels) != dict(recorded):
+            raise ManifestError(f"{variant}: loaded image labels differ from the tested image")
+        if item.get("Id") != entry["image_id"]:
+            print(f"release manifest: warning: {variant}: the daemon reports image id {item.get('Id')} for {ref}; the "
+                  f"build recorded {entry['image_id']} (same layers and labels; the id form depends on the daemon's "
+                  "image store)", file=sys.stderr)
 
 
 def binary_reference(root: Path, rel_path: str) -> Dict[str, Any]:
@@ -591,7 +609,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
             verify_manifest(manifest, commit=args.commit, platform=args.platform)
             if args.inspect:
-                verify_images(manifest, json.loads(args.inspect.read_text(encoding="utf-8")), _pairs(args.ref))
+                verify_images(manifest, json.loads(args.inspect.read_text(encoding="utf-8")), _pairs(args.ref),
+                              commit=args.commit)
             print(f"release manifest ok: {args.commit}")
             return 0
         raise ManifestError(f"unknown command {args.command}")
