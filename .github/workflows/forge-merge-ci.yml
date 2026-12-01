@@ -159,7 +159,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/home"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
             HF_HUB_OFFLINE=1 DEEPEVAL_TELEMETRY_OPT_OUT=YES F2W_SHARD="$SHARD" \
-            python -m pytest -p scripts.ci.pytest_shard -n auto -m "not slow and not docling and not tiled" -q -p no:cacheprovider --junitxml=full.xml; status=$?
+            python -m pytest -p scripts.ci.pytest_shard -n auto -m "not slow and not docling and not tiled" -q -p no:cacheprovider --durations=30 --junitxml=full.xml; status=$?
           test -s full.xml || exit "$status"
       - name: Compare with the known-failure set (the gate)
         run: python scripts/ci/compare_known_failures.py full.xml docs/migration/reviews/H0/known_failures.json
@@ -337,7 +337,7 @@ jobs:
             HF_HUB_OFFLINE=1 DEEPEVAL_TELEMETRY_OPT_OUT=YES F2W_TILED_PYTHON="$PWD/.pixi/envs/tiled-server/bin/python" \
             F2W_SHARD="$SHARD" \
             python -m pytest -p scripts.ci.pytest_shard --ignore=tests/deepeval \
-              -n auto -m "tiled and not slow" -q -p no:cacheprovider --junitxml=tiled.xml
+              -n auto -m "tiled and not slow" -q -p no:cacheprovider --durations=30 --junitxml=tiled.xml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()
         with: { name: "tiled-junit-${{ matrix.shard }}", path: tiled.xml }
