@@ -1,5 +1,13 @@
 # CI: what runs on a push, and what runs elsewhere
 
+## Releasing: merge, wait, create the release
+
+1. Merge the pull request into `main`. The push builds, checks and publishes the three images for both platforms and moves `:local`, `:als-dev` and `:als-prod` (`publish-image.yml`; `:als-prod` waits for the owner's one click in `ghcr-als-prod`).
+2. Wait for that run to be green. Nothing else is built or pushed anywhere.
+3. Create the GitHub release with a new tag `vX.Y.Z` on that merge commit. The tag run re-tags the published digests as `vX.Y.Z-<variant>`, registry-side, no build, no approval.
+4. A tag on a commit that was never published fails with the fix in its message: merge first, then tag the merge commit.
+5. Re-running the tag run is safe: release tags already on the right digests are accepted; one on another digest refuses.
+
 Commits land directly on `forge_merge`, so a red run there is the signal. The push path is
 therefore kept to lint, type checks and unit tests, and aims at **under 5 minutes** wall
 clock. Everything slow runs nightly, on dispatch, or on request.
@@ -111,6 +119,15 @@ publish run failed at parse time on that. `tests/ci/test_workflows.py` now check
 against the caller's permissions. The deploy no longer waits for the legacy test job (a separate workflow cannot
 depend on another without `workflow_run`, which the rules forbid); the branch ruleset on `main` is what keeps
 untested commits off `main`.
+
+## Publish path: the merge push builds and publishes, the tag re-tags
+
+Images are built and pushed only by the push to `main` that contains a commit (`gate` → `candidate` → `publish` →
+`publish-als-prod`). A `vX.Y.Z` tag runs `gate` → `release-tag`: it requires the tagged commit's `sha-<commit>-<variant>`
+index and per-platform tags to exist and agree, then creates `vX.Y.Z-<variant>` as a registry re-tag of each index
+digest (`scripts/ci/release_tag.py`). Nothing is rebuilt: a rebuild is not byte-identical and would meet the
+immutability refusal, which stays as the guard of the merge-push path. GitHub environments: `ghcr-publish` has no
+required reviewer; `ghcr-als-prod` keeps the owner as its one reviewer.
 
 ## Publish path: what the after-load verify checks
 
