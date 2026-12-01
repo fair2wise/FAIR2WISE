@@ -54,6 +54,7 @@ env:
   KG_RAG_FORCE_CPU: "1"
   F2W_SOURCE_RAG: "0"
   F2W_LIVE_TILED: "0"
+  DEEPEVAL_TELEMETRY_OPT_OUT: "YES"  # tests/deepeval imports deepeval; the pytest steps run under env -i, which also names it
 
 jobs:
   guard:
@@ -145,7 +146,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/home"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
-            HF_HUB_OFFLINE=1 F2W_SHARD="$SHARD" \
+            HF_HUB_OFFLINE=1 DEEPEVAL_TELEMETRY_OPT_OUT=YES F2W_SHARD="$SHARD" \
             python -m pytest -p scripts.ci.pytest_shard -n auto -m "not slow" -q -p no:cacheprovider --junitxml=full.xml; status=$?
           test -s full.xml || exit "$status"
       - name: Compare with the known-failure set (the gate)
@@ -302,7 +303,7 @@ jobs:
         run: |
           mkdir -p quality "$RUNNER_TEMP/home"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
-            HF_HUB_OFFLINE=1 F2W_DOCLING_ARTIFACTS_PATH="$RUNNER_TEMP/docling" \
+            HF_HUB_OFFLINE=1 DEEPEVAL_TELEMETRY_OPT_OUT=YES F2W_DOCLING_ARTIFACTS_PATH="$RUNNER_TEMP/docling" \
             python -m pytest -n auto -m "not slow" -q -p no:cacheprovider --cov --cov-report= || true
           coverage combine 2>/dev/null || true
           coverage report --skip-empty > quality/coverage.txt || true
