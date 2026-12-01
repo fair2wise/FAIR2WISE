@@ -1888,6 +1888,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#docs-deploy-push-to-main-only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Docs deploy (push to main only)
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2513,6 +2524,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#docs-deploy-push-to-main-only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Docs deploy (push to main only)
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2719,6 +2741,15 @@ until the workflow is on <code>main</code>). The common regressions are caught o
 need a Tiled server (the Tiled-backed tests skip), lint and types, and Vitest. Docs-only commits skip the Python
 tests, so a Markdown file that a test pins is only caught by the next code push. Dockerfile and <code>docker/</code> changes are
 covered on the push path by the static tests only; dispatch <code>build-app.yml</code> before a release.</p>
+<h2 id="docs-deploy-push-to-main-only">Docs deploy (push to <code>main</code> only)<a class="headerlink" href="#docs-deploy-push-to-main-only" title="Permanent link">&para;</a></h2>
+<p><code>.github/workflows/docs-deploy.yml</code>, workflow <code>Deploy docs to GitHub Pages</code>: strict MkDocs build, then
+<code>mkdocs gh-deploy</code> to the <code>gh-pages</code> branch with the job token (<code>contents: write</code>, the only write scope in any
+workflow). It used to be a job of <code>build-app.yml</code>; it moved out because <code>publish-image.yml</code> calls <code>build-app.yml</code>
+with <code>contents: read</code>, and a called workflow may not ask for more than its caller grants: the first release's
+publish run failed at parse time on that. <code>tests/ci/test_workflows.py</code> now checks every reusable-workflow call
+against the caller's permissions. The deploy no longer waits for the legacy test job (a separate workflow cannot
+depend on another without <code>workflow_run</code>, which the rules forbid); the branch ruleset on <code>main</code> is what keeps
+untested commits off <code>main</code>.</p>
 
 
 
