@@ -1,6 +1,6 @@
-"""T20B: managed lifecycle against real disposable Tiled 0.2.18 servers.
+"""T20B: managed lifecycle against real disposable Tiled 0.2.21 servers.
 
-Skips with a reason unless ``F2W_TILED_PYTHON`` names an isolated tiled[server]==0.2.18
+Skips with a reason unless ``F2W_TILED_PYTHON`` names an isolated tiled[server]==0.2.21
 interpreter (tests/fixtures/tiled_server.py).
 """
 import os
@@ -15,7 +15,7 @@ from app.modules.deployment import tiled_capabilities as caps
 from app.modules.deployment import tiled_config as tc
 from app.modules.deployment import tiled_lifecycle as lc
 
-pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
 
 COUNT = "{ entities(limit: 1000) { id uri } }"
 
@@ -28,7 +28,7 @@ def test_launch_health_and_capabilities(tiled_instance):
     inst = tiled_instance
     assert requests.get(f"{inst.url}/healthz", timeout=5).json() == {"status": "ready"}
     report = inst.server.capabilities
-    assert report.library_version == "0.2.18" and report.writer_principal == "single-user-api-key"
+    assert report.library_version == "0.2.21" and report.writer_principal == "single-user-api-key"
     assert lc.managed_status(inst.config)["state"] == "running"
     # Runs in its own environment, own process group, with nothing ambient.
     assert os.getpgid(inst.server.pid) == inst.server.pid
@@ -42,7 +42,7 @@ def test_launch_health_and_capabilities(tiled_instance):
     assert inst.writer_key not in inst.server.log_path.read_text()
     assert stat.S_IMODE(inst.config.effective_writer_secret_file.stat().st_mode) == 0o600
     # Anonymous callers cannot write or use REST. (Anonymous graph *listing* is NOT blocked
-    # in 0.2.18; see test_tiled_capabilities_0218.py and the evidence file.)
+    # in 0.2.21; see test_tiled_capabilities_0218.py and the evidence file.)
     assert requests.get(f"{inst.url}/api/v1/metadata/", timeout=5).status_code == 401
     body = inst.graphql_raw('mutation { createEntity(input: {entityType: "T", name: "x"}) { id } }',
                             credential=None)
@@ -158,4 +158,4 @@ def test_external_outage_never_starts_a_server(tiled_base, monkeypatch):
 def test_running_server_with_unexpected_version_is_rejected(tiled_session_instance):
     with pytest.raises(caps.TiledUnsupportedVersion) as err:
         caps.check_capabilities(tiled_session_instance.url, expected_version="0.2.19")
-    assert err.value.detail == {"url": tiled_session_instance.url, "found": "0.2.18", "expected": "0.2.19"}
+    assert err.value.detail == {"url": tiled_session_instance.url, "found": "0.2.21", "expected": "0.2.19"}

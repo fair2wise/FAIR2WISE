@@ -1,8 +1,8 @@
 """Version and capability checks against a running Tiled server, and external-mode connect.
 
 Implements checks C1-C4 and C6 of ``docs/adr/tiled-deployment.md`` section 3.4 against the
-pinned ``tiled==0.2.18`` surface (observed in T20B, ``docs/adr/evidence/tiled/
-capabilities_0.2.18.md``):
+pinned ``tiled==0.2.21`` surface (0.2.18 observed in T20B, ``docs/adr/evidence/tiled/
+capabilities_0.2.18.md``; re-checked on 0.2.21 where noted below):
 
 * C1 ``GET /api/v1/`` -> ``library_version`` must equal the pin exactly.
 * C2 ``POST /api/graphql {__typename}`` -> ``Query`` (the graph router is mounted only for
@@ -49,36 +49,31 @@ REQUIRED_QUERIES = ("entity", "entities", "link", "links")
 
 #: Behaviour of the pinned build that introspection cannot reveal (observed in T20B).
 KNOWN_QUIRKS: dict[str, tuple[str, ...]] = {
-    "0.2.18": (
-        # schema.py passes strawberry's UNSET to the store, which checks its own sentinel:
-        # updateEntity/updateLink without accessBlob fail with "Type is not JSON
-        # serializable: UnsetType". Pass accessBlob explicitly (e.g. {} with no policy).
-        "update-requires-accessBlob",
-        # Entities carry no accessBlob output field; links do.
-        "entity-accessBlob-not-readable",
+    "0.2.21": (
+        # Entities carry no readable access field (links do: ``accessTags``); an entity's tags can only be inferred
+        # from who can see it. (0.2.18 had the same limit for ``accessBlob``.)
+        "entity-accessTags-not-readable",
         # No uniqueness on entity uri: two createEntity calls with one uri both succeed.
         "entity-uri-not-unique",
-        # T20C P1/P2: links reference entities with ondelete=CASCADE on both ends (graph/orm.py),
-        # so deleteEntity deletes every attached link, including links of other owners and links
-        # the caller cannot read under TagBasedAccessPolicy.
+        # T20C P1/P2, re-checked on 0.2.21 with a second principal: links reference entities with ondelete=CASCADE on
+        # both ends, so deleteEntity deletes every attached link, including links of other owners and links the
+        # caller cannot read under TagBasedAccessPolicy (F2W's external client therefore refuses delete_entity).
         "deleteEntity-cascades-foreign-links",
-        # T20C P6: _modify_access_blob returns the current blob when no policy is configured, so an
-        # accessBlob change in updateEntity/updateLink is silently ignored (other fields still apply).
-        "accessBlob-update-ignored-without-policy",
     ),
 }
 
 #: Edit-relevant behaviour of the pinned build that introspection cannot reveal (T20C, probes P1-P9 in
-#: ``tests/tiled/test_tiled_edit_facts_0218.py``). Keyed by ``library_version``; an unknown version gets
-#: the fail-closed defaults in :func:`known_behaviour` (cascade assumed, blob updates assumed ineffective).
+#: ``tests/tiled/test_tiled_edit_facts.py``). Keyed by ``library_version``; an unknown version gets
+#: the fail-closed defaults in :func:`known_behaviour` (cascade assumed, tag updates assumed ineffective).
 KNOWN_BEHAVIOUR: dict[str, dict[str, bool]] = {
-    "0.2.18": {
+    "0.2.21": {
         # P1/P2: deleteEntity deletes attached links of every owner (database cascade). The T08D purge
         # therefore reads an entity's links immediately before each delete and refuses on any foreign link.
         "delete_cascades_foreign_links": True,
-        # P6: without an access policy a new accessBlob is silently ignored; with a policy, the policy
-        # decides. F2W sets tags once at creation and never relies on changing them (editing plan 1.2.4).
-        "blob_update_effective": False,
+        # P6, reversed on 0.2.21: an ``accessTags`` change in an update takes effect without an access policy (it
+        # was silently ignored on 0.2.18); the tags must still be defined. F2W sets tags once at creation and never
+        # relies on changing them (editing plan 1.2.4).
+        "blob_update_effective": True,
     },
 }
 FAIL_CLOSED_BEHAVIOUR: dict[str, bool] = {"delete_cascades_foreign_links": True, "blob_update_effective": False}
@@ -139,7 +134,7 @@ class CapabilityReport:
         quirks: :data:`KNOWN_QUIRKS` for this version.
         delete_cascades_foreign_links: ``deleteEntity`` deletes attached links of other owners too
             (T20C P1/P2; ``True`` on 0.2.18 and for unknown builds).
-        blob_update_effective: an ``accessBlob`` change in an update takes effect without an access
+        blob_update_effective: an ``accessTags`` change in an update takes effect without an access
             policy (T20C P6; ``False`` on 0.2.18 and for unknown builds).
         capability_hash: SHA-256 over version and schema surface.
     """

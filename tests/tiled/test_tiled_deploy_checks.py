@@ -27,10 +27,10 @@ QUERIES = ["entity", "entities", "link", "links", "namespaces"]
 
 
 class FakeTiled:
-    """Configurable imitation of the 0.2.18 endpoints used by the checks."""
+    """Configurable imitation of the 0.2.21 endpoints used by the checks."""
 
     def __init__(self):
-        self.version = "0.2.18"
+        self.version = "0.2.21"
         self.graph = True
         self.mutations = list(MUTATIONS)
         self.providers = []
@@ -109,7 +109,7 @@ def fake():
 
 def test_capabilities_pass_and_are_read_only(fake):
     report = caps.check_capabilities(fake.url, credential="goodkey")
-    assert report.library_version == "0.2.18"
+    assert report.library_version == "0.2.21"
     assert report.writer_principal == "single-user-api-key"
     assert report.entity_properties_updatable is False and report.link_properties_updatable is False
     assert report.read_probe == "empty"
@@ -126,7 +126,7 @@ def test_unsupported_version_is_a_clear_error(fake):
     with pytest.raises(caps.TiledUnsupportedVersion) as err:
         caps.check_capabilities(fake.url)
     assert err.value.code == "unsupported_version"
-    assert "0.2.19" in str(err.value) and "0.2.18" in str(err.value)
+    assert "0.2.19" in str(err.value) and "0.2.21" in str(err.value)
 
 
 def test_missing_graph_and_missing_operation(fake):
@@ -198,7 +198,7 @@ def test_probe_environment_rejects_wrong_version_and_app_env(tmp_path):
         lc.probe_environment(_fake_python(tmp_path, "/opt/tiled/venv", "0.2.19"))
     assert err.value.code == "unsupported_version"
     with pytest.raises(lc.TiledEnvironmentError, match="own environment"):
-        lc.probe_environment(_fake_python(tmp_path, sys.prefix, "0.2.18"))
+        lc.probe_environment(_fake_python(tmp_path, sys.prefix, "0.2.21"))
     with pytest.raises(lc.TiledEnvironmentError, match="does not exist"):
         lc.probe_environment(tmp_path / "missing-python")
     # The app interpreter itself has no tiled (pydantic-settings conflict keeps it out).

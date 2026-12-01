@@ -1,4 +1,4 @@
-"""T25C item 1: the real whoami adapter and resolver against disposable Tiled 0.2.18 servers.
+"""T25C item 1: the real whoami adapter and resolver against disposable Tiled 0.2.21 servers.
 
 Binary cases: AUTH-02/AUTH-04 (reader is chat-only, admin gets every capability), AUTH-06
 (service principals and the writer never establish a user), AUTH-07 (expiry, revocation,
@@ -44,7 +44,7 @@ from app.modules.security.tiled_identity import (
 from security_fakes import make_plan
 from tiled_server import tiled_python
 
-pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
 
 
 @pytest.fixture
@@ -87,7 +87,7 @@ def test_admin_gets_every_capability_and_reader_is_chat_only(live_auth, http):
 def test_identity_carries_the_server_version_as_evidence(live_auth, http):
     identity = TiledWhoamiAdapter(live_auth.url, http).whoami(
         _cred(live_auth, access_token(live_auth, "admin")), now=utcnow())
-    assert identity.tiled_library_version == "0.2.18"
+    assert identity.tiled_library_version == "0.2.21"
     assert identity.identity_ids == ("admin",) and identity.principal_type == "user"
 
 
@@ -99,7 +99,7 @@ def test_subject_is_stable_across_sign_ins(live_auth, http):
 
 
 def test_reader_api_key_resolves_to_the_same_user(live_auth, http):
-    """D-T8: per-user API keys exist on 0.2.18 and resolve to the user principal."""
+    """D-T8: per-user API keys exist on 0.2.21 and resolve to the user principal."""
     secret, token = user_api_key(live_auth, "reader")
     port = TiledWhoamiAdapter(live_auth.url, http)
     via_key = port.whoami(_cred(live_auth, secret, scheme="Apikey"), now=utcnow())
@@ -108,7 +108,7 @@ def test_reader_api_key_resolves_to_the_same_user(live_auth, http):
     revoke_user_api_key(live_auth, secret, token)
     with pytest.raises(IdentityRejected) as exc:
         port.whoami(_cred(live_auth, secret, scheme="Apikey"), now=utcnow())
-    assert exc.value.reason == "invalid"  # 0.2.18: "Invalid API key" for revoked and unknown alike
+    assert exc.value.reason == "invalid"  # 0.2.21: "Invalid API key" for revoked and unknown alike
 
 
 # ------------------------------------------------------------------ rejected credentials
@@ -145,7 +145,7 @@ def test_known_expiry_is_refused_without_asking_the_server(live_auth, http):
 
 
 def test_revoked_session_cannot_be_refreshed_and_its_token_lives_until_expiry(live_auth, http):
-    """D-T6 gap on 0.2.18: revoking a session blocks refresh, not the outstanding access token."""
+    """D-T6 gap on 0.2.21: revoking a session blocks refresh, not the outstanding access token."""
     tokens = live_auth.login("reader")
     assert requests.post(f"{live_auth.url}/api/v1/auth/session/revoke",
                          json={"refresh_token": tokens["refresh_token"]}, timeout=10).status_code == 204
@@ -222,7 +222,7 @@ def test_service_principal_and_writer_never_establish_a_user(live_auth, http):
 
 
 def test_role_downgrade_denies_the_next_protected_boundary(live_fresh, http):
-    """0.2.18 has no role-change API: the admin role row is removed in the authn database."""
+    """0.2.21 has no role-change API: the admin role row is removed in the authn database."""
     settings = _settings(live_fresh)
     port = CountingPort(TiledWhoamiAdapter(live_fresh.url, http))
     cache = RoleCheckCache(settings.role_check_max_age)

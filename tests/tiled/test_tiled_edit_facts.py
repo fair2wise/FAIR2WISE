@@ -1,4 +1,4 @@
-"""T20C: the edit-relevant Tiled 0.2.18 facts P1-P9 of ``tiled_graph_editing_plan.md`` section 4.1, pinned.
+"""T20C: the edit-relevant Tiled facts P1-P9, re-checked on 0.2.21 (2026-12-01), of ``tiled_graph_editing_plan.md`` section 4.1, pinned.
 
 Unlike ``test_edit_plan_probes.py`` (observation-only), every test here asserts the fact the editing plan
 and the T08C/T08D importers rely on. On a server where a fact changes, exactly that test fails:
@@ -9,10 +9,11 @@ P2      under ``TagBasedAccessPolicy`` the tag owner's ``deleteEntity`` also del
         owner cannot read (and cannot ``deleteLink`` directly)
 P3      changing an entity's URI (how F2W retires) keeps every link, including foreign ones
 P4      link endpoints cannot change (``UpdateLinkInput`` has no ``objectId``/``subjectId``)
-P5      query surface: ``entities(entityType, limit, offset)`` only; ``links(subjectId, predicate,
-        objectId, ...)``; no batch, transaction or conditional mutation
-P6      an access-blob change is silently ignored without an access policy
-P7      an entity's access blob cannot be read
+P5      query surface: ``entities(entityType, nodePathParts, limit, offset)`` only; ``links(subjectId,
+        predicate, objectId, ...)``; no batch, transaction or conditional mutation
+P6      REVERSED since 0.2.18: an access-tag change on an update takes effect without an access policy
+        (the tag must be defined); 0.2.18 silently ignored it
+P7      an entity's access tags cannot be read (links expose ``accessTags``)
 P8      two real snapshots of one corpus get two graph ids; the per-version importer leaves v1 live
 P9      revising a node in place leaves a foreign link on the retired revision and still verifies
 ACL     tag owner may change the URI of its own tagged entity; a reader may not; admin deletes anything
@@ -42,10 +43,10 @@ pytestmark = pytest.mark.skipif(tiled_python() is None, reason="needs F2W_TILED_
 CE = "mutation($i: CreateEntityInput!) { createEntity(input: $i) { id } }"
 CL = "mutation($i: CreateLinkInput!) { createLink(input: $i) { id } }"
 UE = "mutation($id: ID!, $i: UpdateEntityInput!) { updateEntity(id: $id, input: $i) { id uri name entityType } }"
-UL = "mutation($id: ID!, $i: UpdateLinkInput!) { updateLink(id: $id, input: $i) { id predicate accessBlob } }"
+UL = "mutation($id: ID!, $i: UpdateLinkInput!) { updateLink(id: $id, input: $i) { id predicate accessTags } }"
 DE = "mutation($id: ID!) { deleteEntity(id: $id) }"
 DL = "mutation($id: ID!) { deleteLink(id: $id) }"
-LINK = "query($id: ID!) { link(id: $id) { id subjectId objectId predicate accessBlob } }"
+LINK = "query($id: ID!) { link(id: $id) { id subjectId objectId predicate accessTags } }"
 ENTITY = "query($i: ID!) { entity(id: $i) { id uri entityType incomingLinks { id } outgoingLinks { id } } }"
 
 
@@ -74,10 +75,10 @@ def _e(inst, name, uri, props=None, entity_type="T", **kw):
                                    "properties": props or {}}}, **kw)["createEntity"]["id"]
 
 
-def _l(inst, s, o, pred="p", props=None, blob=None, **kw):
+def _l(inst, s, o, pred="p", props=None, tags=None, **kw):
     body = {"subjectId": s, "predicate": pred, "objectId": o, "properties": props or {}}
-    if blob is not None:
-        body["accessBlob"] = blob
+    if tags is not None:
+        body["accessTags"] = tags
     return inst.graphql(CL, {"i": body}, **kw)["createLink"]["id"]
 
 
@@ -100,7 +101,7 @@ def test_p1_delete_entity_cascades_into_foreign_links_both_directions(inst):
     assert inst.graphql(ENTITY, {"i": forge})["entity"]["id"] == forge, "the foreign entity itself survives"
     # The flag T08D's purge consults encodes exactly this fact.
     assert inst.server.capabilities.delete_cascades_foreign_links is True
-    assert "deleteEntity-cascades-foreign-links" in caps.KNOWN_QUIRKS["0.2.18"]
+    assert "deleteEntity-cascades-foreign-links" in caps.KNOWN_QUIRKS["0.2.21"]
 
 
 # ------------------------------------------------------------------------------------------- P2 ----
@@ -114,9 +115,9 @@ def test_p2_tag_owner_delete_cascades_into_an_admin_link_the_owner_cannot_read(a
     def as_(user):
         return {"credential": tok[user], "scheme": "Bearer"}
 
-    tagged = {"tags": ["f2w_literature"]}
+    tagged = ["f2w_literature"]
     mine = acl.graphql(CE, {"i": {"entityType": "T", "name": "owned", "uri": "f2w:kg/acl/node/p2",
-                                  "accessBlob": tagged}}, **as_("owner"))["createEntity"]["id"]
+                                  "accessTags": tagged}}, **as_("owner"))["createEntity"]["id"]
     other = acl.graphql(CE, {"i": {"entityType": "T", "name": "admin-thing", "uri": "forge:p2"}},
                         **as_("admin"))["createEntity"]["id"]
     admin_link = acl.graphql(CL, {"i": {"subjectId": other, "predicate": "forge:mentions", "objectId": mine}},
@@ -136,11 +137,10 @@ def test_p3_retire_by_uri_and_type_keeps_every_link_including_foreign(inst):
     forge = _e(inst, "forge run", "forge:run/1")
     foreign_in = _l(inst, forge, mine, "forge:mentions")
     foreign_out = _l(inst, mine, forge, "forge:about")
-    inst.graphql(UE, {"id": mine, "i": {"uri": "f2w:kg/demo_v1/retired/b/tag", "entityType": "f2w:Retired",
-                                        "accessBlob": {}}})
+    inst.graphql(UE, {"id": mine, "i": {"uri": "f2w:kg/demo_v1/retired/b/tag", "entityType": "f2w:Retired"}})
     link = inst.graphql(LINK, {"id": foreign_in})["link"]
     assert link == {"id": foreign_in, "subjectId": forge, "objectId": mine, "predicate": "forge:mentions",
-                    "accessBlob": None}
+                    "accessTags": []}
     assert inst.graphql(LINK, {"id": foreign_out})["link"]["objectId"] == forge
     row = inst.graphql(ENTITY, {"i": mine})["entity"]
     assert row["uri"] == "f2w:kg/demo_v1/retired/b/tag" and row["entityType"] == "f2w:Retired"
@@ -159,11 +159,11 @@ def test_p4_link_endpoints_cannot_change(inst):
     link = _l(inst, a, b)
     for field in ("objectId", "subjectId"):
         document = ("mutation($id: ID!) { updateLink(id: $id, input: {" + field + ': "' + c
-                    + '", accessBlob: {}}) { id } }')
+                    + '"}) { id } }')
         body = inst.graphql_raw(document, {"id": link})
         assert f"unknown field '{field}'" in _error(body)
     fields = inst.graphql('query { __type(name: "UpdateLinkInput") { inputFields { name } } }')
-    assert sorted(f["name"] for f in fields["__type"]["inputFields"]) == ["accessBlob", "predicate"]
+    assert sorted(f["name"] for f in fields["__type"]["inputFields"]) == ["accessTags", "predicate"]
     assert inst.graphql(LINK, {"id": link})["link"]["objectId"] == b
     # Incoming links are found through the links(objectId:) filter.
     assert inst.graphql("query($o: ID!) { links(objectId: $o) { id } }", {"o": b})["links"] == [{"id": link}]
@@ -173,7 +173,7 @@ def test_p4_link_endpoints_cannot_change(inst):
 def test_p5_query_surface_has_no_uri_filter_batch_transaction_or_conditional_write(inst):
     q = inst.graphql('{ __type(name: "Query") { fields { name args { name } } } }')["__type"]["fields"]
     args = {f["name"]: sorted(a["name"] for a in f["args"]) for f in q}
-    assert args["entities"] == ["entityType", "limit", "offset"]
+    assert args["entities"] == ["entityType", "limit", "nodePathParts", "offset"]
     assert args["links"] == ["limit", "objectId", "offset", "predicate", "subjectId"]
     assert args["entity"] == ["id"] and args["link"] == ["id"]
     m = inst.graphql('{ __type(name: "Mutation") { fields { name } } }')["__type"]["fields"]
@@ -184,31 +184,31 @@ def test_p5_query_surface_has_no_uri_filter_batch_transaction_or_conditional_wri
 
 
 # ------------------------------------------------------------------------------------------- P6 ----
-def test_p6_access_blob_change_is_silently_ignored_without_a_policy(inst):
+def test_p6_access_tag_change_takes_effect_without_a_policy_but_the_tag_must_be_defined(inst):
     a = _e(inst, "tagme", "x:tagme")
     b = _e(inst, "tagme2", "x:tagme2")
-    link = _l(inst, a, b, blob={"tags": ["f2w_lit_demo"]})
-    upd = inst.graphql(UL, {"id": link, "i": {"accessBlob": {"tags": ["f2w_lit_demo", "f2w_v2"]}}})["updateLink"]
-    assert upd["accessBlob"] == {"tags": ["f2w_lit_demo"]}, "the response shows the old blob"
-    assert inst.graphql(LINK, {"id": link})["link"]["accessBlob"] == {"tags": ["f2w_lit_demo"]}
-    # A predicate change in the same call applies while the blob change does not.
-    upd2 = inst.graphql(UL, {"id": link, "i": {"predicate": "p2", "accessBlob": {"tags": ["zzz"]}}})["updateLink"]
-    assert upd2["predicate"] == "p2" and upd2["accessBlob"] == {"tags": ["f2w_lit_demo"]}
+    link = _l(inst, a, b)
+    assert inst.graphql(LINK, {"id": link})["link"]["accessTags"] == []
+    assert "not defined: ['f2w_v2']" in _error(inst.graphql_raw(UL, {"id": link, "i": {"accessTags": ["f2w_v2"]}}))
+    # `public` is always defined; with no access policy anyone may apply it, and the change is applied (0.2.18 ignored it).
+    upd = inst.graphql(UL, {"id": link, "i": {"accessTags": ["public"]}})["updateLink"]
+    assert upd["accessTags"] == ["public"]
+    upd2 = inst.graphql(UL, {"id": link, "i": {"predicate": "p2", "accessTags": []}})["updateLink"]
+    assert upd2["predicate"] == "p2" and upd2["accessTags"] == []
     reread = inst.graphql(LINK, {"id": link})["link"]
-    assert reread["predicate"] == "p2" and reread["accessBlob"] == {"tags": ["f2w_lit_demo"]}
-    assert inst.server.capabilities.blob_update_effective is False
-    assert "accessBlob-update-ignored-without-policy" in caps.KNOWN_QUIRKS["0.2.18"]
+    assert reread["predicate"] == "p2" and reread["accessTags"] == []
+    assert inst.server.capabilities.blob_update_effective is True
 
 
 # ------------------------------------------------------------------------------------------- P7 ----
-def test_p7_entity_access_blob_is_not_readable(inst):
-    a = _e(inst, "blobless", "x:blobless")
-    body = inst.graphql_raw("query($i: ID!) { entity(id: $i) { accessBlob } }", {"i": a})
-    assert "Cannot query field 'accessBlob' on type 'Entity'" in _error(body)
+def test_p7_entity_access_tags_are_not_readable(inst):
+    a = _e(inst, "tagless", "x:tagless")
+    body = inst.graphql_raw("query($i: ID!) { entity(id: $i) { accessTags } }", {"i": a})
+    assert "Cannot query field 'accessTags' on type 'Entity'" in _error(body)
     fields = inst.graphql('query { __type(name: "Entity") { fields { name } } }')["__type"]["fields"]
-    assert "accessBlob" not in {f["name"] for f in fields}
+    assert not {"accessTags", "accessBlob"} & {f["name"] for f in fields}
     link_fields = inst.graphql('query { __type(name: "Link") { fields { name } } }')["__type"]["fields"]
-    assert "accessBlob" in {f["name"] for f in link_fields}
+    assert "accessTags" in {f["name"] for f in link_fields}
 
 
 # ------------------------------------------------------------------------------------------- ACL ---
@@ -218,13 +218,13 @@ def test_acl_owner_may_retire_own_tagged_entity_reader_may_not_admin_deletes_any
     def raw(user, q, v=None):
         return acl.graphql_raw(q, v, credential=tok[user], scheme="Bearer")
 
-    tagged = {"tags": ["f2w_literature"]}
+    tagged = ["f2w_literature"]
     mine = acl.graphql(CE, {"i": {"entityType": "T", "name": "owned", "uri": "f2w:kg/acl/node/x",
-                                  "accessBlob": tagged}}, credential=tok["owner"], scheme="Bearer")
+                                  "accessTags": tagged}}, credential=tok["owner"], scheme="Bearer")
     mine = mine["createEntity"]["id"]
-    r = raw("owner", UE, {"id": mine, "i": {"uri": "f2w:kg/acl/retired/x/t", "accessBlob": tagged}})
+    r = raw("owner", UE, {"id": mine, "i": {"uri": "f2w:kg/acl/retired/x/t"}})
     assert r.get("data", {}).get("updateEntity", {}).get("uri") == "f2w:kg/acl/retired/x/t", r
-    assert _error(raw("reader", UE, {"id": mine, "i": {"name": "x", "accessBlob": tagged}})) == "Not permitted"
+    assert _error(raw("reader", UE, {"id": mine, "i": {"name": "x"}})) == "Not permitted"
     other = acl.graphql(CE, {"i": {"entityType": "T", "name": "admin-thing", "uri": "forge:acl"}},
                         credential=tok["admin"], scheme="Bearer")["createEntity"]["id"]
     assert raw("admin", DE, {"id": mine})["data"] == {"deleteEntity": True}
