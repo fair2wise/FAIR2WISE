@@ -67,7 +67,7 @@ def test_tiled_server_environment_carries_the_owner_pinned_wheel_hash(lock):
     wheel = [p for p in lock["packages"] if "pypi" in p and p["pypi"].endswith(tiled_config.PINNED_TILED_WHEEL)]
     assert wheel, "the pinned wheel is locked"
     assert {p["sha256"] for p in wheel} == {tiled_config.PINNED_TILED_WHEEL_SHA256}
-    assert wheel[0]["version"] == tiled_config.PINNED_TILED_VERSION == "0.2.18"
+    assert wheel[0]["version"] == tiled_config.PINNED_TILED_VERSION == "0.2.21"
     for platform in PLATFORMS:
         assert "tiled" in _pypi_packages(lock, "tiled-server", platform), platform
 

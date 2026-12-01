@@ -8,7 +8,7 @@ Status: candidate for H4. Built and run only by the owner; nothing here has been
 | --- | --- | --- |
 | `pixi-app`, `frontend-build`, `docs-build`, `frontend` | pixi / node / nginx | T24C: `pixi-app` is pixi 0.84.2 (the version that wrote `pixi.lock`; build stages only); Vite bundle for `/fair2wise`, MkDocs site (pixi `docs` environment), standalone gateway image (compose) |
 | `app-env-build` | `pixi-app` | pixi `default` environment at `/opt/fair2wise/pixi/.pixi/envs/default`, installed `--locked` from `pixi.lock`; fails if torch is a CUDA build |
-| `tiled-server-build` | `pixi-app` | pixi `tiled-server` environment at `/opt/tiled/ws/.pixi/envs/tiled-server`: Tiled 0.2.18 (owner pin O-T1; wheel hash `PINNED_TILED_WHEEL_SHA256` recorded in `pixi.lock`), installed `--locked`, version assert |
+| `tiled-server-build` | `pixi-app` | pixi `tiled-server` environment at `/opt/tiled/ws/.pixi/envs/tiled-server`: Tiled 0.2.21 (owner pin O-T1; wheel hash `PINNED_TILED_WHEEL_SHA256` recorded in `pixi.lock`), installed `--locked`, version assert |
 | `runtime-base` | `${PYTHON_IMAGE}` | the `app-env-build` environment copied in (PATH puts it first), allowlisted code/schemas/tracked KG JSON, UI + docs, gateway template, `docker/entrypoint/`, tini, nginx, uid 10001; no profile |
 | `local` | `runtime-base` | + the Tiled server environment, linked as `/opt/tiled/venv`, `profiles/local.json`, `/var/lib/fair2wise/tiled` mount point |
 | `als-dev` | `runtime-base` | + `profiles/als-dev.json` (`https://tiled-staging.als.lbl.gov`) |
@@ -137,7 +137,7 @@ for t in local als-dev als-prod; do
   docker run --rm --entrypoint id ghcr.io/fair2wise/fair2wise:$t                 # uid=10001
 done
 docker run --rm --entrypoint /opt/tiled/venv/bin/python ghcr.io/fair2wise/fair2wise:local -I -c \
-  'import tiled; print(tiled.__version__)'                                        # 0.2.18
+  'import tiled; print(tiled.__version__)'                                        # 0.2.21
 docker run --rm --entrypoint sh ghcr.io/fair2wise/fair2wise:als-dev -c 'test ! -e /opt/tiled'
 docker run --rm -e F2W_DEPLOYMENT_PROFILE=local ghcr.io/fair2wise/fair2wise:als-prod; echo $?   # 78
 docker run --rm ghcr.io/fair2wise/fair2wise:als-dev; echo $?                       # 78: state not mounted, no F2W_CORS_ORIGINS
@@ -190,7 +190,7 @@ the single source of truth, and `pixi.lock` records the sha256 of every conda pa
 artifact. Both environments that decide image content are installed with `pixi install --locked`,
 which refuses anything the lock does not describe (this replaces `pip --require-hashes`):
 `app-env-build` installs the `default` environment, which `runtime-base` copies in, and
-`tiled-server-build` installs the isolated `tiled-server` environment (Tiled 0.2.18, whose wheel
+`tiled-server-build` installs the isolated `tiled-server` environment (Tiled 0.2.21, whose wheel
 hash `PINNED_TILED_WHEEL_SHA256` is checked against the lock). No pixi binary is in any final
 image except the legacy `agent` target (`splash_links`, separate pixi 0.70.2). CI installs pixi
 with `scripts/ci/install_pixi.sh` (pinned release, sha256-verified). The semantic stack
@@ -205,7 +205,7 @@ bare model name resolves.
 
 `tests/images/` (no Docker): Dockerfile stage graph and content allowlist, simulated build
 context with planted private files, profile/app-validator agreement, the supervisor with fake
-children, preflight, the API wrapper, and (with `F2W_TILED_PYTHON`) a real supervised Tiled 0.2.18.
+children, preflight, the API wrapper, and (with `F2W_TILED_PYTHON`) a real supervised Tiled 0.2.21.
 
 
 ## Semantic retrieval in the images

@@ -1,7 +1,7 @@
 """Static checks of the T24B image targets (no Docker needed).
 
 Acceptance: one shared runtime base and three finals; only ``:local`` has the managed
-Tiled 0.2.18 server (hash-checked); the private corpus is not copied into any layer;
+Tiled 0.2.21 server (hash-checked); the private corpus is not copied into any layer;
 every final runs the supervisor under ``tini`` as a non-root user with a fixed profile.
 """
 
@@ -99,10 +99,10 @@ def _lock_entry(url_fragment: str) -> str:
 
 
 def test_tiled_server_pin_is_the_owner_pin_and_hash_checked():
-    """O-T1: the Tiled server is the owner-pinned 0.2.18 wheel; pixi.lock carries its sha256 and the
+    """O-T1: the Tiled server is the owner-pinned 0.2.21 wheel; pixi.lock carries its sha256 and the
     image installs with --locked, so no other bytes can be installed (AUD-08 / T28C)."""
     version = tiled_config.PINNED_TILED_VERSION
-    assert version == "0.2.18"
+    assert version == "0.2.21"
     assert re.search(r'^tiled = \{ version = "==%s", extras = \["server"\] \}' % re.escape(version), PIXI_TOML, re.M)
     entry = _lock_entry(tiled_config.PINNED_TILED_WHEEL)
     assert f"sha256: {tiled_config.PINNED_TILED_WHEEL_SHA256}" in entry

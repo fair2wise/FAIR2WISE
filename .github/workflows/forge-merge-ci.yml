@@ -194,13 +194,13 @@ jobs:
 
   python-tiled-suites:
     # The ~260 tests behind tests/fixtures/tiled_server.py skip without F2W_TILED_PYTHON.
-    # This job gives them the same isolated tiled[server]==0.2.18 environment as the
+    # This job gives them the same isolated tiled[server]==0.2.21 environment as the
     # :local image (Dockerfile tiled-server-build): the locked pixi `tiled-server` environment,
     # whose pixi.lock entry carries the owner-pinned wheel hash (O-T1, PINNED_TILED_WHEEL_SHA256
     # in app/modules/deployment/tiled_config.py), installed with --locked. Never into the app
     # environment. Servers are disposable 127.0.0.1 instances on ephemeral ports; no central
     # Tiled, no credentials (T28B, AUD-09).
-    name: Tiled-backed suites (disposable 0.2.18 servers)
+    name: Tiled-backed suites (disposable 0.2.21 servers)
     needs: guard
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci full]') || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
     runs-on: ubuntu-latest
@@ -213,14 +213,14 @@ jobs:
         run: |
           pixi install --locked -e dev
           echo "$PWD/.pixi/envs/dev/bin" >> "$GITHUB_PATH"
-      - name: Isolated Tiled 0.2.18 server environment (owner-pinned wheel hash in pixi.lock)
+      - name: Isolated Tiled 0.2.21 server environment (owner-pinned wheel hash in pixi.lock)
         run: |
-          # The server gets its own locked pixi environment (tiled needs pydantic-settings<2.12).
+          # The server gets its own locked pixi environment (Tiled keeps its own pydantic-settings range).
           # pixi.lock records the sha256 of every artifact and --locked refuses any other bytes;
           # the owner pin (O-T1) is asserted against the lock before anything is installed.
-          grep -q "sha256: 416079d4b5c9acc5498197d48c05a951ee8f7c699ac3b07920ae907a8da7fa06" pixi.lock
+          grep -q "sha256: de34646b0d3463cad4849decdec71bb86b3fbb4679be6bd26da9d4665bdc21b5" pixi.lock
           pixi install --locked -e tiled-server
-          "$PWD/.pixi/envs/tiled-server/bin/python" -I -c "import sys, tiled; sys.exit(tiled.__version__ != '0.2.18')"
+          "$PWD/.pixi/envs/tiled-server/bin/python" -I -c "import sys, tiled; sys.exit(tiled.__version__ != '0.2.21')"
       - name: Tiled-backed suites
         run: |
           mkdir -p "$RUNNER_TEMP/home"
@@ -249,10 +249,10 @@ jobs:
         run: |
           pixi install --locked -e dev
           echo "$PWD/.pixi/envs/dev/bin" >> "$GITHUB_PATH"
-      - name: Isolated Tiled 0.2.18 server environment (locked)
+      - name: Isolated Tiled 0.2.21 server environment (locked)
         run: |
           pixi install --locked -e tiled-server
-          "$PWD/.pixi/envs/tiled-server/bin/python" -I -c "import sys, tiled; sys.exit(tiled.__version__ != '0.2.18')"
+          "$PWD/.pixi/envs/tiled-server/bin/python" -I -c "import sys, tiled; sys.exit(tiled.__version__ != '0.2.21')"
       - name: Slow tests
         run: |
           mkdir -p "$RUNNER_TEMP/home"

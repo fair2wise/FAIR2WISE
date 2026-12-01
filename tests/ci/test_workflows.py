@@ -559,7 +559,7 @@ def test_o06_rules_are_approved_and_the_workflow_says_so() -> None:
 
 # ---------------------------------------------------------------- forge-merge-ci.yml ------
 # T28B (audit AUD-09): the validation workflow runs the Tiled-backed suites against the
-# owner-pinned 0.2.18 wheel in an isolated venv, and the full suite is gated by
+# owner-pinned 0.2.21 wheel in an isolated venv, and the full suite is gated by
 # compare_known_failures instead of hiding failures behind ``|| true``.
 FORGE_CI = WORKFLOWS / "forge-merge-ci.yml"
 TILED_SUITES = ("tests/tiled", "tests/graph", "tests/graph_import", "tests/security_live", "tests/api_v1_live",

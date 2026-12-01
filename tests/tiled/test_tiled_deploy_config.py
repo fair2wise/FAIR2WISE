@@ -14,9 +14,9 @@ def _env(**kw):
     return {k: str(v) for k, v in kw.items()}
 
 
-def test_pin_is_exactly_0218():
-    assert tc.PINNED_TILED_VERSION == "0.2.18"
-    assert tc.PINNED_TILED_WHEEL_SHA256 == "416079d4b5c9acc5498197d48c05a951ee8f7c699ac3b07920ae907a8da7fa06"
+def test_pin_is_exactly_0221():
+    assert tc.PINNED_TILED_VERSION == "0.2.21"
+    assert tc.PINNED_TILED_WHEEL_SHA256 == "de34646b0d3463cad4849decdec71bb86b3fbb4679be6bd26da9d4665bdc21b5"
 
 
 @pytest.mark.parametrize("profile,url", [("als-dev", "https://tiled-staging.als.lbl.gov"),
@@ -242,15 +242,16 @@ def test_exclusive_private_file_never_truncates_an_existing_key(tmp_path):
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
-def test_only_the_local_external_tiled_may_expect_the_hubs_version(tmp_path):
+def test_the_local_external_tiled_is_the_pinned_version_only(tmp_path):
     secret = tmp_path / "k"
     secret.write_text("abc123\n")
     secret.chmod(0o600)
     local = _env(F2W_DEPLOYMENT_PROFILE="local", F2W_TILED_MODE="external", F2W_TILED_URL="http://tiled:8000",
                  F2W_TILED_WRITER_SECRET_FILE=secret)
     assert tc.load_tiled_settings({**local, "F2W_TILED_EXPECTED_VERSION": "0.2.21"}).external.expected_version == "0.2.21"
-    with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.18"):
-        tc.load_tiled_settings({**local, "F2W_TILED_EXPECTED_VERSION": "0.2.19"})
-    with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.18"):
-        tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="als-dev", F2W_TILED_EXPECTED_VERSION="0.2.21"))
-    assert tc.PINNED_TILED_VERSION == "0.2.18"
+    assert tc.load_tiled_settings(local).external.expected_version == "0.2.21", "the pin is the default"
+    for other in ("0.2.18", "0.2.19"):
+        with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.21"):
+            tc.load_tiled_settings({**local, "F2W_TILED_EXPECTED_VERSION": other})
+    with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.21"):
+        tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="als-dev", F2W_TILED_EXPECTED_VERSION="0.2.18"))
