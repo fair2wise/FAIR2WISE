@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,11 @@ from typer.testing import CliRunner
 from app.modules.commands import repair_corpus as rc
 
 runner = CliRunner()
+
+
+def _plain(text: str) -> str:
+    """Help text without ANSI styling: on GitHub Actions typer forces colour, and the escape codes split ``--terms`` apart."""
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
 
 
 def term(label: str, *, category: str | None = "Material", papers=("p1",), snippets=("s",), pages=(1,), **extra: Any):
@@ -140,7 +146,8 @@ def _invoke(*args: str):
 
 def test_help_documents_the_options():
     result = _invoke("--help")
-    assert result.exit_code == 0 and "--dry-run" in result.output and "--terms" in result.output
+    text = _plain(result.output)
+    assert result.exit_code == 0 and "--dry-run" in text and "--terms" in text
 
 
 def test_repair_writes_a_repaired_copy_and_never_touches_the_original(tmp_path):

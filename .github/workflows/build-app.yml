@@ -81,7 +81,23 @@ jobs:
           # value every other flake8 run uses; the old 127 override made reports disagree (T27).
           flake8 . --count --exit-zero --max-complexity=10 --statistics
       - name: Test with pytest (parallel; the slow scale tests run in the nightly job)
-        run: pytest -n auto -m "not slow"
+        run: pytest -n auto -m "not slow" --junitxml=legacy-junit.xml
+      - name: Name the failing tests as annotations (readable without the job log)
+        if: failure()
+        run: |
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+
+          if not os.path.exists("legacy-junit.xml"):
+              print("::error::pytest produced no JUnit file")
+          else:
+              for case in ET.parse("legacy-junit.xml").getroot().iter("testcase"):
+                  bad = case.find("failure") if case.find("failure") is not None else case.find("error")
+                  if bad is not None:
+                      detail = " ".join((bad.get("message") or "").split())[:300]
+                      print(f"::error title=failed test::{case.get('classname')}::{case.get('name')} {detail}".replace("\n", " "))
+          PY
       - name: Build MkDocs site strictly
         run: mkdocs build --strict -f mkdocs/mkdocs.yml
 

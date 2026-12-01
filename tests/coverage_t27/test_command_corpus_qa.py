@@ -5,6 +5,7 @@ The terms file is a small synthetic corpus that trips every audit branch; nothin
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,11 @@ from typer.testing import CliRunner
 from app.modules.commands import corpus_qa as qa
 
 runner = CliRunner()
+
+
+def _plain(text: str) -> str:
+    """Help text without ANSI styling: on GitHub Actions typer forces colour, and the escape codes split ``--terms`` apart."""
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
 
 LONG_A = "abcdefghijklmnopqrstuvwxyz abcdef"
 LONG_B = "abcdefghijklmnopqrstuvwxyz abcdeg"
@@ -208,5 +214,5 @@ def test_malformed_json_fails_without_a_report(tmp_path):
 
 
 def test_help_and_bad_options():
-    assert "--terms" in _invoke("--help").output and _invoke("--bogus").exit_code == 2
+    assert "--terms" in _plain(_invoke("--help").output) and _invoke("--bogus").exit_code == 2
     assert Path("storage/terminology/extracted_terms_rsoxs_v1.json") == qa.DEFAULT_TERMS

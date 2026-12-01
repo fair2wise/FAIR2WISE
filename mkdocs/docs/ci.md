@@ -4,7 +4,7 @@ Commits land directly on `forge_merge`, so a red run there is the signal. The pu
 therefore kept to lint, type checks and unit tests, and aims at **under 5 minutes** wall
 clock. Everything slow runs nightly, on dispatch, or on request.
 
-## On every push (and pull request) to `forge_merge`
+## On every push (and pull request) to `forge_merge`, and every pull request into `main`
 
 `.github/workflows/forge-merge-ci.yml`, workflow `forge_merge validation`. A newer push to the
 same ref cancels the older run (`concurrency: ${{ github.workflow }}-${{ github.ref }}`).
@@ -18,6 +18,13 @@ same ref cancels the older run (`concurrency: ${{ github.workflow }}-${{ github.
 | `python-baseline-suite` x3 | the not-slow unit suite, three shards, known-failure gate | 110 to 150 s per shard on 4 workers |
 | `frontend` x2 | Vitest and `vite build` for both base paths | about 90 s |
 | `docs-build` | `mkdocs build --strict` | about 15 s |
+
+A pull request into `main` (release 1) runs the same workflow with every job, including the four that otherwise need
+`[ci full]`, because a pull request event carries no head commit message to read: the base branch decides instead
+(`github.event_name == 'pull_request' && github.base_ref == 'main'`). Pushes to `forge_merge` are unchanged. The nightly
+slow suite stays nightly and dispatch only. `build-app.yml` also runs on that pull request (its legacy test job, the image
+static tests and both image builds, nothing published); when its legacy job fails it prints the failing test names as
+annotations, because the job log needs a login to read.
 
 The sharding is `scripts/ci/pytest_shard.py` (`F2W_SHARD=i/3`, `crc32(test id) % 3`): every test runs
 in exactly one shard. The whole not-slow suite is about 340 s on 4 workers in one job, which is why it is

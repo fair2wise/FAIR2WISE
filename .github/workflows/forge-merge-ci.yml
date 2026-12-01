@@ -2,7 +2,8 @@
 # Tests only: no deployment, publishing, registry, Pages or secrets.
 # CI split (owner pilot task 11): a push runs only lint, type checks and unit tests (target under 5 minutes,
 # the unit suite is sharded three ways); the Tiled-backed suites, Playwright, coverage and the Docling
-# model download run nightly, on workflow_dispatch, or when the head commit message contains "[ci full]".
+# model download run nightly, on workflow_dispatch, when the head commit message contains "[ci full]", or on every pull
+# request into main (a pushed commit has a message to read; a pull request has none, so the base branch decides).
 # Image builds left this branch entirely (build-app.yml). docs/ci.md lists every moved job.
 # Plan: docs/migration/ui_contracts/ci_plan.md
 name: forge_merge validation
@@ -11,7 +12,7 @@ on:
   push:
     branches: [ forge_merge ]
   pull_request:
-    branches: [ forge_merge ]
+    branches: [ forge_merge, main ]
   workflow_dispatch: {}
   schedule:
     - cron: "17 6 * * *"  # nightly: the full-size scale tests (job python-slow-suite)
@@ -201,7 +202,7 @@ jobs:
     # Tiled, no credentials (T28B, AUD-09).
     name: Tiled-backed suites (disposable 0.2.18 servers)
     needs: guard
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci full]') }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci full]') || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -267,7 +268,7 @@ jobs:
     # and the coverage run (report only; serial before, now xdist). Nightly, dispatch or "[ci full]".
     name: Docling-backed tests and coverage (nightly)
     needs: guard
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci full]') }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci full]') || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -376,7 +377,7 @@ jobs:
   playwright-mocked:
     name: Existing Playwright suite (mocked backend)
     needs: guard
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci full]') }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci full]') || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
     timeout-minutes: 30
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: ui } }
@@ -399,7 +400,7 @@ jobs:
     # (the harness blocks every socket), no Tiled. Nightly, dispatch or "[ci full]", like the other browser suites.
     name: Real-backend browser smoke (library, generated papers)
     needs: guard
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci full]') }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci full]') || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
     timeout-minutes: 40
     runs-on: ubuntu-latest
     steps:
