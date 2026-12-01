@@ -1,35 +1,33 @@
 #!/usr/bin/env python3
-import logging
-import obonet
+"""Look up chemical entities in a local ChEBI OBO file by label or synonym."""
 import sys
-from typing import Optional, Dict, Any, List
+from typing import Any
 
-logger = logging.getLogger(__name__)
+import obonet
 
 
-def load_chebi_obo(obo_path: str):
-    """
-    Loads the ChEBI OBO into a networkx graph using obonet.
-    Returns None if the file is missing or unreadable (logs a warning).
+def load_chebi_obo(obo_path: str) -> Any:  # noqa: ANN401  # Any: networkx graph (untyped)
+    """Load the ChEBI OBO into a networkx graph using obonet.
+
+    Each node is keyed by its OBO ID (e.g. 'CHEBI:15377'),
+    and node attributes include everything from the OBO (name, def, synonym, xref, property_value, etc.).
     """
     try:
-        return obonet.read_obo(obo_path)
-    except Exception as exc:
-        logger.warning("Failed to load OBO file '%s': %s", obo_path, exc)
-        return None
-
+        graph = obonet.read_obo(obo_path)
+        return graph
+    except Exception as e:
+        print(f"Failed to load OBO file '{obo_path}': {e}", file=sys.stderr)  # noqa: T201 - standalone script output (plain script, no package context)
+        raise FileNotFoundError(f"Failed to load OBO file '{obo_path}': {e}") from e
 
 # ──────────────────────────────────────────────────────────────────────────────
 class ChebiOboLookup:
+    """Case-insensitive name/synonym index over a ChEBI OBO graph."""
+
     def __init__(self, obo_path: str):
         self.graph = load_chebi_obo(obo_path)
-        if self.graph is None:
-            raise FileNotFoundError(
-                f"ChEBI ontology not found or unreadable: {obo_path}"
-            )
 
         # Build a lookup index from lowercase name + synonyms → node ID
-        self.name_index: Dict[str, str] = {}
+        self.name_index: dict[str, str] = {}
         for node_id, attrs in self.graph.nodes(data=True):
             # 1) Index the primary label
             name = attrs.get("name")
@@ -43,9 +41,9 @@ class ChebiOboLookup:
                     syn_text = parts[1].strip().lower()
                     self.name_index[syn_text] = node_id
 
-    def lookup(self, query: str) -> Optional[Dict[str, Any]]:
-        """
-        Lookup a chemical by exact label or synonym (case-insensitive).
+    def lookup(self, query: str) -> dict[str, Any] | None:
+        """Look up a chemical by exact label or synonym (case-insensitive).
+
         Returns all metadata if found, else None.
         """
         q = query.strip().lower()
@@ -54,9 +52,10 @@ class ChebiOboLookup:
             return None
         return self._extract(node_id)
 
-    def _extract(self, node_id: str) -> Dict[str, Any]:
-        """
-        Given a ChEBI OBO ID (e.g. 'CHEBI:15377'), extract:
+    def _extract(self, node_id: str) -> dict[str, Any]:
+        """Extract metadata for a ChEBI OBO ID (e.g. 'CHEBI:15377').
+
+        The returned dict contains:
           - name
           - definition
           - synonyms
@@ -69,10 +68,10 @@ class ChebiOboLookup:
         """
         attrs = self.graph.nodes[node_id]
 
-        def first_or_none(lst: List[str]) -> Optional[str]:
+        def first_or_none(lst: list[str]) -> str | None:
             return lst[0] if lst else None
 
-        data: Dict[str, Any] = {}
+        data: dict[str, Any] = {}
         data["chebi_id"] = node_id
         data["name"] = attrs.get("name", "—")
 
@@ -85,7 +84,7 @@ class ChebiOboLookup:
             data["definition"] = raw_def or "—"
 
         # ── parse synonyms ──
-        syns: List[str] = []
+        syns: list[str] = []
         for syn in attrs.get("synonym", []):
             parts = syn.split('"')
             if len(parts) >= 2:
@@ -94,7 +93,7 @@ class ChebiOboLookup:
 
         # ── parse property_value triples ──
         # ChEBI uses PURLs like http://purl.obolibrary.org/obo/chebi/formula, /mass, /charge, /inchi, /inchikey, /smiles, /monoisotopicmass, etc.
-        prop_map: Dict[str, str] = {
+        prop_map: dict[str, str | None] = {
             "formula": None,
             "mass": None,
             "charge": None,
@@ -103,7 +102,7 @@ class ChebiOboLookup:
             "smiles": None,
         }
         for pv in attrs.get("property_value", []):
-            # Each pv is like:
+            # Each pv is like: 
             #   'http://purl.obolibrary.org/obo/chebi/formula "C" xsd:string'
             # or 'http://purl.obolibrary.org/obo/chebi/charge "0"^^xsd:string', etc.
             parts = pv.split()
@@ -132,7 +131,7 @@ class ChebiOboLookup:
         data["smiles"]   = prop_map["smiles"]
 
         # ── roles (outgoing edge labeled 'has_role') ──
-        roles: List[str] = []
+        roles: list[str] = []
         for _, v, key, _ in self.graph.out_edges(node_id, data=True, keys=True):
             if key == "has_role":
                 roles.append(v)
@@ -143,7 +142,7 @@ class ChebiOboLookup:
         data["parents"] = parents or []
 
         # ── other relationships (edges excluding is_a and has_role) ──
-        all_rels: Dict[str, List[str]] = {}
+        all_rels: dict[str, list[str]] = {}
         for _, v, key, _ in self.graph.out_edges(node_id, data=True, keys=True):
             if key in ("is_a", "has_role"):
                 continue
@@ -151,7 +150,7 @@ class ChebiOboLookup:
         data["relationships"] = all_rels
 
         # ── xrefs ──
-        xref_dict: Dict[str, List[str]] = {}
+        xref_dict: dict[str, list[str]] = {}
         for x in attrs.get("xref", []):
             if ":" in x:
                 db, db_id = x.split(":", 1)
@@ -164,19 +163,16 @@ class ChebiOboLookup:
         return data
 
 # ──────────────────────────────────────────────────────────────────────────────
-def main():
+def main() -> None:
+    """Run an interactive ChEBI lookup prompt for the OBO file given as argv[1]."""
     if len(sys.argv) != 2:
-        print("Usage: python chebi.py <path/to/chebi.obo>", file=sys.stderr)
+        print("Usage: python chebi.py <path/to/chebi.obo>", file=sys.stderr)  # noqa: T201 - standalone script output (plain script, no package context)
         sys.exit(1)
 
     obo_path = sys.argv[1]
-    try:
-        chebi_lookup = ChebiOboLookup(obo_path)
-    except FileNotFoundError as exc:
-        print(exc, file=sys.stderr)
-        sys.exit(1)
+    chebi_lookup = ChebiOboLookup(obo_path)
 
-    print("Enter a chemical name (exact label or synonym) to look it up in ChEBI (Ctrl+C to exit):")
+    print("Enter a chemical name (exact label or synonym) to look it up in ChEBI (Ctrl+C to exit):")  # noqa: T201 - standalone script output (plain script, no package context)
     try:
         while True:
             query = input(">>> ").strip()
@@ -185,40 +181,40 @@ def main():
 
             result = chebi_lookup.lookup(query)
             if not result:
-                print(f"No match found for '{query}'.\n")
+                print(f"No match found for '{query}'.\n")  # noqa: T201 - standalone script output (plain script, no package context)
                 continue
 
-            print(f"\n✅ Match for '{query}':")
+            print(f"\n✅ Match for '{query}':")  # noqa: T201 - standalone script output (plain script, no package context)
             for key, val in result.items():
                 if key == "all_attributes":
-                    print(f"  {key}:")
+                    print(f"  {key}:")  # noqa: T201 - standalone script output (plain script, no package context)
                     for attr_name, attr_val in val.items():
                         if isinstance(attr_val, list):
                             if attr_val:
                                 joined = ", ".join(str(x) for x in attr_val)
-                                print(f"    - {attr_name}: [{joined}]")
+                                print(f"    - {attr_name}: [{joined}]")  # noqa: T201 - standalone script output (plain script, no package context)
                             else:
-                                print(f"    - {attr_name}: []")
+                                print(f"    - {attr_name}: []")  # noqa: T201 - standalone script output (plain script, no package context)
                         else:
-                            print(f"    - {attr_name}: {attr_val}")
+                            print(f"    - {attr_name}: {attr_val}")  # noqa: T201 - standalone script output (plain script, no package context)
                 elif isinstance(val, dict):
-                    print(f"  {key}:")
+                    print(f"  {key}:")  # noqa: T201 - standalone script output (plain script, no package context)
                     for subk, subv in val.items():
                         if isinstance(subv, list):
-                            print(f"    - {subk}: {', '.join(subv)}")
+                            print(f"    - {subk}: {', '.join(subv)}")  # noqa: T201 - standalone script output (plain script, no package context)
                         else:
-                            print(f"    - {subk}: {subv}")
+                            print(f"    - {subk}: {subv}")  # noqa: T201 - standalone script output (plain script, no package context)
                 elif isinstance(val, list):
                     if val:
-                        print(f"  {key}: {', '.join(val)}")
+                        print(f"  {key}: {', '.join(val)}")  # noqa: T201 - standalone script output (plain script, no package context)
                     else:
-                        print(f"  {key}: —")
+                        print(f"  {key}: —")  # noqa: T201 - standalone script output (plain script, no package context)
                 else:
-                    print(f"  {key}: {val}")
-            print()
+                    print(f"  {key}: {val}")  # noqa: T201 - standalone script output (plain script, no package context)
+            print()  # noqa: T201 - standalone script output (plain script, no package context)
 
     except KeyboardInterrupt:
-        print("\nExiting.")
+        print("\nExiting.")  # noqa: T201 - standalone script output (plain script, no package context)
 
 
 if __name__ == "__main__":

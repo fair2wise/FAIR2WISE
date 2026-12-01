@@ -1,8 +1,10 @@
 id: https://w3id.org/matkg
 name: matkg
 description: Materials Knowledge Graph Schema
-license: MIT
-version: 0.1.0
+# LBNL BSD-style licence: FAIR to WISE (F2W) Copyright (c) 2025, The Regents of the
+# University of California, through Lawrence Berkeley National Laboratory. See LICENSE.txt.
+license: BSD-3-Clause-LBNL
+version: 0.2.0
 
 prefixes:
   matkg: https://w3id.org/matkg/
@@ -42,9 +44,41 @@ classes:
       - id
       - name
       - category
+      - raw_category
       - type
       - description
       - provided_by
+      - publication_year
+      - paper_title
+      - authors
+      - institutions
+      - doi
+      - journal
+      - volume
+      - issue
+      - pages_range
+      - abstract_text
+      - keywords
+      - publications
+      - has_code_snippet
+    annotations:
+      owl: Class
+
+  Publication:
+    description: Source publication metadata associated with a graph entity
+    slots:
+      - source_paper
+      - publication_year
+      - paper_title
+      - authors
+      - institutions
+      - doi
+      - journal
+      - volume
+      - issue
+      - pages_range
+      - abstract_text
+      - keywords
     annotations:
       owl: Class
 
@@ -60,7 +94,47 @@ classes:
         required: true
     annotations:
       owl: Class
-        
+
+  Component:
+    is_a: Thing
+    description: A functional part, layer, electrode, separator, substrate, or other component of a material system or device
+
+  Condition:
+    is_a: Thing
+    description: An experimental, processing, operating, or environmental condition
+
+  Interface:
+    is_a: Thing
+    description: A boundary, surface, interphase, or contact region between materials or components
+
+  Measurement:
+    is_a: Thing
+    description: A measurement, observation, or characterization result
+
+  Method:
+    is_a: Thing
+    description: A general method, algorithm, experimental setup, computational approach, or workflow
+
+  Parameter:
+    is_a: Thing
+    description: A controllable or measured parameter such as pressure, voltage, current density, time, temperature, or concentration
+
+  Phenomenon:
+    is_a: Thing
+    description: A physical, chemical, electrochemical, or structural phenomenon
+
+  Process:
+    is_a: Thing
+    description: A transformation, growth, fabrication, degradation, nucleation, deposition, or other process
+
+  Property:
+    is_a: Thing
+    description: A property, performance metric, behavior, or characteristic of a material, component, device, or process
+
+  Structure:
+    is_a: Thing
+    description: A morphology, phase, crystal structure, geometry, texture, or structural feature
+
   ConjugatedPolymer:
     is_a: Material
     description: A conjugated polymer used in organic electronics
@@ -86,6 +160,14 @@ classes:
         required: true
     id_prefixes:
       - CHEBI
+
+  Compound:
+    is_a: ChemicalEntity
+    description: A chemical compound or molecular species
+
+  Element:
+    is_a: ChemicalEntity
+    description: A chemical element or elemental species
 
   Device:
     is_a: Thing
@@ -115,7 +197,7 @@ classes:
     slot_usage:
       device_type:
         string_serialization: "photovoltaic_cell"
-        
+
   OFET:
     is_a: Device
     description: Organic Field-Effect Transistor - a transistor that uses an organic semiconductor in its channel
@@ -131,7 +213,7 @@ classes:
         string_serialization: "organic_field_effect_transistor"
 
   MaterialProperty:
-    is_a: Thing
+    is_a: Property
     description: A property or characteristic of a material
     slots:
       - unit
@@ -152,7 +234,7 @@ classes:
         string_serialization: "electronic"
 
   ProcessingMethod:
-    is_a: Thing
+    is_a: Method
     description: A method or technique for processing or modifying materials
     slots:
       - process_parameters
@@ -168,10 +250,46 @@ classes:
     slots:
       - measured_property
       - technique_type
+      - scattering_technique
+      - peak_positions
+      - d_spacing
+      - peak_assignments
     slot_usage:
       id:
         description: A unique identifier for this experimental technique
         required: true
+
+  CodeSnippet:
+    is_a: Thing
+    description: A reusable code block extracted from a publication, implementing an algorithm or data analysis routine
+    slots:
+      - code_snippet
+      - code_language
+      - code_description
+      - function_name
+      - code_domain
+      - domain_features
+    slot_usage:
+      id:
+        description: A unique identifier for this code snippet
+        required: true
+    annotations:
+      owl: Class
+
+  DomainFeature:
+    is_a: Thing
+    description: A schema-defined scientific metadata item extracted from code context
+    slots:
+      - feature_name
+      - feature_value
+      - feature_units
+      - feature_source_text
+    slot_usage:
+      id:
+        description: A unique identifier for this domain feature
+        required: false
+    annotations:
+      owl: Class
 
   Association:
     description: A typed association between a subject entity and an object entity
@@ -202,7 +320,6 @@ classes:
         description: The property of the material
         required: true
 
-
   DeviceContainsMaterial:
     is_a: Association
     description: Association between a device and the materials it contains
@@ -215,7 +332,6 @@ classes:
         range: Material
         description: The material contained in the device
         required: true
-    
 
   MaterialProcessedBy:
     is_a: Association
@@ -229,8 +345,7 @@ classes:
         range: ProcessingMethod
         description: The processing method applied to the material
         required: true
-    
-        
+
   PropertyMeasuredBy:
     is_a: Association
     description: Association between a property and the technique used to measure it
@@ -243,7 +358,6 @@ classes:
         range: ExperimentalTechnique
         description: The technique used to measure the property
         required: true
-    
 
 slots:
 
@@ -253,8 +367,6 @@ slots:
     required: true
     inlined_as_list: true
     multivalued: true
-    #annotations:
-    #  owl: AnnotationAssertion
 
   associations:
     description: A collection of associations
@@ -262,8 +374,6 @@ slots:
     required: true
     inlined_as_list: true
     multivalued: true
-    #annotations:
-    #  owl: AnnotationAssertion
 
   id:
     identifier: true
@@ -271,6 +381,7 @@ slots:
     required: true
     range: uriorcurie
     slot_uri: rdf:ID
+
   name:
     description: A human-readable name for an entity
     range: string
@@ -283,8 +394,14 @@ slots:
     description: The category or type of an entity
     range: uriorcurie
     is_a: type
-    #annotations:
-    #  owl: SubClassOf
+
+  raw_category:
+    description: Original category label emitted by an extractor before schema normalization
+    range: string
+    required: false
+    slot_uri: matkg:raw_category
+    annotations:
+      owl: AnnotationAssertion
 
   type:
     description: The type or class of an entity
@@ -293,7 +410,7 @@ slots:
     slot_uri: rdf:type
     annotations:
       owl.fstring: "SubClassOf({id} {V})"
-    
+
   description:
     description: A human-readable description of an entity
     range: string
@@ -301,6 +418,7 @@ slots:
     slot_uri: dcterms:description
     annotations:
       owl: AnnotationAssertion
+
   formula:
     description: Chemical formula of a material or chemical entity
     range: string
@@ -315,14 +433,14 @@ slots:
     required: false
     annotations:
       owl: AnnotationAssertion
-  
+
   property_type:
     description: The type or category of property (e.g., mechanical, thermal, electrical)
     range: string
     required: false
     annotations:
       owl: AnnotationAssertion
-  
+
   unit:
     description: The unit of measurement for a quantifiable property
     range: string
@@ -330,14 +448,14 @@ slots:
     slot_uri: qudt:unit
     annotations:
       owl: AnnotationAssertion
-  
+
   quantifiable:
     description: Whether the property can be quantified numerically
     range: boolean
     required: false
     annotations:
       owl: AnnotationAssertion
-  
+
   subject:
     description: The subject or source entity in an association
     range: Thing
@@ -346,7 +464,6 @@ slots:
     annotations:
       owl: ObjectSomeValuesFrom
 
-  
   predicate:
     description: The predicate or relationship type of an association
     range: uriorcurie
@@ -354,7 +471,7 @@ slots:
     designates_type: true
     annotations:
       owl.fstring: "SubClassOf({id} {V})"
-  
+
   object:
     description: The object or target entity in an association
     range: Thing
@@ -370,7 +487,114 @@ slots:
     slot_uri: pav:providedBy
     annotations:
       owl: AnnotationAssertion
-  
+
+  publication_year:
+    description: The year the source paper was published (e.g., 2023)
+    range: integer
+    required: false
+    slot_uri: dcterms:date
+    annotations:
+      owl: AnnotationAssertion
+
+  paper_title:
+    description: Full title of the source publication
+    range: string
+    required: false
+    slot_uri: dcterms:title
+    annotations:
+      owl: AnnotationAssertion
+
+  authors:
+    description: List of authors of the source publication
+    range: string
+    required: false
+    multivalued: true
+    slot_uri: dcterms:creator
+    annotations:
+      owl: AnnotationAssertion
+
+  institutions:
+    description: Affiliated institutions or organizations of the authors
+    range: string
+    required: false
+    multivalued: true
+    slot_uri: schema:affiliation
+    annotations:
+      owl: AnnotationAssertion
+
+  doi:
+    description: Digital Object Identifier of the source publication
+    range: string
+    required: false
+    slot_uri: dcterms:identifier
+    annotations:
+      owl: AnnotationAssertion
+
+  journal:
+    description: Name of the journal or conference where the paper was published
+    range: string
+    required: false
+    slot_uri: dcterms:isPartOf
+    annotations:
+      owl: AnnotationAssertion
+
+  volume:
+    description: Volume number of the journal issue
+    range: string
+    required: false
+    slot_uri: schema:volumeNumber
+    annotations:
+      owl: AnnotationAssertion
+
+  issue:
+    description: Issue number of the journal volume
+    range: string
+    required: false
+    slot_uri: schema:issueNumber
+    annotations:
+      owl: AnnotationAssertion
+
+  pages_range:
+    description: Page range of the article within the journal
+    range: string
+    required: false
+    slot_uri: schema:pagination
+    annotations:
+      owl: AnnotationAssertion
+
+  abstract_text:
+    description: Abstract of the source publication
+    range: string
+    required: false
+    slot_uri: dcterms:abstract
+    annotations:
+      owl: AnnotationAssertion
+
+  keywords:
+    description: Author-supplied or indexed keywords for the source publication
+    range: string
+    required: false
+    multivalued: true
+    slot_uri: dcterms:subject
+    annotations:
+      owl: AnnotationAssertion
+
+  source_paper:
+    description: Local source PDF filename or source identifier for a publication
+    range: string
+    required: false
+    slot_uri: dcterms:source
+    annotations:
+      owl: AnnotationAssertion
+
+  publications:
+    description: Publications that discuss or mention this entity
+    range: Publication
+    required: false
+    multivalued: true
+    inlined_as_list: true
+    slot_uri: dcterms:references
+
   has_evidence:
     description: Evidence supporting the association
     range: string
@@ -378,7 +602,7 @@ slots:
     slot_uri: dcterms:source
     annotations:
       owl: AnnotationAssertion
-    
+
   material_type:
     description: The type or category of material
     range: string
@@ -386,7 +610,7 @@ slots:
     slot_uri: matkg:material_type
     annotations:
       owl: AnnotationAssertion
-    
+
   backbone_structure:
     description: The main chain structure of a polymer
     range: string
@@ -394,7 +618,7 @@ slots:
     slot_uri: matkg:backbone_structure
     annotations:
       owl: AnnotationAssertion
-    
+
   side_chain_structure:
     description: The side chain structure of a polymer
     range: string
@@ -402,7 +626,7 @@ slots:
     slot_uri: matkg:side_chain_structure
     annotations:
       owl: AnnotationAssertion
-    
+
   monomer_units:
     description: The monomer units that make up a polymer
     range: string
@@ -410,7 +634,7 @@ slots:
     slot_uri: matkg:monomer_units
     annotations:
       owl: AnnotationAssertion
-    
+
   regioregularity:
     description: The measure of the structural regularity of a polymer
     range: float
@@ -418,7 +642,7 @@ slots:
     slot_uri: matkg:regioregularity
     annotations:
       owl: AnnotationAssertion
-    
+
   channel_material:
     description: The semiconductor material used in the channel of a transistor
     range: string
@@ -426,7 +650,7 @@ slots:
     slot_uri: matkg:channel_material
     annotations:
       owl: AnnotationAssertion
-    
+
   channel_length:
     description: The length of the transistor channel in micrometers
     range: float
@@ -434,7 +658,7 @@ slots:
     slot_uri: matkg:channel_length
     annotations:
       owl: AnnotationAssertion
-    
+
   channel_width:
     description: The width of the transistor channel in micrometers
     range: float
@@ -442,31 +666,31 @@ slots:
     slot_uri: matkg:channel_width
     annotations:
       owl: AnnotationAssertion
-    
+
   gate_dielectric:
-    description: The insulating material used between the gate and channel
+    description: The insulating material between gate and channel
     range: string
     required: false
     slot_uri: matkg:gate_dielectric
     annotations:
       owl: AnnotationAssertion
-    
+
   threshold_voltage:
-    description: The minimum gate-to-source voltage needed to create a conducting path
+    description: Minimum gate-to-source voltage for conducting path
     range: float
     required: false
     slot_uri: matkg:threshold_voltage
     annotations:
       owl: AnnotationAssertion
-    
+
   on_off_ratio:
-    description: The ratio of the current in the on-state to the current in the off-state
+    description: Ratio of on-state to off-state current
     range: float
     required: false
     slot_uri: matkg:on_off_ratio
     annotations:
       owl: AnnotationAssertion
-    
+
   device_type:
     description: The type or category of device
     range: string
@@ -474,7 +698,7 @@ slots:
     slot_uri: matkg:device_type
     annotations:
       owl: AnnotationAssertion
-    
+
   architecture:
     description: The structural design or layout of a device
     range: string
@@ -482,49 +706,47 @@ slots:
     slot_uri: matkg:architecture
     annotations:
       owl: AnnotationAssertion
-    
+
   power_conversion_efficiency:
-    description: The efficiency of converting input power to output power (%)
+    description: Efficiency of converting input power to output power (%)
     range: float
     required: false
     slot_uri: matkg:power_conversion_efficiency
     annotations:
       owl: AnnotationAssertion
-    
+
   active_area:
-    description: The active area of a device in square centimeters
+    description: Active area of a device in square centimeters
     range: float
     required: false
     slot_uri: matkg:active_area
     annotations:
       owl: AnnotationAssertion
-    
+
   substrate:
-    description: The base material on which a device is fabricated
+    description: Base material on which a device is fabricated
     range: string
     required: false
     slot_uri: matkg:substrate
     annotations:
       owl: AnnotationAssertion
-    
+
   electrode_material:
-    description: The material used for electrodes in a device
+    description: Material used for electrodes in a device
     range: string
     required: false
     slot_uri: matkg:electrode_material
     annotations:
       owl: AnnotationAssertion
-    
+
   energy_level:
-    description: Energy level of a material (HOMO, LUMO, work function, etc.) in eV
+    description: Energy level (HOMO, LUMO, work function, etc.) in eV
     range: float
     required: false
     slot_uri: matkg:energy_level
     annotations:
       owl: AnnotationAssertion
-    
 
-    
   process_parameters:
     description: Parameters and conditions of a processing method
     range: string
@@ -532,15 +754,15 @@ slots:
     slot_uri: matkg:process_parameters
     annotations:
       owl: AnnotationAssertion
-  
+
   method_type:
-    description: The type or category of processing method (e.g., deposition, post-deposition treatment)
+    description: The type or category of processing method
     range: string
     required: false
     slot_uri: matkg:method_type
     annotations:
       owl: AnnotationAssertion
-  
+
   technique_type:
     description: The type or category of experimental technique
     range: string
@@ -548,7 +770,8 @@ slots:
     slot_uri: matkg:technique_type
     annotations:
       owl: AnnotationAssertion
-    
+      code_domain_feature: true
+
   measured_property:
     description: The property being measured by an experimental technique
     range: string
@@ -556,3 +779,284 @@ slots:
     slot_uri: matkg:measured_property
     annotations:
       owl: AnnotationAssertion
+      code_domain_feature: true
+
+  scattering_technique:
+    description: Specific scattering technique (SAXS, WAXS, GIWAXS, GISAXS)
+    range: string
+    required: false
+    slot_uri: matkg:scattering_technique
+    annotations:
+      owl: AnnotationAssertion
+      code_domain_feature: true
+
+  peak_positions:
+    description: Observed scattering peak positions (e.g., "q = 0.38 A^-1")
+    range: string
+    required: false
+    multivalued: true
+    slot_uri: matkg:peak_positions
+    annotations:
+      owl: AnnotationAssertion
+      code_domain_feature: true
+
+  d_spacing:
+    description: d-spacing values derived from scattering peaks
+    range: string
+    required: false
+    multivalued: true
+    slot_uri: matkg:d_spacing
+    annotations:
+      owl: AnnotationAssertion
+      code_domain_feature: true
+
+  peak_assignments:
+    description: Crystallographic assignments of scattering peaks
+    range: string
+    required: false
+    multivalued: true
+    slot_uri: matkg:peak_assignments
+    annotations:
+      owl: AnnotationAssertion
+      code_domain_feature: true
+
+  function_name:
+    description: Name of the primary function or class in a code snippet
+    range: string
+    required: false
+    slot_uri: matkg:function_name
+    annotations:
+      owl: AnnotationAssertion
+
+  code_snippet:
+    description: Verbatim code block implementing an algorithm or analysis routine
+    range: string
+    required: false
+    slot_uri: matkg:code_snippet
+    annotations:
+      owl: AnnotationAssertion
+
+  code_language:
+    description: Programming language of the code snippet
+    range: string
+    required: false
+    slot_uri: matkg:code_language
+    annotations:
+      owl: AnnotationAssertion
+
+  code_description:
+    description: Plain-English description of what the code snippet does
+    range: string
+    required: false
+    slot_uri: matkg:code_description
+    annotations:
+      owl: AnnotationAssertion
+
+  code_domain:
+    description: Scientific domain of the code snippet (e.g., xray, md_simulation, dft, ml)
+    range: string
+    required: false
+    slot_uri: matkg:code_domain
+    annotations:
+      owl: AnnotationAssertion
+
+  domain_features:
+    description: Schema-driven domain-specific metadata extracted from code context
+    range: DomainFeature
+    required: false
+    multivalued: true
+    inlined_as_list: true
+    slot_uri: matkg:domain_features
+    annotations:
+      owl: AnnotationAssertion
+
+  feature_name:
+    description: Schema slot or feature name represented by this domain feature
+    range: string
+    required: false
+    slot_uri: matkg:feature_name
+    annotations:
+      owl: AnnotationAssertion
+
+  feature_value:
+    description: Extracted value for the domain feature
+    range: string
+    required: false
+    slot_uri: matkg:feature_value
+    annotations:
+      owl: AnnotationAssertion
+
+  feature_units:
+    description: Units associated with the extracted feature value
+    range: string
+    required: false
+    slot_uri: matkg:feature_units
+    annotations:
+      owl: AnnotationAssertion
+
+  feature_source_text:
+    description: Source text supporting the extracted feature value
+    range: string
+    required: false
+    slot_uri: matkg:feature_source_text
+    annotations:
+      owl: AnnotationAssertion
+
+  has_code_snippet:
+    description: A code snippet related to this entity
+    range: CodeSnippet
+    required: false
+    multivalued: true
+    slot_uri: matkg:has_code_snippet
+    annotations:
+      owl: ObjectSomeValuesFrom
+
+  related_to:
+    description: Broad fallback relation between two entities when the source text supports a relationship but no narrower predicate is available
+    domain: Thing
+    range: Thing
+    required: false
+    multivalued: true
+    slot_uri: matkg:related_to
+    annotations:
+      owl: ObjectSomeValuesFrom
+
+  part_of:
+    description: Subject is a part, layer, component, region, or member of the object
+    domain: Thing
+    range: Thing
+    required: false
+    multivalued: true
+    slot_uri: matkg:part_of
+    annotations:
+      owl: ObjectSomeValuesFrom
+
+  has_property:
+    description: Subject has, exhibits, or is characterized by the object property or behavior
+    domain: Thing
+    range: Thing
+    required: false
+    multivalued: true
+    slot_uri: matkg:has_property
+    annotations:
+      owl: ObjectSomeValuesFrom
+
+  processed_by:
+    description: Subject is fabricated, treated, modified, prepared, grown, or otherwise processed by the object process or method
+    domain: Thing
+    range: Thing
+    required: false
+    multivalued: true
+    slot_uri: matkg:processed_by
+    annotations:
+      owl: ObjectSomeValuesFrom
+
+  used_in:
+    description: Subject is used in, applied in, or relevant to the object device, method, process, or application
+    domain: Thing
+    range: Thing
+    required: false
+    multivalued: true
+    slot_uri: matkg:used_in
+    annotations:
+      owl: ObjectSomeValuesFrom
+
+  causes:
+    description: Subject causes, drives, initiates, enables, or contributes to the object
+    domain: Thing
+    range: Thing
+    required: false
+    multivalued: true
+    slot_uri: matkg:causes
+    annotations:
+      owl: ObjectSomeValuesFrom
+
+  affects:
+    description: Subject affects, changes, controls, influences, improves, suppresses, or degrades the object
+    domain: Thing
+    range: Thing
+    required: false
+    multivalued: true
+    slot_uri: matkg:affects
+    annotations:
+      owl: ObjectSomeValuesFrom
+
+  measures:
+    description: Subject method, measurement, or technique measures, probes, observes, or quantifies the object
+    domain: Thing
+    range: Thing
+    required: false
+    multivalued: true
+    slot_uri: matkg:measures
+    annotations:
+      owl: ObjectSomeValuesFrom
+
+  occurs_in:
+    description: Subject occurs in, at, during, or under the object condition, structure, component, device, process, or system
+    domain: Thing
+    range: Thing
+    required: false
+    multivalued: true
+    slot_uri: matkg:occurs_in
+    annotations:
+      owl: ObjectSomeValuesFrom
+
+  contains:
+    description: Subject contains, includes, incorporates, or is composed with the object
+    domain: Thing
+    range: Thing
+    required: false
+    multivalued: true
+    slot_uri: matkg:contains
+    annotations:
+      owl: ObjectSomeValuesFrom
+
+  applied_to:
+    description: Subject method, process, condition, or material is applied to the object
+    domain: Thing
+    range: Thing
+    required: false
+    multivalued: true
+    slot_uri: matkg:applied_to
+    annotations:
+      owl: ObjectSomeValuesFrom
+
+  composed_of:
+    description: Subject is composed of, made of, or constituted by the object
+    domain: Thing
+    range: Thing
+    required: false
+    multivalued: true
+    slot_uri: matkg:composed_of
+    annotations:
+      owl: ObjectSomeValuesFrom
+
+  belongs_to:
+    description: Subject belongs to, is categorized within, or is a member of the object grouping or system
+    domain: Thing
+    range: Thing
+    required: false
+    multivalued: true
+    slot_uri: matkg:belongs_to
+    annotations:
+      owl: ObjectSomeValuesFrom
+
+  forms_on:
+    description: Subject forms, deposits, grows, or nucleates on the object
+    domain: Thing
+    range: Thing
+    required: false
+    multivalued: true
+    slot_uri: matkg:forms_on
+    annotations:
+      owl: ObjectSomeValuesFrom
+
+  provides_site_for:
+    description: Subject provides a site, surface, interface, or location for the object process or structure
+    domain: Thing
+    range: Thing
+    required: false
+    multivalued: true
+    slot_uri: matkg:provides_site_for
+    annotations:
+      owl: ObjectSomeValuesFrom

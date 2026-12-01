@@ -1,0 +1,790 @@
+{
+  "cases": [
+    {
+      "blocked_by": [],
+      "case_id": "LOCAL-01",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "LOCAL-01",
+        "deployment_profiles": [
+          "local"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "With no Tiled user account/session/token, /fair2wise opens without login redirect; all application controls are available. Repeat with expired and non-admin user credentials without restricting local capabilities.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "introduced_by": "D34",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "local_access",
+        "title": "Local application opens fully without sign-in",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Local application opens fully without sign-in",
+      "coverage": "partial",
+      "deployment_profiles": [
+        "local"
+      ],
+      "expected_rule": "With no Tiled user account/session/token, /fair2wise opens without login redirect; all application controls are available. Repeat with expired and non-admin user credentials without restricting local capabilities.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "LOCAL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "e7cee9b865c9d3e0b99ba49abed8da82db9a84394f83ca9cf7ea73268251ab14",
+        "config_sha256": "c56651392557de5c3dac375a5de865dfa75bb2ff7aed1eab2fc5ed4248c3b4f4",
+        "model_sha256": null,
+        "oracle_source_sha256": "99c81367e33c9fb72d5add3f6a0cda7eab96afb1bca0abf4177ed61eff904127",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_wiring/_wiring_support.py",
+        "tests/fixtures/tiled_server.py",
+        "tests/gateway/nginx_model.py",
+        "tests/security/security_fakes.py",
+        "tests/security_live/live_apps.py",
+        "tests/security_live/live_support.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Every inventoried route works locally without sign-in or identity calls, including with non-admin, expired or absent Tiled credentials against a real 0.2.18 server; /fair2wise and its deep links resolve through the gateway without a redirect (T25C, T24C)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_fastapi.py::test_local_every_exposed_inventoried_route_works_without_sign_in",
+          "tests/api_wiring/test_wiring_startup.py::test_local_serves_every_route_with_zero_identity_calls",
+          "tests/api_wiring/test_wiring_startup.py::test_local_health_is_full_and_path_free",
+          "tests/security_live/test_live_local_no_login.py::test_local_app_serves_every_route_without_sign_in",
+          "tests/gateway/test_gateway_prefix.py::test_ui_assets_docs_and_deep_links"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "The browser opening the built :local image (T24E deployment test)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "local_access",
+      "supersedes": null,
+      "title": "Local application opens fully without sign-in"
+    },
+    {
+      "blocked_by": [
+        "H3 (owner-approved gold fixtures and source truth)",
+        "H3 B4 pilot labels (owner-run CBORG labelling of pilot papers A-C, then human review to gold; python -m evals.binary.label)"
+      ],
+      "case_id": "LOCAL-02",
+      "case_revision": 2,
+      "change_reason": "Recorded owner decision(s): H1 owner_decisions O-D2/T21B follow-up: Tiled URL editable on :local only (2026-10-12). Listed in docs/migration/reviews/H3/case_changes.md.",
+      "companion": {
+        "case_id": "LOCAL-02",
+        "deployment_profiles": [
+          "local"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "Without user sign-in, run literature discovery/intake/extraction/figure processing, Knowledge Operations, curation, explicit approval, versioned JSON creation, local Tiled publication and graph editing using isolated fixtures. All preserve their scientific/data contracts.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "introduced_by": "D34",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "local_access",
+        "title": "All local administrative workflows are callable without login",
+        "verdict": null
+      },
+      "companion_expected_rule": "Without user sign-in, run literature discovery/intake/extraction/figure processing, Knowledge Operations, curation, explicit approval, versioned JSON creation, local Tiled publication and graph editing using isolated fixtures. All preserve their scientific/data contracts.",
+      "companion_title": "All local administrative workflows are callable without login",
+      "coverage": "none",
+      "deployment_profiles": [
+        "local"
+      ],
+      "expected_rule": "Without user sign-in, run literature discovery/intake/extraction/figure processing, Knowledge Operations, curation, explicit approval, versioned JSON creation, local Tiled publication and graph editing using isolated fixtures. All preserve their scientific/data contracts. Owner decision update: the local operator can edit the Tiled URL setting (editable on :local only).",
+      "expected_rule_source": "owner_decision",
+      "family": "LOCAL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "79461121acbe4e04254627cfc56df77539e65085706f275b2c099d4837eb658f",
+        "config_sha256": "4cb4c84dd200c1fac1712479f37889e23f1531381fa2290ae2996d590f56efeb",
+        "model_sha256": null,
+        "oracle_source_sha256": "c1e6f5eef8c073dc5ef2fcf276b6342f8976ed0b0dafb9cd4b328f080d941bc7",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_wiring/_wiring_support.py",
+        "tests/fixtures/tiled_server.py",
+        "tests/security/security_fakes.py",
+        "tests/security_live/live_apps.py",
+        "tests/security_live/live_support.py"
+      ],
+      "model_ref": "live_model_selected_explicitly_at_run_time",
+      "oracle": {
+        "covers": "",
+        "kind": null,
+        "rubric_ref": null,
+        "selectors": [],
+        "supporting_selectors": [
+          "tests/security/test_security_fastapi.py::test_local_everything_allowed_without_sign_in_and_without_identity_calls",
+          "tests/api_wiring/test_wiring_startup.py::test_local_tiled_uri_stays_editable",
+          "tests/security_live/test_live_local_no_login.py::test_local_app_serves_every_route_without_sign_in",
+          "tests/security_live/test_live_local_no_login.py::test_local_json_build_approval_publication_and_graph_read",
+          "tests/security_live/test_live_local_no_login.py::test_local_graph_edit_and_tiled_uri_need_no_identity"
+        ],
+        "uncovered": "The API-level local workflows (versioned JSON creation, approval, local Tiled publication, graph editing and the Tiled URL setting) run without sign-in against disposable 0.2.18 servers (T25C, T08B, T10, landed); whether literature intake, extraction and figure processing preserve their scientific contracts on isolated fixtures rests on the pilot-paper labels (H3 B4)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "pilot_labels": {
+        "papers": [
+          "A",
+          "B",
+          "C"
+        ],
+        "requirement": "H3 B4: results rest on labels of these pilot papers; model labels are provisional (reported PROVISIONAL, never PASS) until a person reviews them into gold",
+        "rule": "any"
+      },
+      "readiness": "blocked",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json",
+        "docs/migration/reviews/H1/owner_decisions.md",
+        "docs/migration/reviews/H2/decision.json",
+        "docs/migration/reviews/H3/pilot_candidates.md"
+      ],
+      "suite": "local_access",
+      "supersedes": "LOCAL-02 revision 1 (companion v8.0 binary_case_inventory.json)",
+      "title": "All local administrative workflows are callable without login"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "LOCAL-03",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "LOCAL-03",
+        "deployment_profiles": [
+          "local"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "Use deployment_profile=local and authorization_mode=local_trusted. requested_by=local-operator; approved_by becomes local-operator only after explicit approval. No authenticated user subject or role-check timestamp is fabricated; executed_as is the separate configured writer.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "introduced_by": "D34",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "local_access",
+        "title": "Local audit records operator rather than invented authentication",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Local audit records operator rather than invented authentication",
+      "coverage": "full",
+      "deployment_profiles": [
+        "local"
+      ],
+      "expected_rule": "Use deployment_profile=local and authorization_mode=local_trusted. requested_by=local-operator; approved_by becomes local-operator only after explicit approval. No authenticated user subject or role-check timestamp is fabricated; executed_as is the separate configured writer.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "LOCAL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "d5710635674dfc99a8808e19a291a36ab2cea89b5b8256285e0c07ff4f2cdbbc",
+        "config_sha256": "b0ca868bfdc741e032e1885c4571ddd64a8c9b317dcd554967e10842ee17ba03",
+        "model_sha256": null,
+        "oracle_source_sha256": "ba74aa6485998409e8d4387966b3514667066325dc6e4f9e8977c6a5f8919cc5",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_wiring/_wiring_support.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Local audit records the local-operator, fabricates no authentication, and keeps the separate configured writer",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_workers_approvals.py::test_local_approval_is_local_operator_with_writer_and_no_identity",
+          "tests/contracts/test_shared_contracts.py::test_local_approval_requester_is_local_operator",
+          "tests/contracts/test_shared_contracts.py::test_local_context_is_local_operator_without_identity",
+          "tests/contracts/test_shared_contracts.py::test_local_operator_cannot_carry_als_identity_fields",
+          "tests/security/test_security_settings_resolver.py::test_writer_identity_required_and_not_local_operator",
+          "tests/api_wiring/test_wiring_startup.py::test_local_trace_is_raw_and_annotator_is_the_local_operator"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "local_access",
+      "supersedes": null,
+      "title": "Local audit records operator rather than invented authentication"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "LOCAL-04",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "LOCAL-04",
+        "deployment_profiles": [
+          "local"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "No user login is required for local direct Python/CLI, FastAPI, agent Tools or scoped background resume; work stays within the recorded local target/effects and respects cancellation and explicit approvals.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "introduced_by": "D34",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "local_access",
+        "title": "Local API SDK Tools and workers use the same access policy",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Local API SDK Tools and workers use the same access policy",
+      "coverage": "partial",
+      "deployment_profiles": [
+        "local"
+      ],
+      "expected_rule": "No user login is required for local direct Python/CLI, FastAPI, agent Tools or scoped background resume; work stays within the recorded local target/effects and respects cancellation and explicit approvals.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "LOCAL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "5059688b7a6c0f2e1fb24a00331824fed6d6f474e79888b87db2e7df74ce8f5e",
+        "config_sha256": "2e81b1262bab48864a6514133362dacdda27aff24d43109762c33c33f81b4c7a",
+        "model_sha256": null,
+        "oracle_source_sha256": "871b1f4552d156ff312711bf3d05836feeb8b328656c402b10485dbdc5b25d35",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/read_path/read_path_fakes.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Local API, SDK tools and workers share one access policy without login",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_workers_approvals.py::test_local_worker_needs_no_refresh_and_no_identity_call",
+          "tests/read_path/test_application.py::test_local_context_is_local_operator_and_resolve_context_agrees",
+          "tests/security/test_security_guards_routes.py::test_requires_decorator_guards_services_tools_and_async_workers",
+          "tests/security/test_security_fastapi.py::test_local_everything_allowed_without_sign_in_and_without_identity_calls"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Direct CLI and scoped background resume of jobs (T10/T14)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "local_access",
+      "supersedes": null,
+      "title": "Local API SDK Tools and workers use the same access policy"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "LOCAL-05",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "LOCAL-05",
+        "deployment_profiles": [
+          "local"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "Disable or mock user-identity/admin lookup as unavailable while preserving the local Tiled graph service. Local application capabilities and publication still work through service credentials, with zero user-role gate calls.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "introduced_by": "D34",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "local_access",
+        "title": "Local user identity lookup is not an access prerequisite",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Local user identity lookup is not an access prerequisite",
+      "coverage": "partial",
+      "deployment_profiles": [
+        "local"
+      ],
+      "expected_rule": "Disable or mock user-identity/admin lookup as unavailable while preserving the local Tiled graph service. Local application capabilities and publication still work through service credentials, with zero user-role gate calls.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "LOCAL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "3ea62b8186381f893d05fd4ca454353b498955e6f1e89e9bce61eb6f3f6aeab4",
+        "config_sha256": "bd2a053f248c07e4bf3d7e86016d70a33af0667fb097383fdf30f79f89495974",
+        "model_sha256": null,
+        "oracle_source_sha256": "d1a9029ec7882627b1f51737e89f36b1b2521d3ee955be77e7676f9789c8548d",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_wiring/_wiring_support.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Zero user-role gate calls locally while all application capabilities stay available",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_settings_resolver.py::test_local_is_local_operator_with_all_capabilities_and_no_identity_call",
+          "tests/security/test_security_fastapi.py::test_local_everything_allowed_without_sign_in_and_without_identity_calls",
+          "tests/api_wiring/test_wiring_startup.py::test_local_serves_every_route_with_zero_identity_calls"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Publication through service credentials to a local Tiled (T08B)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "local_access",
+      "supersedes": null,
+      "title": "Local user identity lookup is not an access prerequisite"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "LOCAL-06",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "LOCAL-06",
+        "deployment_profiles": [
+          "local"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "Missing/invalid local Tiled service credentials produce a truthful graph-operation failure, not a request for user sign-in. Unrelated local QA/JSON capabilities stay available; credentials are not returned to the browser.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "introduced_by": "D34",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "local_access",
+        "title": "Backend service failure is not a user login challenge",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Backend service failure is not a user login challenge",
+      "coverage": "full",
+      "deployment_profiles": [
+        "local"
+      ],
+      "expected_rule": "Missing/invalid local Tiled service credentials produce a truthful graph-operation failure, not a request for user sign-in. Unrelated local QA/JSON capabilities stay available; credentials are not returned to the browser.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "LOCAL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "a755595dd0100e747365651f9a27538cef76b92ea50b85bfe18cc2e3b3f724d9",
+        "config_sha256": "0f2d60481e521383fd82044f09ce6f9d39705ac4e89d3206705a9a5b9bb24f71",
+        "model_sha256": null,
+        "oracle_source_sha256": "42f82dcb90a7b297428956ec70f07b94d04a56a40299fb110f700f99e28ec173",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py",
+        "tests/graph/graph_samples.py",
+        "tests/graph_import/import_fakes.py",
+        "tests/security/security_fakes.py",
+        "tests/security_live/live_apps.py",
+        "tests/security_live/live_support.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Missing, wrong or revoked local Tiled writer credentials and a stopped server are truthful graph-operation errors (never a sign-in challenge, never empty results or a trust grant); chat and JSON capabilities stay available; no credential reaches the browser (T25C, T08B)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/graph/test_graph_tiled_client.py::test_closed_port_is_unavailable_not_empty",
+          "tests/graph/test_graph_tiled_client.py::test_error_mapping_never_returns_empty",
+          "tests/graph/test_graph_tiled_client.py::test_credentials_come_from_runtime_config_not_environment",
+          "tests/security/test_security_tiled_adapter.py::test_outages_and_bad_bodies_are_unavailable",
+          "tests/security/test_security_tiled_adapter.py::test_transport_errors_are_unavailable",
+          "tests/graph/test_graph_tiled_server.py::test_wrong_credential_is_denied_and_stopped_server_is_unavailable",
+          "tests/security/test_security_settings_resolver.py::test_identity_outage_never_enables_local_trust",
+          "tests/security_live/test_live_writer.py::test_missing_local_writer_is_a_graph_error_not_sign_in",
+          "tests/security_live/test_live_writer.py::test_revoked_writer_key_fails_graph_operations_and_leaves_chat",
+          "tests/security_live/test_live_writer.py::test_wrong_writer_key_is_writer_unauthorized_and_writes_nothing",
+          "tests/graph_import/test_import_guards.py::test_stopped_real_server_is_unavailable_not_empty",
+          "tests/security_live/test_live_units.py::test_handlers_set_a_hardened_cookie_and_never_return_tokens"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "local_access",
+      "supersedes": null,
+      "title": "Backend service failure is not a user login challenge"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "LOCAL-07",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "LOCAL-07",
+        "deployment_profiles": [
+          "local",
+          "als-dev",
+          "als-prod"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "On als-dev and als-prod, client/header/model/payload claims of local_trusted, a local hostname or a saved local grant do not authorize privileged calls. Identity outages fail closed; ALS rejects local_trusted startup overrides.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "introduced_by": "D34",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "local_access",
+        "title": "Trusted access cannot be selected through an ALS request",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Trusted access cannot be selected through an ALS request",
+      "coverage": "full",
+      "deployment_profiles": [
+        "local",
+        "als-dev",
+        "als-prod"
+      ],
+      "expected_rule": "On als-dev and als-prod, client/header/model/payload claims of local_trusted, a local hostname or a saved local grant do not authorize privileged calls. Identity outages fail closed; ALS rejects local_trusted startup overrides.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "LOCAL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "89532822a5191ca8811f9a1e29f39bce0956b9246a5cb2882fbe8807581ee084",
+        "config_sha256": "e859796b3be9c925fee14131bc815e9bca680a5ed538587cf1dd5c62f59afcc9",
+        "model_sha256": null,
+        "oracle_source_sha256": "1018473235c65363f3a5d34415a47f50a4d990956a9b1b1b7e43775e8efc44ad",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_wiring/_wiring_support.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "No client, header or payload claim of local trust authorizes an ALS call; ALS refuses local_trusted at startup",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_settings_resolver.py::test_als_with_local_trusted_refuses_startup",
+          "tests/security/test_security_settings_resolver.py::test_identity_outage_never_enables_local_trust",
+          "tests/contracts/test_shared_contracts.py::test_als_profiles_reject_local_trusted",
+          "tests/security/test_security_fastapi.py::test_forged_trust_claims_never_elevate",
+          "tests/security/test_security_fastapi.py::test_identity_outage_fails_closed_without_local_trust",
+          "tests/api_wiring/test_wiring_startup.py::test_rejected_startup_values_refuse"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "local_access",
+      "supersedes": null,
+      "title": "Trusted access cannot be selected through an ALS request"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "LOCAL-08",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "LOCAL-08",
+        "deployment_profiles": [
+          "local"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "The local launcher host bind defaults to 127.0.0.1 or equivalent loopback. Wider exposure requires explicit operator configuration and communicates that every reachable user has full application access.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "introduced_by": "D34",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "local_access",
+        "title": "Local exposure defaults to loopback",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Local exposure defaults to loopback",
+      "coverage": "full",
+      "deployment_profiles": [
+        "local"
+      ],
+      "expected_rule": "The local launcher host bind defaults to 127.0.0.1 or equivalent loopback. Wider exposure requires explicit operator configuration and communicates that every reachable user has full application access.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "LOCAL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "de8210a6264168efdc8bea74d44a87e709a9b07f9c7bb81a8444390d3bb6c663",
+        "config_sha256": "d695b1bfab773372179397c9da7d1de55d04cf2a0aeeb62f75fc61e13dad7a6e",
+        "model_sha256": null,
+        "oracle_source_sha256": "dcae45153cd95ff252d5ccd81d86610a69853fe51781fd77c23be6af4ac66c4f",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Local exposure defaults to loopback; wider exposure is explicit and warned",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_settings_resolver.py::test_local_bind_defaults_to_loopback_and_network_warns",
+          "tests/security/test_security_fastapi.py::test_local_network_exposure_is_explicit_and_warned"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "local_access",
+      "supersedes": null,
+      "title": "Local exposure defaults to loopback"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "LOCAL-09",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "LOCAL-09",
+        "deployment_profiles": [
+          "local"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "No-login local operation still enforces schema/evidence validation, immutable JSON versions, target-specific import checks, rate limits, explicit approval and private full-paper/crop handling. The agent cannot fabricate owner H-gate approval.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "introduced_by": "D34",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "local_access",
+        "title": "Local full access does not disable scientific or source rules",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Local full access does not disable scientific or source rules",
+      "coverage": "partial",
+      "deployment_profiles": [
+        "local"
+      ],
+      "expected_rule": "No-login local operation still enforces schema/evidence validation, immutable JSON versions, target-specific import checks, rate limits, explicit approval and private full-paper/crop handling. The agent cannot fabricate owner H-gate approval.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "LOCAL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "59a80b0c0cf0f4a3017b851faf9c8ff7e70a94aac972e5b6cf47b9e73c903fee",
+        "config_sha256": "351f2c498403df1479ff6dfcef560f8ace7c10420d18817d7701fc03b2415ea6",
+        "model_sha256": null,
+        "oracle_source_sha256": "2b92d13a43e40e236182c33cdd0064bed3686cf8f466a3e9c533f912f51490e3",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/disclosure/_disclosure_support.py",
+        "tests/extraction/extraction_fakes.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Local full access keeps source privacy, approval binding and closed H-gates",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/disclosure/test_disclosure_access.py::test_full_access_profiles_hold_no_user_surface_source_access",
+          "tests/extraction/test_validation_stage.py::test_h3_gates_are_closed_and_enforced",
+          "tests/contracts/test_shared_contracts.py::test_local_approval_rules_and_binding",
+          "tests/security/test_security_workers_approvals.py::test_local_approval_never_authorizes_an_als_target",
+          "tests/canonicalization/test_canon_online.py::test_importing_package_has_no_side_effects_and_gates_closed"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Immutable JSON version and target-specific import checks (T23B/T08B)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "local_access",
+      "supersedes": null,
+      "title": "Local full access does not disable scientific or source rules"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "LOCAL-10",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "LOCAL-10",
+        "deployment_profiles": [
+          "local",
+          "als-dev",
+          "als-prod"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "A local job/ApprovalRecord/receipt cannot authorize staging or production import. Receiving ALS deployment checks its own profile, verified admin and target scope before invoking its configured writer.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "introduced_by": "D34",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "local_access",
+        "title": "Local approvals do not authorize central publication",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Local approvals do not authorize central publication",
+      "coverage": "partial",
+      "deployment_profiles": [
+        "local",
+        "als-dev",
+        "als-prod"
+      ],
+      "expected_rule": "A local job/ApprovalRecord/receipt cannot authorize staging or production import. Receiving ALS deployment checks its own profile, verified admin and target scope before invoking its configured writer.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "LOCAL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "9e7d9cd9ee0b8f7ca70cab82db8044a411bfe77b8ad3ebc30faf905c886a2049",
+        "config_sha256": "056bf94d7315f7b69898eb6e1a99fe65da5f52dbedf195de95622851d746340f",
+        "model_sha256": null,
+        "oracle_source_sha256": "ebb007f5a43af80cd587dd8066e64fe56ed6d40e07d266f9b0902392749c62ae",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "A local approval never authorizes an ALS target; worker contexts cannot move between deployments",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_workers_approvals.py::test_local_approval_never_authorizes_an_als_target",
+          "tests/security/test_security_workers_approvals.py::test_staging_approval_does_not_authorize_prod",
+          "tests/security/test_security_workers_approvals.py::test_worker_context_cannot_move_between_deployments",
+          "tests/contracts/test_shared_contracts.py::test_local_approval_rules_and_binding"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "The receiving ALS import checking its own profile and admin (T08B)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "local_access",
+      "supersedes": null,
+      "title": "Local approvals do not authorize central publication"
+    }
+  ],
+  "suite": "local_access"
+}

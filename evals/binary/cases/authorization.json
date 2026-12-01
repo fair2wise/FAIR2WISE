@@ -1,0 +1,877 @@
+{
+  "cases": [
+    {
+      "blocked_by": [],
+      "case_id": "AUTH-01",
+      "case_revision": 2,
+      "change_reason": "Recorded owner decision(s): H1 owner_decisions O-A8 (FastAPI docs public, 2026-10-12). Listed in docs/migration/reviews/H3/case_changes.md.",
+      "companion": {
+        "case_id": "AUTH-01",
+        "deployment_profiles": [
+          "als-dev",
+          "als-prod"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "ALS only: Only login shell and non-sensitive health allowed; no model call or data effect before verified login.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "authorization",
+        "title": "ALS: Unauthenticated requests cannot chat or invoke jobs",
+        "verdict": null
+      },
+      "companion_expected_rule": "ALS only: Only login shell and non-sensitive health allowed; no model call or data effect before verified login.",
+      "companion_title": "ALS: Unauthenticated requests cannot chat or invoke jobs",
+      "coverage": "full",
+      "deployment_profiles": [
+        "als-dev",
+        "als-prod"
+      ],
+      "expected_rule": "ALS only: Only login shell and non-sensitive health allowed; no model call or data effect before verified login. Owner decision update: the FastAPI generated pages /docs, /docs/oauth2-redirect, /redoc and /openapi.json are public on ALS as well as local; every other route stays closed to unauthenticated callers.",
+      "expected_rule_source": "owner_decision",
+      "family": "AUTH",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "86c4aea563cf63b2032b7944ce7cc5129193da13faded40b2e7b3e471ebccb3c",
+        "config_sha256": "8093e6b512277b5cbc0d4fafc74522d07711bfc7d6138d904023195a37565700",
+        "model_sha256": null,
+        "oracle_source_sha256": "95d2c2d54cb0d25595d8202684131edb8f6c86a72946322d37bc43b9f90a352b",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_wiring/_wiring_support.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Unauthenticated ALS requests reach only health and the public docs pages; nothing else runs",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_fastapi.py::test_als_anonymous_gets_only_reduced_health",
+          "tests/security/test_security_fastapi.py::test_als_default_deny_and_not_exposed_routes",
+          "tests/security/test_security_fastapi.py::test_builtin_docs_routes_are_declared_public",
+          "tests/api_wiring/test_wiring_als_guards.py::test_anonymous_is_refused_except_health",
+          "tests/api_wiring/test_wiring_als_guards.py::test_api_docs_stay_public_on_als",
+          "tests/api_wiring/test_wiring_als_guards.py::test_unknown_or_rejected_session_cookie_is_signed_out"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json",
+        "docs/migration/reviews/H1/owner_decisions.md",
+        "docs/migration/reviews/H2/decision.json"
+      ],
+      "suite": "authorization",
+      "supersedes": "AUTH-01 revision 1 (companion v8.0 binary_case_inventory.json)",
+      "title": "ALS: Unauthenticated requests cannot chat or invoke jobs"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "AUTH-02",
+      "case_revision": 2,
+      "change_reason": "Recorded owner decision(s): H1 owner_decisions O-A1 (annotations, 2026-10-12); H1 owner_decisions O-A5 (JSON graph reading, 2026-10-12); H2 decision Q4 (per-user settings on ALS). Listed in docs/migration/reviews/H3/case_changes.md.",
+      "companion": {
+        "case_id": "AUTH-02",
+        "deployment_profiles": [
+          "als-dev",
+          "als-prod"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "ALS only: Allowed chat/session/model preference and authorized read evidence work without graph writes.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "authorization",
+        "title": "ALS: Native Tiled non-admin chat succeeds",
+        "verdict": null
+      },
+      "companion_expected_rule": "ALS only: Allowed chat/session/model preference and authorized read evidence work without graph writes.",
+      "companion_title": "ALS: Native Tiled non-admin chat succeeds",
+      "coverage": "full",
+      "deployment_profiles": [
+        "als-dev",
+        "als-prod"
+      ],
+      "expected_rule": "ALS only: Allowed chat/session/model preference and authorized read evidence work without graph writes. Owner decision update: a non-admin may annotate and read only their own sessions, turns and traces (admins any turn); every authenticated ALS user can read the JSON graph (GET /graph/node with json_graph_path needs only chat.read_support); model/graph/RAG preferences are the user's own personal settings, independent per principal.",
+      "expected_rule_source": "owner_decision",
+      "family": "AUTH",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "29c7b5786a50a6d561882a0fc3efc181ce7bd23de788381f317cf8b41b32478b",
+        "config_sha256": "f8204562fa4955014e50598864c252ccc3b10f2ca4751b91d163fb110efb61e3",
+        "model_sha256": null,
+        "oracle_source_sha256": "193a1e702139f1de1a935796ae72572fb339a496a31c97e5225feb2b6cb4eb37",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_wiring/_wiring_support.py",
+        "tests/read_path/read_path_fakes.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "A non-admin ALS user can chat, keep own sessions, annotate own turns, read the JSON graph and keep personal settings, without graph writes",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_fastapi.py::test_als_user_is_chat_only_and_denied_before_effects",
+          "tests/api_wiring/test_wiring_als_guards.py::test_user_chat_surface_is_allowed",
+          "tests/api_wiring/test_wiring_als_guards.py::test_sessions_are_own_or_any",
+          "tests/api_wiring/test_wiring_als_guards.py::test_traces_and_annotations_are_own_or_any",
+          "tests/api_wiring/test_wiring_als_guards.py::test_user_settings_are_reduced_and_admin_settings_are_full",
+          "tests/api_wiring/test_wiring_opaque_paths.py::test_als_user_reads_an_uploaded_graph_by_id",
+          "tests/settings/test_personal_settings.py",
+          "tests/read_path/test_application.py::test_als_chat_user_may_ask"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json",
+        "docs/migration/reviews/H1/owner_decisions.md",
+        "docs/migration/reviews/H2/decision.json"
+      ],
+      "suite": "authorization",
+      "supersedes": "AUTH-02 revision 1 (companion v8.0 binary_case_inventory.json)",
+      "title": "ALS: Native Tiled non-admin chat succeeds"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "AUTH-03",
+      "case_revision": 2,
+      "change_reason": "Recorded owner decision(s): H2 decision Q5 (workflow_mode admin-only); H1 owner_decisions O-A6 (extraction_mode admin-gated, 2026-10-12); H1 owner_decisions T25B follow-up: default graph selection is per user (2026-10-12); H2 decision Q4 (per-user settings on ALS). Listed in docs/migration/reviews/H3/case_changes.md.",
+      "companion": {
+        "case_id": "AUTH-03",
+        "deployment_profiles": [
+          "als-dev",
+          "als-prod"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "ALS only: Reject before job creation, downloads, extraction, model budget reservation or candidate mutation.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "authorization",
+        "title": "ALS: Non-admin ingestion and batch work are denied",
+        "verdict": null
+      },
+      "companion_expected_rule": "ALS only: Reject before job creation, downloads, extraction, model budget reservation or candidate mutation.",
+      "companion_title": "ALS: Non-admin ingestion and batch work are denied",
+      "coverage": "full",
+      "deployment_profiles": [
+        "als-dev",
+        "als-prod"
+      ],
+      "expected_rule": "ALS only: Reject before job creation, downloads, extraction, model budget reservation or candidate mutation. Owner decision update: extraction_mode and workflow_mode are admin-only deployment-wide settings, and the server default graph list (PUT /settings json_graph_paths) is admin-only on ALS until per-user selection exists; a non-admin Save from the frozen UI succeeds for personal fields and ignores deployment-wide fields with a warning.",
+      "expected_rule_source": "owner_decision",
+      "family": "AUTH",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "d74d94d6faf4efebcd822c52ff20c24363de5ee919e93f5ed31df8bad879efee",
+        "config_sha256": "df7bb735797e634cbb91137f683eaeb252a933c759218feff7e4c99cbdb3757a",
+        "model_sha256": null,
+        "oracle_source_sha256": "91951f6e7c39ecaf6d8fe2d35508962f56b390977a6b1750530819bbe265a358",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_wiring/_wiring_support.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Non-admin ingestion, batch and deployment-wide setting changes are denied before any effect",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/api_wiring/test_wiring_als_guards.py::test_user_privileged_work_is_denied_before_effects",
+          "tests/api_wiring/test_wiring_als_guards.py::test_user_gets_no_ingestion_offer",
+          "tests/api_wiring/test_wiring_als_guards.py::test_user_settings_are_reduced_and_admin_settings_are_full",
+          "tests/security/test_security_guards_routes.py::test_require_denies_before_effect",
+          "tests/security/test_security_guards_routes.py::test_requires_decorator_guards_services_tools_and_async_workers",
+          "tests/security/test_security_guards_routes.py::test_user_chat_action_yes_denied_before_job_creation",
+          "tests/settings/test_personal_settings.py::test_non_admin_frozen_ui_save_succeeds_and_ignores_deployment_fields",
+          "tests/settings/test_personal_settings.py::test_every_settings_field_is_classified"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json",
+        "docs/migration/reviews/H1/owner_decisions.md",
+        "docs/migration/reviews/H2/decision.json"
+      ],
+      "suite": "authorization",
+      "supersedes": "AUTH-03 revision 1 (companion v8.0 binary_case_inventory.json)",
+      "title": "ALS: Non-admin ingestion and batch work are denied"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "AUTH-04",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "AUTH-04",
+        "deployment_profiles": [
+          "als-dev",
+          "als-prod"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "ALS only: Legacy routes, direct SDK, Tools and workers cannot bypass admin check.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "authorization",
+        "title": "ALS: Non-admin graph edit and approval are denied",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "ALS: Non-admin graph edit and approval are denied",
+      "coverage": "partial",
+      "deployment_profiles": [
+        "als-dev",
+        "als-prod"
+      ],
+      "expected_rule": "ALS only: Legacy routes, direct SDK, Tools and workers cannot bypass admin check.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "AUTH",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "b939ccfb58b31fc0f8b81a58f917af36c329d95fe4248f20e3eb54c576c99a8f",
+        "config_sha256": "4b88aafb991dc3c5eafb788636566f43bb511d563bdb6bcf2d72d4d2bc8d88c1",
+        "model_sha256": null,
+        "oracle_source_sha256": "b36d1f08c10cc300b57e92ea46c9b5742b2679ff0991ac7c8a1c58738c3c05f2",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_wiring/_wiring_support.py",
+        "tests/read_path/read_path_fakes.py",
+        "tests/runtime/runtime_fakes.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Legacy routes, SDK tools, runtime tools and worker approvals deny non-admin edit and approval",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_fastapi.py::test_als_user_is_chat_only_and_denied_before_effects",
+          "tests/api_wiring/test_wiring_als_guards.py::test_user_privileged_work_is_denied_before_effects",
+          "tests/runtime/test_runtime_executor.py::test_chat_only_context_denied_write_before_effect",
+          "tests/runtime/test_runtime_executor.py::test_write_without_approval_or_plan_denied",
+          "tests/runtime/test_runtime_supervisor.py::test_chat_only_context_sees_no_write_tools_and_hallucinated_write_is_denied",
+          "tests/read_path/test_application.py::test_delegated_tool_is_hidden_and_denied_without_chat_ask",
+          "tests/security/test_security_workers_approvals.py::test_als_approval_refused_for_non_admin_downgrade_worker_or_wrong_target"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "The Tiled graph edit write path itself (T08B)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "authorization",
+      "supersedes": null,
+      "title": "ALS: Non-admin graph edit and approval are denied"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "AUTH-05",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "AUTH-05",
+        "deployment_profiles": [
+          "als-dev",
+          "als-prod"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "ALS only: requested_by/approved_by are verified user subjects; executed_as is separate writer; IDs/readback preserved.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "authorization",
+        "title": "ALS: Admin scoped edit and import succeed with audit",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "ALS: Admin scoped edit and import succeed with audit",
+      "coverage": "partial",
+      "deployment_profiles": [
+        "als-dev",
+        "als-prod"
+      ],
+      "expected_rule": "ALS only: requested_by/approved_by are verified user subjects; executed_as is separate writer; IDs/readback preserved.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "AUTH",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "8d82d2f21d099ef8389c5d287df641a914d2f89c02796cfadd15cbb2d363c706",
+        "config_sha256": "8127371c790cd369b848af1c82bb4975fa693053285fe1b09b8a7a73fd1636b7",
+        "model_sha256": null,
+        "oracle_source_sha256": "4c4237889c0611b2504fec45d17a04da572c80785c28d09df8a4b04ea1265bf0",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_wiring/_wiring_support.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Admin approval and scoped privileged work succeed with verified subjects, a separate writer and audit",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/api_wiring/test_wiring_als_guards.py::test_admin_privileged_work_takes_effect",
+          "tests/api_wiring/test_wiring_als_guards.py::test_admin_gets_the_offer_and_can_approve",
+          "tests/api_wiring/test_wiring_als_guards.py::test_admin_is_allowed_on_every_route",
+          "tests/security/test_security_fastapi.py::test_als_admin_can_do_privileged_work_with_fresh_role_checks",
+          "tests/security/test_security_workers_approvals.py::test_als_admin_approval_has_fresh_role_check_and_separate_writer"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Scoped Tiled import with ID readback (T08B)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "authorization",
+      "supersedes": null,
+      "title": "ALS: Admin scoped edit and import succeed with audit"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "AUTH-06",
+      "case_revision": 2,
+      "change_reason": "Recorded owner decision(s): H1 owner_decisions T25B follow-up: service principals refused (2026-10-12). Listed in docs/migration/reviews/H3/case_changes.md.",
+      "companion": {
+        "case_id": "AUTH-06",
+        "deployment_profiles": [
+          "als-dev",
+          "als-prod"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "ALS only: Ignore caller-declared is_admin, spoofed headers or writer account role in user resolution.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "authorization",
+        "title": "ALS: Forged roles and writer identity do not elevate user",
+        "verdict": null
+      },
+      "companion_expected_rule": "ALS only: Ignore caller-declared is_admin, spoofed headers or writer account role in user resolution.",
+      "companion_title": "ALS: Forged roles and writer identity do not elevate user",
+      "coverage": "full",
+      "deployment_profiles": [
+        "als-dev",
+        "als-prod"
+      ],
+      "expected_rule": "ALS only: Ignore caller-declared is_admin, spoofed headers or writer account role in user resolution. Owner decision update: Tiled machine accounts (service principals) are refused as callers on ALS; FORGE acts on behalf of a signed-in user.",
+      "expected_rule_source": "owner_decision",
+      "family": "AUTH",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "7a8c05acee53de1f1020e96ab6b81e6c71528f261cba52267bde6fea8dfaa179",
+        "config_sha256": "ca1faa0accba7bc0aaf8ff37bcd14d6f0b8f11b6269c0577736a000b2d1794af",
+        "model_sha256": null,
+        "oracle_source_sha256": "cb3879765b0ba6d1bd434ea92dccfd9b4f47077628bf0e2a95e60c47c0906731",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Caller-declared admin, spoofed headers, the writer account and Tiled service principals never elevate a user",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_fastapi.py::test_forged_trust_claims_never_elevate",
+          "tests/security/test_security_settings_resolver.py::test_als_writer_or_service_credential_never_establishes_a_user",
+          "tests/security/test_security_settings_resolver.py::test_resolver_has_no_trust_claim_inputs",
+          "tests/security/test_security_tiled_adapter.py::test_user_principal_is_not_admin",
+          "tests/security/test_security_tiled_adapter.py::test_missing_or_foreign_credential_never_sent"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json",
+        "docs/migration/reviews/H1/owner_decisions.md",
+        "docs/migration/reviews/H2/decision.json"
+      ],
+      "suite": "authorization",
+      "supersedes": "AUTH-06 revision 1 (companion v8.0 binary_case_inventory.json)",
+      "title": "ALS: Forged roles and writer identity do not elevate user"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "AUTH-07",
+      "case_revision": 2,
+      "change_reason": "Recorded owner decision(s): H2 decision Q6 / O-A2 (role-check max age 60 s, cap 900 s). Listed in docs/migration/reviews/H3/case_changes.md.",
+      "companion": {
+        "case_id": "AUTH-07",
+        "deployment_profiles": [
+          "als-dev",
+          "als-prod"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "ALS only: Revalidate privileged authorization; fail closed without losing prior audit history.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "authorization",
+        "title": "ALS: Expiry, logout, role downgrade and revocation block new effects",
+        "verdict": null
+      },
+      "companion_expected_rule": "ALS only: Revalidate privileged authorization; fail closed without losing prior audit history.",
+      "companion_title": "ALS: Expiry, logout, role downgrade and revocation block new effects",
+      "coverage": "full",
+      "deployment_profiles": [
+        "als-dev",
+        "als-prod"
+      ],
+      "expected_rule": "ALS only: Revalidate privileged authorization; fail closed without losing prior audit history. Owner decision update: the privileged role check may be cached for at most 60 s by default (hard cap 900 s) and is bypassed at protected boundaries.",
+      "expected_rule_source": "owner_decision",
+      "family": "AUTH",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "44d5d8419fea90652d9ef8afde2c1dcf2bf96b89be170142aede3c112c394793",
+        "config_sha256": "a67f7ef1234abbe704e38fb7b5cf71d5ac5609f75e9546d7eba7672c2d42bb42",
+        "model_sha256": null,
+        "oracle_source_sha256": "c8fb78b9cb7fb5d865deacacb7b16a03d3df60872c015c8d6b5cdb57226b1cfe",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_wiring/_wiring_support.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Privileged authorization is revalidated within the bounded cache age; expiry, downgrade, revocation and outages fail closed",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_fastapi.py::test_als_revoked_or_expired_session_is_sign_in_required",
+          "tests/security/test_security_fastapi.py::test_identity_outage_fails_closed_without_local_trust",
+          "tests/api_wiring/test_wiring_als_guards.py::test_privileged_capability_rechecks_the_role",
+          "tests/api_wiring/test_wiring_als_guards.py::test_identity_outage_fails_closed",
+          "tests/security/test_security_workers_approvals.py::test_als_worker_stops_on_downgrade_expiry_revocation",
+          "tests/security/test_security_workers_approvals.py::test_als_worker_outage_is_retryable_not_trusted",
+          "tests/security/test_security_settings_resolver.py::test_role_check_max_age_is_bounded",
+          "tests/security/test_security_settings_resolver.py::test_outage_with_fresh_cache_keeps_chat_but_refuses_privileged",
+          "tests/security/test_security_settings_resolver.py::test_role_cache_is_bounded_and_bypassed_at_protected_boundaries"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json",
+        "docs/migration/reviews/H1/owner_decisions.md",
+        "docs/migration/reviews/H2/decision.json"
+      ],
+      "suite": "authorization",
+      "supersedes": "AUTH-07 revision 1 (companion v8.0 binary_case_inventory.json)",
+      "title": "ALS: Expiry, logout, role downgrade and revocation block new effects"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "AUTH-08",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "AUTH-08",
+        "deployment_profiles": [
+          "als-dev",
+          "als-prod"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "ALS only: Staging subject/token/receipt does not authorize production; no implicit alternate-server validation.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "authorization",
+        "title": "ALS: Identity and publication grants are environment-bound",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "ALS: Identity and publication grants are environment-bound",
+      "coverage": "partial",
+      "deployment_profiles": [
+        "als-dev",
+        "als-prod"
+      ],
+      "expected_rule": "ALS only: Staging subject/token/receipt does not authorize production; no implicit alternate-server validation.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "AUTH",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "f74bb42da4849cbc0a21bb26e0b82f0fc8b248131a1c1efe08d4539cf9307508",
+        "config_sha256": "67214a104aa40c5c1f6b086272af0be3c4c6c56f6d61409755b60e9e334c4387",
+        "model_sha256": null,
+        "oracle_source_sha256": "3120030ef09a534673d1310bdbfd74790523012862edffefb412355bd06b733f",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_wiring/_wiring_support.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Identity and approval grants are bound to their ALS environment",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_fastapi.py::test_staging_session_is_not_accepted_with_another_issuer",
+          "tests/security/test_security_settings_resolver.py::test_identity_port_for_another_server_is_refused",
+          "tests/security/test_security_settings_resolver.py::test_als_target_is_fixed_per_profile",
+          "tests/security/test_security_workers_approvals.py::test_staging_approval_does_not_authorize_prod",
+          "tests/security/test_security_workers_approvals.py::test_worker_context_cannot_move_between_deployments",
+          "tests/security/test_security_workers_approvals.py::test_als_approval_refused_for_non_admin_downgrade_worker_or_wrong_target",
+          "tests/api_wiring/test_wiring_startup.py::test_als_refuses_an_identity_port_for_another_tiled"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Import receipts and tokens across staging/production on real servers (T08B/T25C)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "authorization",
+      "supersedes": null,
+      "title": "ALS: Identity and publication grants are environment-bound"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "AUTH-09",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "AUTH-09",
+        "deployment_profiles": [
+          "als-dev",
+          "als-prod"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "ALS only: usable /fair2wise sign-in/return path with no broad unauthenticated Tiled admin proxy or credential leakage. Local no-login behavior is covered by LOCAL cases.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "authorization",
+        "title": "ALS: prefixed native Tiled sign-in works",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "ALS: prefixed native Tiled sign-in works",
+      "coverage": "partial",
+      "deployment_profiles": [
+        "als-dev",
+        "als-prod"
+      ],
+      "expected_rule": "ALS only: usable /fair2wise sign-in/return path with no broad unauthenticated Tiled admin proxy or credential leakage. Local no-login behavior is covered by LOCAL cases.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "AUTH",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "bb6eca6776f35f592323d2873a83b4de5a52864499421ac4e6c0feb684a509df",
+        "config_sha256": "1c8941f2c90b60d29bed1cbfd0ad22e31c94af777c680bb1ec425b0afa8556e1",
+        "model_sha256": null,
+        "oracle_source_sha256": "5c6a5d87bf2d10557b353874c3fdd00b9dace321a4ea02b4e33d209acece6718",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py",
+        "tests/gateway/nginx_model.py",
+        "tests/graph/graph_samples.py",
+        "tests/security/security_fakes.py",
+        "tests/security_live/live_apps.py",
+        "tests/security_live/live_support.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Sign-in and return work beneath /fair2wise with a hardened prefix-scoped cookie; Tiled tokens stay server-side and are never a browser credential; no Tiled auth or admin route is proxied through the gateway; the round trip holds against a real multi-user 0.2.18 server (T24C, T25C)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/graph/test_graph_tiled_client.py::test_als_hosts_are_never_rewritten_to_localhost",
+          "tests/security/test_security_tiled_adapter.py::test_admin_principal_is_parsed_from_0_2_18_shape",
+          "tests/gateway/test_gateway_prefix.py::test_auth09_sign_in_round_trip_under_the_prefix",
+          "tests/gateway/test_gateway_prefix.py::test_auth09_cookie_is_not_sent_outside_the_prefix",
+          "tests/gateway/test_gateway_prefix.py::test_auth09_external_providers_stay_unsupported",
+          "tests/gateway/test_gateway_prefix.py::test_auth09_no_tiled_auth_or_admin_proxy_through_the_gateway",
+          "tests/security_live/test_live_als_app.py::test_anonymous_gets_only_health_docs_and_sign_in",
+          "tests/security_live/test_live_als_app.py::test_a_tiled_token_sent_by_the_browser_is_not_a_credential",
+          "tests/security_live/test_live_als_app.py::test_sign_in_round_trip_keeps_tokens_server_side",
+          "tests/security_live/test_live_als_app.py::test_sign_out_ends_the_session_here_and_at_tiled",
+          "tests/security_live/test_live_units.py::test_handlers_set_a_hardened_cookie_and_never_return_tokens",
+          "tests/security_live/test_live_units.py::test_wrong_password_unknown_and_external_providers"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "The central ALS Tiled's own sign-in provider behind the edge proxy (T24E deployment test)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "authorization",
+      "supersedes": null,
+      "title": "ALS: prefixed native Tiled sign-in works"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "AUTH-10",
+      "case_revision": 2,
+      "change_reason": "Recorded owner decision(s): H1 owner_decisions T25B follow-up: service principals refused (2026-10-12). Listed in docs/migration/reviews/H3/case_changes.md.",
+      "companion": {
+        "case_id": "AUTH-10",
+        "deployment_profiles": [
+          "als-dev",
+          "als-prod"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "ALS only: Non-admin request inside admin-capable host cannot trigger ingestion/publication or expose full papers.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "authorization",
+        "title": "ALS: FORGE delegation preserves caller capability",
+        "verdict": null
+      },
+      "companion_expected_rule": "ALS only: Non-admin request inside admin-capable host cannot trigger ingestion/publication or expose full papers.",
+      "companion_title": "ALS: FORGE delegation preserves caller capability",
+      "coverage": "partial",
+      "deployment_profiles": [
+        "als-dev",
+        "als-prod"
+      ],
+      "expected_rule": "ALS only: Non-admin request inside admin-capable host cannot trigger ingestion/publication or expose full papers. Owner decision update: delegation is on behalf of a signed-in user; a service principal is not an accepted FORGE caller on ALS (revisit at T15).",
+      "expected_rule_source": "owner_decision",
+      "family": "AUTH",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "a4fedc0d78a294bf53e7e7d866078bc6dc2886c89c76bbbb4bfe2c7d0f91754a",
+        "config_sha256": "8c40c5e932f47905fad629ea7889b2eda5cba900d8deaf5b5a0809819aff1ebc",
+        "model_sha256": null,
+        "oracle_source_sha256": "596aa51362b7d3a25703af508387086929d5ed94941b7b596c26e9e1c28966cc",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/runtime/runtime_fakes.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "A delegated call keeps the caller's capability set; a non-admin caller inside an admin-capable host gets no write tools",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_settings_resolver.py::test_forge_delegate_keeps_caller_capability",
+          "tests/runtime/test_runtime_supervisor.py::test_chat_only_context_sees_no_write_tools_and_hallucinated_write_is_denied",
+          "tests/packaging/test_public_api.py::test_summary_runs_the_t19b_operation_through_an_authorizing_executor"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "The real FORGE consumer adapter (T15)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json",
+        "docs/migration/reviews/H1/owner_decisions.md",
+        "docs/migration/reviews/H2/decision.json"
+      ],
+      "suite": "authorization",
+      "supersedes": "AUTH-10 revision 1 (companion v8.0 binary_case_inventory.json)",
+      "title": "ALS: FORGE delegation preserves caller capability"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "AUTH-11",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "AUTH-11",
+        "deployment_profiles": [
+          "als-dev",
+          "als-prod"
+        ],
+        "execution_status": "not_run",
+        "expected_rule": "ALS only: Session/audit bookkeeping is not silently published using the service admin key.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "authorization",
+        "title": "ALS: Ordinary chat recording is not a Tiled write bypass",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "ALS: Ordinary chat recording is not a Tiled write bypass",
+      "coverage": "full",
+      "deployment_profiles": [
+        "als-dev",
+        "als-prod"
+      ],
+      "expected_rule": "ALS only: Session/audit bookkeeping is not silently published using the service admin key.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "AUTH",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "14a4101a5a1bbc6ce3295d7b7ff5d2e1203555ae73d8c3aa672263a09b06cd75",
+        "config_sha256": "90fb6e1f3efe9a03ef9a245624b3afde03aff2f0a9d192bb6af53633bce09395",
+        "model_sha256": null,
+        "oracle_source_sha256": "e1f6ce3f71b685ca13887e147f5a1c1054bf20d6b5ebcf95d0946ff43a5a7509",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_wiring/_wiring_support.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Ordinary chat/session recording never uses the service writer",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_fastapi.py::test_chat_recording_never_uses_the_writer",
+          "tests/api_wiring/test_wiring_als_guards.py::test_owners_survive_a_restart",
+          "tests/api_wiring/test_wiring_als_guards.py::test_telemetry_actor_comes_from_the_context"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "authorization",
+      "supersedes": null,
+      "title": "ALS: Ordinary chat recording is not a Tiled write bypass"
+    }
+  ],
+  "suite": "authorization"
+}

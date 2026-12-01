@@ -11,6 +11,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import sys
 from typing import Dict, Any, Optional, List, Union, Tuple
 
+# DEPRECATED(pymupdf): PyMuPDF (AGPL-3.0) will be replaced by Docling in this repo.
+# See docs/migration/reviews/H0/license_dependency_audit.md, E2.
 import fitz  # this is exactly the same as PyMuPDF
 
 from linkml_runtime.utils.schemaview import SchemaView
@@ -279,7 +281,7 @@ class OllamaTermExtractor:
         ollama_model: str = "gemma3:27b",  # or "mistral-small3.1:latest"
         ollama_base_url: str = "http://localhost:11434",
         temperature: float = 0.0,
-        data_dir: str = "./polymer_papers",
+        data_dir: str = "./papers",
         output_file: str = "./storage/terminology/extracted_terms.json",
         context_length: int = 50,
         schema_path: str = "matkg_schema.yaml",
@@ -304,12 +306,9 @@ class OllamaTermExtractor:
         self.context_length = context_length
         self.max_workers = max_workers
 
-        mp_api_key = os.environ.get("MP_API_KEY") or None
+        mp_api_key = os.environ.get("MP_API_KEY", "")
         if not mp_api_key:
-            logger.warning(
-                "MP_API_KEY not set; Materials Project cross-check skipped "
-                "(local formula parsing still runs)."
-            )
+            logger.warning("MP_API_KEY not set; formula validation may be incomplete.")
         self.formula_checker = ChemicalFormulaValidator(api_key=mp_api_key)
 
         self.schema_helper = SchemaHelper(schema_path=schema_path)
@@ -853,7 +852,7 @@ INSTRUCTIONS:
                     "unit": p["normalized_unit"],
                     "uncertainty": p.get("uncertainty_value"),
                     "context": p["context"],
-                    "verified": not p["unit_conversion_failed"]
+                    "verified": bool(p.get("verified", True)) and not p["unit_conversion_failed"]
                 })
                 logger.info(f"Attached property '{p['property']}' to material '{mat}'")
                 updated = True
@@ -965,7 +964,7 @@ if __name__ == "__main__":
         ollama_model="mistral-small3.1:latest",
         ollama_base_url="http://localhost:11434",
         temperature=0.0,
-        data_dir="./polymer_papers",
+        data_dir="./papers",
         output_file="./storage/terminology/extracted_terms.json",
         context_length=50,
         schema_path="matkg_schema.yaml",

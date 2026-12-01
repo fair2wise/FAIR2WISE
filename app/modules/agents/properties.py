@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""
+"""Extract and normalize physical properties with proximity and pattern checks.
+
 enhanced_properties_conflict_resolution.py
 
 Further improvements to PhysicalPropertyExtractor and PropertyNormalizer to avoid
@@ -24,14 +25,20 @@ Usage:
 Author: David Abramov (@dabramov)
 """
 
+import logging
 import re
-from typing import List, Dict, Optional, Any
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+# Decimal places kept on normalized values and uncertainties.
+NORMALIZED_DECIMALS = 6
 
 
 class PhysicalPropertyExtractor:
-    """
-    Extracts physical property mentions from text for known materials,
-    using proximity‐based and pattern‐based matching to reduce false positives.
+    """Extracts physical property mentions from text for known materials.
+
+    Uses proximity‐based and pattern‐based matching to reduce false positives.
 
     Entry points:
       - extract(text, materials): scans free text for “<material> <property> <value><unit>”
@@ -44,11 +51,12 @@ class PhysicalPropertyExtractor:
         - raw_unit: Extracted unit string or None
         - uncertainty: Extracted uncertainty string or None
         - context: Sentence or relation context (string)
-        - verified: True (initial assumption; can be overridden)
+        - verified: True when a numeric value was extracted (extract), or copied from the
+          relation entry (extract_from_relations); False otherwise
     """
 
     # Map various textual forms to canonical property names
-    PROPERTY_KEYWORDS: Dict[str, str] = {
+    PROPERTY_KEYWORDS: dict[str, str] = {
         # Standard properties
         "band gap": "band_gap",
         "band-gap": "band_gap",
@@ -74,28 +82,47 @@ class PhysicalPropertyExtractor:
     }
 
     # Regex to capture a numeric value (with optional uncertainty) and unit.
-    # Matches: "1.9 ± 0.1 eV", "2.1eV", "2.1 eV", "250 K", "150 °C", "5.2 g/cm3", "200 GPa"
+    # Matches: "1.9 ± 0.1 eV", "2.1eV", "2.1 eV", "250 K", "150 °C", "5.2 g/cm3", "200 GPa",
+    # "85%", "12.5 %", "5 m²/g", "10 cm⁻¹", "2 W/(m*K)", "3 J·mol(-1)".
+    # The value may not start inside a word or number ("v8.5", "Na3"). The unit must start with a
+    # letter, µ/μ, ° or be "%", so a digit run is never split into value and unit ("85" is not
+    # 8 + 5; "2024-11" is not 2024 + "-11"). After the first character a unit may contain digits,
+    # superscripts (² ³ ⁻ ¹ ...), "·", "*", "^", "_", "/" and "-", plus balanced "(...)" groups, so
+    # an enclosing "(1.9 eV)" does not leak its ")" into the unit.
     VALUE_UNIT_PATTERN = re.compile(
-        r'(?P<value>[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(?:\s*±\s*(?P<uncertainty>\d+(?:\.\d+)?))?\s*'
-        r'(?P<unit>°[CF]|[A-Za-zµμ/°\^\-0-9]+)'
+        r'(?<![\w.])(?P<value>[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)'
+        r'(?:\s*±\s*(?P<uncertainty>\d+(?:\.\d+)?))?\s*'
+        r'(?P<unit>%|°[CF]|[A-Za-zµμ°](?:[A-Za-zµμ°/\^\-_*·0-9²³⁰¹⁴⁵⁶⁷⁸⁹⁻]|\([^()\s]*\))*)'
     )
+
+    # Letters-only unit words the module knows (the spellings PropertyNormalizer converts, plus the
+    # efficiency fraction marker). A bare word after a number ("85 and", "0.85 was") is only a unit
+    # if it is listed here; units with a digit, "/", "°", "%" etc. are not word-like and pass.
+    KNOWN_WORD_UNITS = frozenset({
+        "ev", "mev", "k", "kelvin", "c", "gpa", "mpa", "fraction", "μb", "ub",
+    })
+
+    @classmethod
+    def _plausible_unit(cls, unit: str) -> bool:
+        """True unless ``unit`` is a letters-only word outside KNOWN_WORD_UNITS."""
+        if not unit.isalpha():
+            return True
+        return unit.lower().replace("µ", "μ") in cls.KNOWN_WORD_UNITS
 
     # Maximum number of characters between material and property phrase to be considered “proximal” 
     PROXIMITY_WINDOW = 30  # characters
 
-    def __init__(self, property_keywords: Optional[Dict[str, str]] = None):
-        """
-        Initialize extractor with optional custom property keywords.
+    def __init__(self, property_keywords: dict[str, str] | None = None):
+        """Initialize extractor with optional custom property keywords.
 
         Args:
-            property_keywords: override for PROPERTY_KEYWORDS mapping.
+            property_keywords: override for PROPERTY_KEYWORDS mapping (an empty mapping falls
+                back to the default).
         """
         self.keywords = property_keywords or self.PROPERTY_KEYWORDS
 
     def _is_proximal(self, material: str, prop_phrase: str, sentence: str) -> bool:
-        """
-        Returns True if material and prop_phrase appear within PROXIMITY_WINDOW characters of each other.
-        """
+        """Return True if material and prop_phrase appear within PROXIMITY_WINDOW characters."""
         mat_low = material.lower()
         prop_low = prop_phrase.lower()
         sent_low = sentence.lower()
@@ -107,9 +134,10 @@ class PhysicalPropertyExtractor:
         return False
 
     def _matches_pattern(self, material: str, prop_phrase: str, sentence: str) -> bool:
-        """
-        Enforce pattern: either “<prop_phrase> of <material>” or “<material> <prop_phrase>” 
-        (with optional words in between). Uses regex to detect these common syntaxes.
+        """Check for “<prop_phrase> of <material>” or “<material> <prop_phrase>” syntax.
+
+        Optional words may appear between material and property phrase. Uses regex
+        to detect these common syntaxes.
         """
         mat = re.escape(material)
         prop = re.escape(prop_phrase)
@@ -120,9 +148,8 @@ class PhysicalPropertyExtractor:
         return bool(re.search(pattern1, sentence, flags=re.IGNORECASE) or
                     re.search(pattern2, sentence, flags=re.IGNORECASE))
 
-    def extract(self, text: str, materials: List[str]) -> List[Dict[str, Any]]:
-        """
-        Extract property entries for given materials from a block of text.
+    def extract(self, text: str, materials: list[str]) -> list[dict[str, Any]]:
+        """Extract property entries for given materials from a block of text.
 
         Args:
             text: The full paragraph or page text to scan.
@@ -138,7 +165,7 @@ class PhysicalPropertyExtractor:
                 - context: The full sentence containing the mention
                 - verified: True if numeric extracted and patterns matched; False otherwise
         """
-        results: List[Dict[str, Any]] = []
+        results: list[dict[str, Any]] = []
         # Split text into sentences to preserve context
         sentences = re.split(r'(?<=[\.\?\!])\s+', text)
         lower_text = text.lower()
@@ -160,7 +187,17 @@ class PhysicalPropertyExtractor:
 
                         # Attempt numeric extraction in this proximal sentence
                         found_value = False
-                        for match in self.VALUE_UNIT_PATTERN.finditer(sent):
+                        # Mask the material and property phrase so digits inside names ("Na3Bi")
+                        # are not read as values, and keep only the first value that follows.
+                        masked = re.sub(
+                            "|".join(re.escape(t) for t in (material, prop_phrase)),
+                            lambda m: " " * len(m.group(0)),
+                            sent,
+                            flags=re.IGNORECASE,
+                        )
+                        for match in list(self.VALUE_UNIT_PATTERN.finditer(masked))[:1]:
+                            if not self._plausible_unit(match.group("unit")):
+                                break  # "85 and": a bare word is not a unit, keep it unverified
                             found_value = True
                             value = match.group("value")
                             unit = match.group("unit")
@@ -192,9 +229,8 @@ class PhysicalPropertyExtractor:
 
         return results
 
-    def extract_from_relations(self, term_record: Dict[str, Any]) -> List[Dict[str, Any]]:
-        """
-        Extract “measured_property” relations from a term record.
+    def extract_from_relations(self, term_record: dict[str, Any]) -> list[dict[str, Any]]:
+        """Extract “measured_property” relations from a term record.
 
         Args:
             term_record: A dict representing a term, containing a "relations" list,
@@ -206,14 +242,15 @@ class PhysicalPropertyExtractor:
         Returns:
             A list of dicts, each with keys:
                 - material: term_record["term"]
-                - property: canonical property name if matched, else raw related_term lowercased
+                - property: canonical property name if matched, else related_term lowercased
+                  with spaces replaced by underscores
                 - raw_value: None (no numeric in relation itself)
                 - raw_unit: None
                 - uncertainty: None
                 - context: "measured_property:<related_term>"
                 - verified: copied from relation entry
         """
-        results: List[Dict[str, Any]] = []
+        results: list[dict[str, Any]] = []
         material = term_record.get("term", "").strip()
         for rel in term_record.get("relations", []):
             if rel.get("relation") == "measured_property":
@@ -233,8 +270,7 @@ class PhysicalPropertyExtractor:
 
 
 class PropertyNormalizer:
-    """
-    Normalize extracted property values into standard units and apply plausibility checks.
+    """Normalize extracted property values into standard units and apply plausibility checks.
 
     Usage:
         normalizer = PropertyNormalizer()
@@ -242,7 +278,7 @@ class PropertyNormalizer:
     """
 
     # Desired target units for each property
-    TARGET_UNITS: Dict[str, str] = {
+    TARGET_UNITS: dict[str, str] = {
         "band_gap": "eV",
         "melting_point": "K",
         "glass_transition_temperature": "K",
@@ -261,9 +297,9 @@ class PropertyNormalizer:
 
     # Plausibility ranges for certain properties; if normalized_value falls outside,
     # flag unit_conversion_failed=True
-    PLAUSIBILITY_RANGES: Dict[str, Any] = {
+    PLAUSIBILITY_RANGES: dict[str, Any] = {
         "efficiency": (0.0, 100.0),       # percent
-        "density": (0.0, float("inf")),   # density must be positive
+        "density": (0.0, float("inf")),   # density > 0 (lower bound exclusive, see EXCLUSIVE_LOWER_BOUND)
         "band_gap": (0.0, 10.0),          # reasonable eV range
         "formation_energy": (-10.0, 10.0),# eV/atom range
         "bulk_modulus": (0.0, 1000.0),    # GPa range
@@ -272,31 +308,57 @@ class PropertyNormalizer:
         "energy_above_hull": (0.0, 5.0),  # eV/atom
     }
 
-    def normalize(self, entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    # Properties whose plausibility range excludes its lower bound (density 0.0 is not plausible)
+    EXCLUSIVE_LOWER_BOUND: frozenset[str] = frozenset({"density"})
+
+    _SUPERSCRIPTS = str.maketrans({
+        "²": "2", "³": "3", "¹": "1", "⁰": "0", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7",
+        "⁸": "8", "⁹": "9", "⁻": "-", "−": "-", "µ": "μ",
+    })
+
+    @classmethod
+    def _canonical_unit(cls, raw_unit: str) -> str:
+        """Return a spelling-independent form of a unit for comparison.
+
+        Lower-cases, maps superscripts to plain digits ("cm⁻¹" -> "cm-1", "m²" -> "m2"), maps the
+        micro sign to the Greek mu, and drops spaces, "·", "*", "^" and parentheses, so that
+        "W/(m*K)", "W/(m·K)" and "W/mK" compare equal, as do "S·cm⁻¹" and "S*cm-1".
         """
-        Convert raw values and units into canonical numeric + unit form,
-        then apply plausibility filtering.
+        text = raw_unit.strip().lower().translate(cls._SUPERSCRIPTS)
+        return re.sub(r"[\s·*^()]", "", text)
+
+    def normalize(self, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Convert raw values and units into canonical numeric + unit form.
+
+        Plausibility filtering is applied after conversion. Entries are copied, never
+        mutated in place. An entry without ``raw_value`` or ``raw_unit`` is passed through
+        with the new fields at their defaults. An unknown unit, a non-numeric value or an
+        implausible result sets ``unit_conversion_failed=True`` and leaves the normalized
+        fields ``None`` (the failure is logged at DEBUG). Unknown properties pass their raw
+        unit through unchanged.
 
         Args:
             entries: List of dicts from PhysicalPropertyExtractor, each containing:
                      raw_value (str or None), raw_unit (str or None),
-                     uncertainty (str or None), property (str), etc.
+                     uncertainty (str or None), property (str, required), etc.
 
         Returns:
             List of dicts with added fields for each entry:
-                - normalized_value: float or None
+                - normalized_value: float rounded to NORMALIZED_DECIMALS, or None
                 - normalized_unit: str or None
-                - uncertainty_value: float or None
+                - uncertainty_value: float rounded to NORMALIZED_DECIMALS, or None
                 - unit_conversion_failed: bool
+
+        Raises:
+            KeyError: If an entry has no ``property`` key.
         """
-        normalized_entries: List[Dict[str, Any]] = []
+        normalized_entries: list[dict[str, Any]] = []
 
         for e in entries:
             prop = e["property"]
             raw_val = e.get("raw_value")
             raw_unit = e.get("raw_unit")
             unc = e.get("uncertainty")
-            target_unit = self.TARGET_UNITS.get(prop)
 
             norm_entry = dict(e)  # copy original fields
             norm_entry.update({
@@ -313,7 +375,7 @@ class PropertyNormalizer:
 
             try:
                 val = float(raw_val)
-                unit_lower = raw_unit.strip().lower()
+                unit_lower = self._canonical_unit(raw_unit)
 
                 # Temperature-based properties → Kelvin
                 if prop in ("melting_point", "glass_transition_temperature"):
@@ -343,11 +405,11 @@ class PropertyNormalizer:
 
                 # Conductivity → S/m (1 S/cm = 100 S/m)
                 elif prop == "conductivity":
-                    if unit_lower in {"s/cm", "s·cm-1", "s·cm⁻¹"}:
+                    if unit_lower in {"s/cm", "scm-1"}:
                         norm_val = val * 100.0
                         unit = "S/m"
                         unc_norm = (float(unc) * 100.0) if unc else None
-                    elif unit_lower in {"s/m", "s·m-1", "s·m⁻¹"}:
+                    elif unit_lower in {"s/m", "sm-1"}:
                         norm_val = val
                         unit = "S/m"
                         unc_norm = float(unc) if unc else None
@@ -356,11 +418,11 @@ class PropertyNormalizer:
 
                 # Mobility → m2/(V*s) (1 cm²/V·s = 1e-4 m²/V·s)
                 elif prop == "mobility":
-                    if unit_lower in {"cm2/vs", "cm^2/vs", "cm²/vs"}:
+                    if unit_lower in {"cm2/vs", "cm2v-1s-1"}:
                         norm_val = val * 1e-4
                         unit = "m2/(V*s)"
                         unc_norm = (float(unc) * 1e-4) if unc else None
-                    elif unit_lower in {"m2/vs", "m^2/vs", "m²/vs"}:
+                    elif unit_lower in {"m2/vs", "m2v-1s-1"}:
                         norm_val = val
                         unit = "m2/(V*s)"
                         unc_norm = float(unc) if unc else None
@@ -373,19 +435,21 @@ class PropertyNormalizer:
                         norm_val = val
                         unit = "%"
                         unc_norm = float(unc) if unc else None
-                    else:
-                        # assume fraction (e.g. 0.85 → 85%)
+                    elif raw_unit.strip().lower() in {"", "fraction"}:
+                        # explicit fraction marker (e.g. 0.85 → 85%)
                         norm_val = val * 100.0
                         unit = "%"
                         unc_norm = (float(unc) * 100.0) if unc else None
+                    else:
+                        raise ValueError(f"Unknown efficiency unit '{raw_unit}'")
 
                 # Thermal conductivity → W/(m*K)
                 elif prop == "thermal_conductivity":
-                    if unit_lower in {"w/mk", "w/(m*k)", "w/(m·k)"}:
+                    if unit_lower in {"w/mk", "wm-1k-1"}:
                         norm_val = val
                         unit = "W/(m*K)"
                         unc_norm = float(unc) if unc else None
-                    elif unit_lower in {"w/cmk", "w/(cm*k)"}:
+                    elif unit_lower in {"w/cmk", "wcm-1k-1"}:
                         # 1 W/(cm*K) = 100 W/(m*K)
                         norm_val = val * 100.0
                         unit = "W/(m*K)"
@@ -401,11 +465,11 @@ class PropertyNormalizer:
 
                 # Density → kg/m3 (1 g/cm3 = 1000 kg/m3)
                 elif prop == "density":
-                    if unit_lower in {"g/cm3", "g/cm^3", "g·cm-3", "g·cm⁻³"}:
+                    if unit_lower in {"g/cm3", "gcm-3"}:
                         norm_val = val * 1000.0
                         unit = "kg/m3"
                         unc_norm = (float(unc) * 1000.0) if unc else None
-                    elif unit_lower in {"kg/m3", "kg·m-3"}:
+                    elif unit_lower in {"kg/m3", "kgm-3"}:
                         norm_val = val
                         unit = "kg/m3"
                         unc_norm = float(unc) if unc else None
@@ -453,7 +517,7 @@ class PropertyNormalizer:
 
                 # Magnetic moment → μ_B (assuming raw unit "μB", "uB", "mu_B", etc.)
                 elif prop == "magnetic_moment":
-                    if unit_lower in {"μb", "ub", "mu_b", "mu-b", "mu b"}:
+                    if unit_lower in {"μb", "ub", "mu_b", "mu-b", "mub"}:
                         norm_val = val
                         unit = "μ_B"
                         unc_norm = float(unc) if unc else None
@@ -482,182 +546,19 @@ class PropertyNormalizer:
                 # Apply plausibility checks
                 if prop in self.PLAUSIBILITY_RANGES:
                     low, high = self.PLAUSIBILITY_RANGES[prop]
-                    if not (low <= norm_val <= high):
+                    low_ok = norm_val > low if prop in self.EXCLUSIVE_LOWER_BOUND else norm_val >= low
+                    if not (low_ok and norm_val <= high):
                         raise ValueError(f"Plausibility check failed for {prop}: {norm_val} not in [{low},{high}]")
 
-                norm_entry["normalized_value"] = round(norm_val, 6)
+                norm_entry["normalized_value"] = round(norm_val, NORMALIZED_DECIMALS)
                 norm_entry["normalized_unit"] = unit
                 if unc_norm is not None:
-                    norm_entry["uncertainty_value"] = round(unc_norm, 6)
+                    norm_entry["uncertainty_value"] = round(unc_norm, NORMALIZED_DECIMALS)
 
             except Exception:
+                logger.debug("unit conversion failed for %s", prop, exc_info=True)
                 norm_entry["unit_conversion_failed"] = True
 
             normalized_entries.append(norm_entry)
 
         return normalized_entries
-
-
-# ----------------------------------------
-# Unit Tests
-# ----------------------------------------
-def test_extractor_basic_bandgap():
-    text = "The Na3Bi film exhibited a band gap of 1.9 eV at room temperature."
-    extractor = PhysicalPropertyExtractor()
-    entries = extractor.extract(text, ["Na3Bi"])
-    assert len(entries) == 1
-    e = entries[0]
-    assert e["material"] == "Na3Bi"
-    assert e["property"] == "band_gap"
-    assert e["raw_value"] == "1.9"
-    assert e["raw_unit"] == "eV"
-    assert e["verified"] is True
-
-def test_extractor_no_value_but_pattern():
-    text = "Measured_property: band gap of Na3Bi."
-    extractor = PhysicalPropertyExtractor()
-    entries = extractor.extract(text, ["Na3Bi"])
-    assert len(entries) == 1
-    e = entries[0]
-    assert e["raw_value"] is None
-    assert e["verified"] is False
-
-def test_extractor_out_of_proximity():
-    text = (
-        "The PL quenching efficiency of PM6: Y6-2O blends is 30.2%, which indicates that "
-        "results in a low EQE of the Y6-2O-based devices."
-    )
-    extractor = PhysicalPropertyExtractor()
-    # We only want "efficiency" of "EQE" if truly “EQE efficiency” is mentioned near each other.
-    entries = extractor.extract(text, ["EQE"])
-    # Should be empty, because “EQE” and “efficiency” are far apart (not proximal/pattern-matched).
-    assert len(entries) == 0
-
-def test_extractor_density():
-    text = "The density of Na3Bi is 6.7 g/cm3 at 300 K."
-    extractor = PhysicalPropertyExtractor()
-    entries = extractor.extract(text, ["Na3Bi"])
-    assert len(entries) == 1
-    e = entries[0]
-    assert e["property"] == "density"
-    assert e["raw_value"] == "6.7"
-    assert e["raw_unit"] == "g/cm3"
-    assert e["verified"] is True
-
-def test_extract_from_relations():
-    term_record = {
-        "term": "Na3Bi",
-        "relations": [
-            {"relation": "measured_property", "related_term": "band gap", "verified": True},
-            {"relation": "measured_property", "related_term": "mobility", "verified": False},
-            {"relation": "energy_level", "related_term": "Fermi energy", "verified": True},
-        ]
-    }
-    extractor = PhysicalPropertyExtractor()
-    raw = extractor.extract_from_relations(term_record)
-    assert len(raw) == 2
-    props = {r["property"] for r in raw}
-    assert "band_gap" in props
-    assert "mobility" in props
-
-def test_normalizer_ev_to_ev():
-    entries = [{
-        "material": "Na3Bi",
-        "property": "band_gap",
-        "raw_value": "1.9",
-        "raw_unit": "eV",
-        "uncertainty": None,
-        "context": "",
-        "verified": True
-    }]
-    normalizer = PropertyNormalizer()
-    ne = normalizer.normalize(entries)[0]
-    assert ne["normalized_value"] == 1.9
-    assert ne["normalized_unit"] == "eV"
-    assert ne["unit_conversion_failed"] is False
-
-def test_normalizer_density():
-    entries = [{
-        "material": "Na3Bi",
-        "property": "density",
-        "raw_value": "6.7",
-        "raw_unit": "g/cm3",
-        "uncertainty": "0.1",
-        "context": "",
-        "verified": True
-    }]
-    normalizer = PropertyNormalizer()
-    ne = normalizer.normalize(entries)[0]
-    # 6.7 g/cm3 = 6700 kg/m3
-    assert abs(ne["normalized_value"] - 6700.0) < 1e-6
-    assert ne["normalized_unit"] == "kg/m3"
-    assert abs(ne["uncertainty_value"] - 100.0) < 1e-6
-
-def test_normalizer_efficiency_plausibility():
-    # Efficiency = -20% (invalid)
-    entries = [{
-        "material": "EQE",
-        "property": "efficiency",
-        "raw_value": "-20",
-        "raw_unit": "%",
-        "uncertainty": None,
-        "context": "",
-        "verified": True
-    }]
-    normalizer = PropertyNormalizer()
-    ne = normalizer.normalize(entries)[0]
-    assert ne["unit_conversion_failed"] is True
-
-    # Efficiency = 600% (invalid)
-    entries2 = [{
-        "material": "EQE",
-        "property": "efficiency",
-        "raw_value": "600",
-        "raw_unit": "%",
-        "uncertainty": None,
-        "context": "",
-        "verified": True
-    }]
-    ne2 = normalizer.normalize(entries2)[0]
-    assert ne2["unit_conversion_failed"] is True
-
-def test_normalizer_bulk_modulus():
-    entries = [{
-        "material": "Na3Bi",
-        "property": "bulk_modulus",
-        "raw_value": "200",
-        "raw_unit": "GPa",
-        "uncertainty": "5",
-        "context": "",
-        "verified": True
-    }, {
-        "material": "Na3Bi",
-        "property": "bulk_modulus",
-        "raw_value": "200000",
-        "raw_unit": "MPa",
-        "uncertainty": "5000",
-        "context": "",
-        "verified": True
-    }]
-    normalizer = PropertyNormalizer()
-    ne1, ne2 = normalizer.normalize(entries)
-    assert ne1["normalized_unit"] == "GPa" and abs(ne1["normalized_value"] - 200.0) < 1e-6
-    assert ne2["normalized_unit"] == "GPa" and abs(ne2["normalized_value"] - 200.0) < 1e-6
-
-def test_normalizer_failed_unit():
-    entries = [{
-        "material": "Unknown",
-        "property": "band_gap",
-        "raw_value": "abc",
-        "raw_unit": "xyz",
-        "uncertainty": None,
-        "context": "",
-        "verified": True
-    }]
-    normalizer = PropertyNormalizer()
-    ne = normalizer.normalize(entries)[0]
-    assert ne["unit_conversion_failed"]
-
-if __name__ == "__main__":
-    import pytest
-    pytest.main([__file__])

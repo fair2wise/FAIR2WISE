@@ -1,0 +1,2 @@
+./tests/graph/fixtures/bl1101/repo/pkg/broken.py E999 SyntaxError: invalid syntax
+./tests/graph/fixtures/bl1101/repo/pkg/devices.py F821 undefined name 'parameter_annotation_decorator'

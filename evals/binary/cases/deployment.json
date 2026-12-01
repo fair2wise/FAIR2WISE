@@ -1,0 +1,2075 @@
+{
+  "cases": [
+    {
+      "blocked_by": [],
+      "case_id": "DEP-01",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-01",
+        "execution_status": "not_run",
+        "expected_rule": "same reviewed source and dependency fingerprints",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "All three image variants contain the supported UI/backend/agents/worker",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "All three image variants contain the supported UI/backend/agents/worker",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "same reviewed source and dependency fingerprints",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "cc49bf2879fb7c3cf7dcac55341e59cbd7d160adf46b8477d53e263f71401ea2",
+        "config_sha256": "ed647a46ef0c0983cd339c6ee9f6de0e4bdc20f835642ad66bca81c54aa25587",
+        "model_sha256": null,
+        "oracle_source_sha256": "29d1ec7f997389448e7fbfa62e8ceff9d4e58b565e3ab7a0355629a4c92ecacd",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/images/dockerfile_model.py",
+        "tests/images/fake_service.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "The three finals derive from one runtime base that carries the app, UI bundle, worker and gateway; each bakes only its own profile; the release manifest records one commit, the dependency locks, the Tiled pin and the UI tree for all three (T24B, T24D)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/images/test_images_dockerfile.py::test_stage_layout",
+          "tests/images/test_images_dockerfile.py::test_t24c_stages_are_kept",
+          "tests/images/test_images_dockerfile.py::test_finals_bake_their_own_fixed_profile",
+          "tests/images/test_images_dockerfile.py::test_runtime_has_no_runtime_pip_or_seed_steps",
+          "tests/images/test_images_context.py::test_final_images_keep_code_schemas_and_tracked_kg_json",
+          "tests/images/test_images_profiles.py::test_services_and_order",
+          "tests/images/test_images_profiles.py::test_api_worker_gateway_wiring",
+          "tests/ci/test_release_scripts.py::test_manifest_records_commit_digests_locks_tiled_and_ui_tree",
+          "tests/ci/test_workflows.py::test_build_builds_all_three_variants_from_one_commit",
+          "tests/ci/test_workflows.py::test_every_variant_gets_the_post_build_checks"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Inspection of images actually built by build-app.yml (no CI build has run yet; local builds count as untested until then, audit PC-4; T24E/T28C)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "All three image variants contain the supported UI/backend/agents/worker"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "DEP-02",
+      "case_revision": 2,
+      "change_reason": "Recorded owner decision(s): H1 owner_decisions O-T1 (Tiled 0.2.18 interim pin, 2026-10-12). Listed in docs/migration/reviews/H3/case_changes.md.",
+      "companion": {
+        "case_id": "DEP-02",
+        "execution_status": "not_run",
+        "expected_rule": "no sidecar requirement; persistent local state",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Local image provisions supervised Tiled 0.2.19",
+        "verdict": null
+      },
+      "companion_expected_rule": "no sidecar requirement; persistent local state",
+      "companion_title": "Local image provisions supervised Tiled 0.2.19",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "no sidecar requirement; persistent local state Owner decision update: the interim pin is tiled==0.2.18 (wheel sha256 416079d4...fa06, sdist sha256 2f394326...1e27) in place of 0.2.19 until a final 0.2.19 exists; the managed server runs in its own environment.",
+      "expected_rule_source": "owner_decision",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "1d51a5b7299e91680564d9905d0e94828847d9e37ef8b94d992fbd70b90fe8ba",
+        "config_sha256": "102ce2c12b2dda015baf5d140991448af3c16edef9f9ccb3778c16b03561c4b9",
+        "model_sha256": null,
+        "oracle_source_sha256": "1132f25abba106c4bc2aaff584ccfe55a600e8bb2d7083041068542f7387839e",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py",
+        "tests/images/dockerfile_model.py",
+        "tests/images/fake_service.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Only :local bundles the hash-checked 0.2.18 server venv; the supervisor starts it on loopback 8765 and stops it keeping its mounted data; preflight refuses a :local without the Tiled interpreter (T24B)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/tiled/test_tiled_deploy_config.py::test_local_profile_is_managed_on_loopback_8765",
+          "tests/tiled/test_tiled_deploy_config.py::test_pin_is_exactly_0218",
+          "tests/tiled/test_tiled_server_lifecycle.py::test_launch_health_and_capabilities",
+          "tests/images/test_images_dockerfile.py::test_only_local_bundles_the_managed_tiled_server",
+          "tests/images/test_images_dockerfile.py::test_tiled_server_pin_is_the_owner_pin_and_hash_checked",
+          "tests/images/test_images_tiled_service.py::test_managed_tiled_starts_supervised_and_stops_on_sigterm_keeping_data",
+          "tests/images/test_images_preflight.py::test_local_without_the_tiled_interpreter_is_refused",
+          "tests/images/test_images_profiles.py::test_mounts"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "The built :local image running its supervised Tiled in a container (T24E deployment test)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json",
+        "docs/migration/reviews/H1/owner_decisions.md",
+        "docs/migration/reviews/H2/decision.json"
+      ],
+      "suite": "deployment",
+      "supersedes": "DEP-02 revision 1 (companion v8.0 binary_case_inventory.json)",
+      "title": "Local image provisions supervised Tiled (interim pin 0.2.18)"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "DEP-03",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-03",
+        "execution_status": "not_run",
+        "expected_rule": "no fallback server on central outage",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "ALS images never run or provision a managed Tiled server",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "ALS images never run or provision a managed Tiled server",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "no fallback server on central outage",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "2f5eb017d13fa157fe0c2c7e6f9f60f44f69a9f83b52ddaf557e6827d4b1a458",
+        "config_sha256": "4c02d3fd1b6a1a8b1f3c87006235bd38454f83487ebc92257c7e2e300c2d474b",
+        "model_sha256": null,
+        "oracle_source_sha256": "e49341fb997e6965a2bb50bc6e5c92c19d3877e0a7ac8ae2d9b1e221d9eeeb02",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py",
+        "tests/graph/graph_samples.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "ALS profiles are external-only with no managed or fallback server in code",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/tiled/test_tiled_deploy_config.py::test_als_profiles_are_external_with_fixed_url",
+          "tests/tiled/test_tiled_deploy_config.py::test_als_profile_rejects_other_url_and_managed_mode",
+          "tests/tiled/test_tiled_deploy_checks.py::test_external_mode_does_not_import_lifecycle",
+          "tests/tiled/test_tiled_server_lifecycle.py::test_external_outage_never_starts_a_server",
+          "tests/tiled/test_tiled_server_cli.py::test_cli_rejects_lifecycle_on_external_profile",
+          "tests/graph/test_graph_tiled_client.py::test_als_hosts_are_never_rewritten_to_localhost"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Inspection of the built :als-dev/:als-prod images (T24B)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "ALS images never run or provision a managed Tiled server"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "DEP-04",
+      "case_revision": 2,
+      "change_reason": "Recorded owner decision(s): H1 owner_decisions O-D2/T21B follow-up: Tiled URL editable on :local only (2026-10-12); H2 decision Q3 (default :local profile). Listed in docs/migration/reviews/H3/case_changes.md.",
+      "companion": {
+        "case_id": "DEP-04",
+        "execution_status": "not_run",
+        "expected_rule": "reject unapproved environment/target mismatch",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Staging and production default to their exact assigned endpoints",
+        "verdict": null
+      },
+      "companion_expected_rule": "reject unapproved environment/target mismatch",
+      "companion_title": "Staging and production default to their exact assigned endpoints",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "reject unapproved environment/target mismatch Owner decision update: the Tiled URL is never writable at runtime on ALS (editable on :local only) and an unset F2W_DEPLOYMENT_PROFILE selects :local.",
+      "expected_rule_source": "owner_decision",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "9bbb2774622121ac3d9e6a088f540421b545be73c1313f7c33b3dff7124c3f7f",
+        "config_sha256": "4128af66df735e323199e2940b9032553d404d772914c18983d8707fe60ecfa4",
+        "model_sha256": null,
+        "oracle_source_sha256": "0c82c1b0c09e3745026864f34b14458865fa2b7df51005031a4f27816d21b64c",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_wiring/_wiring_support.py",
+        "tests/fixtures/tiled_server.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "ALS targets are fixed per profile and never runtime-writable; local defaults and edits behave as decided",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/tiled/test_tiled_deploy_config.py::test_als_profiles_are_external_with_fixed_url",
+          "tests/tiled/test_tiled_deploy_config.py::test_als_profile_rejects_other_url_and_managed_mode",
+          "tests/security/test_security_settings_resolver.py::test_als_target_is_fixed_per_profile",
+          "tests/security/test_security_settings_resolver.py::test_unknown_or_empty_profile_refuses_startup",
+          "tests/api_wiring/test_wiring_startup.py::test_als_refuses_an_identity_port_for_another_tiled",
+          "tests/api_wiring/test_wiring_startup.py::test_profile_defaults_to_local_when_unset",
+          "tests/api_wiring/test_wiring_startup.py::test_local_tiled_uri_stays_editable",
+          "tests/api_wiring/test_wiring_als_guards.py::test_tiled_uri_is_not_writable_on_als",
+          "tests/security/test_security_guards_routes.py::test_tiled_uri_editable_on_local_only"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Image environment defaults in the built variants (T24B/T24E)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json",
+        "docs/migration/reviews/H1/owner_decisions.md",
+        "docs/migration/reviews/H2/decision.json"
+      ],
+      "suite": "deployment",
+      "supersedes": "DEP-04 revision 1 (companion v8.0 binary_case_inventory.json)",
+      "title": "Staging and production default to their exact assigned endpoints"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "DEP-05",
+      "case_revision": 2,
+      "change_reason": "Recorded owner decision(s): H1 owner_decisions O-A7 (MkDocs under the prefix, 2026-10-12). Listed in docs/migration/reviews/H3/case_changes.md.",
+      "companion": {
+        "case_id": "DEP-05",
+        "execution_status": "not_run",
+        "expected_rule": "no compiled localhost API, lost path or SPA fallback for missing assets",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Every UI asset and deep link is served beneath /fair2wise",
+        "verdict": null
+      },
+      "companion_expected_rule": "no compiled localhost API, lost path or SPA fallback for missing assets",
+      "companion_title": "Every UI asset and deep link is served beneath /fair2wise",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "no compiled localhost API, lost path or SPA fallback for missing assets Owner decision update: the MkDocs site is built into every image (:local, :als-dev, :als-prod) and is served beneath /fair2wise.",
+      "expected_rule_source": "owner_decision",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "75d44297dacbd3e480a57d4581dfc8ac2e0adee67e345329efa062955cd48aa8",
+        "config_sha256": "ffab621d58cc418cde63bda8e64c5ebf15fe83a80a7e02e370313cd0c4b03f8f",
+        "model_sha256": null,
+        "oracle_source_sha256": "4e501ef75ba246ff4e61346929109191ec36af5a7d02d77af3307ab1f6364fee",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/gateway/nginx_model.py",
+        "tests/images/dockerfile_model.py",
+        "tests/images/fake_service.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "UI assets, deep links and the MkDocs site resolve beneath /fair2wise from one origin, a missing asset is 404 not HTML, index is uncached and assets immutable, the image build checks the UI prefix (T24C, T24B)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/gateway/test_gateway_prefix.py::test_ui_assets_docs_and_deep_links",
+          "tests/gateway/test_gateway_prefix.py::test_not_found_never_becomes_html",
+          "tests/gateway/test_gateway_prefix.py::test_index_is_not_cached_and_assets_are_immutable",
+          "tests/gateway/test_gateway_prefix.py::test_static_ui_and_api_share_one_origin",
+          "tests/gateway/test_mkdocs_image_config.py::test_strict_build_from_the_docs_stage_layout",
+          "tests/images/test_images_dockerfile.py::test_build_checks_the_ui_prefix"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "The built bundle through the gateway (tests/gateway::test_built_ui_and_docs_through_the_gateway needs a GATEWAY_IMAGE_ROOT built by the image, so it is not a fake-run oracle) and the real nginx in a built image (T24E deployment test)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json",
+        "docs/migration/reviews/H1/owner_decisions.md",
+        "docs/migration/reviews/H2/decision.json"
+      ],
+      "suite": "deployment",
+      "supersedes": "DEP-05 revision 1 (companion v8.0 binary_case_inventory.json)",
+      "title": "Every UI asset and deep link is served beneath /fair2wise"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "DEP-06",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-06",
+        "execution_status": "not_run",
+        "expected_rule": "settings/chat/graph/session schemas and response statuses unchanged",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Legacy API suffixes work behind one prefix-stripping boundary",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Legacy API suffixes work behind one prefix-stripping boundary",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "settings/chat/graph/session schemas and response statuses unchanged",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "6d02dd822a40ee5d5851373b5b72ed9901c99a0a0af14934bfd6dbe4aab6374d",
+        "config_sha256": "a4431b888dd5e876c7df72b4892b1e2eac21f664ac964e5d8cf32e18cb39d961",
+        "model_sha256": null,
+        "oracle_source_sha256": "6272093003e0eb9597d998a5b0ffb0ce0cccf6061ee650585c0289d66739125b",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/contracts/legacy_ui/",
+        "tests/gateway/nginx_model.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Exactly one prefix-stripping boundary; every recorded legacy flow returns the same schema and status under the prefix as unprefixed; encoded ids pass through unchanged (T24C)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/contracts/legacy_ui/test_legacy_ui_contract.py::test_ui_route_set_is_the_frozen_19",
+          "tests/contracts/legacy_ui/test_legacy_ui_contract.py::test_model_route_set_is_the_frozen_6",
+          "tests/contracts/legacy_ui/test_legacy_ui_contract.py::test_ui_openapi_matches_baseline",
+          "tests/gateway/test_gateway_prefix.py::test_the_gateway_is_the_only_prefix_stripping_boundary",
+          "tests/gateway/test_gateway_prefix.py::test_api_prefix_is_stripped_exactly_once_and_the_suffix_is_raw",
+          "tests/gateway/test_gateway_prefix.py::test_every_recorded_legacy_flow_is_unchanged_under_the_prefix",
+          "tests/gateway/test_gateway_prefix.py::test_unprefixed_direct_api_still_works",
+          "tests/gateway/test_gateway_prefix.py::test_encoded_node_ids_reach_the_route_unchanged"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "The real nginx in a built image (T24E deployment test)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "Legacy API suffixes work behind one prefix-stripping boundary"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "DEP-07",
+      "case_revision": 2,
+      "change_reason": "Recorded owner decision(s): H1 owner_decisions O-A8 (FastAPI docs public, 2026-10-12). Listed in docs/migration/reviews/H3/case_changes.md.",
+      "companion": {
+        "case_id": "DEP-07",
+        "execution_status": "not_run",
+        "expected_rule": "no duplicate root_path or UI API/model API collision",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "OpenAPI redirects and model-compatible routes have correct prefixes",
+        "verdict": null
+      },
+      "companion_expected_rule": "no duplicate root_path or UI API/model API collision",
+      "companion_title": "OpenAPI redirects and model-compatible routes have correct prefixes",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "no duplicate root_path or UI API/model API collision Owner decision update: /docs, /docs/oauth2-redirect, /redoc and /openapi.json are public on ALS as well as local and must carry the correct prefix.",
+      "expected_rule_source": "owner_decision",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "e8f76b8d995c28c68f5788792bd4a0e929fe9fed539cece874dc41e67c7ebe1c",
+        "config_sha256": "dfacb9824971e80865bced7a9709102b9797f6f89ee511ba5bd7555ecde9c7a7",
+        "model_sha256": null,
+        "oracle_source_sha256": "afb1f327e32987ca5b1a121bce260cd788818a35fdd10c86c8cfc248dc90e4fb",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_wiring/_wiring_support.py",
+        "tests/contracts/legacy_ui/",
+        "tests/gateway/nginx_model.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "/docs, /redoc and /openapi.json carry the prefix, redirects point back through it, root_path is passed only when prefixed and the API itself never strips it (T24C)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/contracts/legacy_ui/test_legacy_ui_contract.py::test_model_openapi_matches_baseline",
+          "tests/api_wiring/test_wiring_als_guards.py::test_api_docs_stay_public_on_als",
+          "tests/gateway/test_gateway_prefix.py::test_fastapi_docs_and_openapi_carry_the_prefix",
+          "tests/gateway/test_gateway_prefix.py::test_api_redirects_point_back_through_the_prefix",
+          "tests/gateway/test_gateway_prefix.py::test_run_api_passes_root_path_only_when_prefixed",
+          "tests/gateway/test_gateway_prefix.py::test_the_api_itself_never_strips_the_prefix"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "The real nginx in a built image (T24E deployment test)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json",
+        "docs/migration/reviews/H1/owner_decisions.md",
+        "docs/migration/reviews/H2/decision.json"
+      ],
+      "suite": "deployment",
+      "supersedes": "DEP-07 revision 1 (companion v8.0 binary_case_inventory.json)",
+      "title": "OpenAPI redirects and model-compatible routes have correct prefixes"
+    },
+    {
+      "blocked_by": [
+        "T24E (three-profile container, Ansible and restore integration)"
+      ],
+      "case_id": "DEP-08",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-08",
+        "execution_status": "not_run",
+        "expected_rule": "first progress and one terminal event; cancellation/errors preserved",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "SSE works through container and edge proxy",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "SSE works through container and edge proxy",
+      "coverage": "none",
+      "deployment_profiles": [],
+      "expected_rule": "first progress and one terminal event; cancellation/errors preserved",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "d3e80d6c357e1f84d547e5247488add5e3f402606aa826d90d6fb4b87391162a",
+        "config_sha256": "03f115c362e6a2cb96fb3f7d647b421bcd87ab2cc0b2c04287bd4b6cbb2ff96a",
+        "model_sha256": null,
+        "oracle_source_sha256": "310b36de0bf28a54ef46454c34b74b8c68573ff2fc092c88d30beeb78c346303",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_v1/_v1_support.py",
+        "tests/contracts/legacy_ui/",
+        "tests/gateway/nginx_model.py"
+      ],
+      "model_ref": "live_model_selected_explicitly_at_run_time",
+      "oracle": {
+        "covers": "",
+        "kind": null,
+        "rubric_ref": null,
+        "selectors": [],
+        "supporting_selectors": [
+          "tests/contracts/legacy_ui/test_legacy_ui_contract.py::test_sse_framing_and_event_order",
+          "tests/contracts/legacy_ui/test_legacy_ui_contract.py::test_sse_survives_client_fragmentation",
+          "tests/gateway/test_gateway_prefix.py::test_api_locations_stream_without_buffering_and_keep_long_streams_open",
+          "tests/api_v1/test_v1_local.py::test_job_stream_is_legacy_sse_with_ids_and_a_single_end",
+          "tests/deployment/test_deploy_static.py::test_edge_template_overwrites_forwarded_proto_and_forwards_the_prefix_unchanged",
+          "tests/deployment/test_deploy_static.py::test_edge_template_renders_for_the_example_inventory"
+        ],
+        "uncovered": "SSE framing is frozen, the gateway template streams without buffering (T24C) and the Ansible edge template forwards /fair2wise unchanged, unbuffered, with X-Forwarded-Proto overwritten (T24E static); SSE through the running container and the edge proxy still needs the deployed stack: the running-container part waits on owner decision D3.11 (tests/deployment/README.md lists the command)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "blocked",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "SSE works through container and edge proxy"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "DEP-09",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-09",
+        "execution_status": "not_run",
+        "expected_rule": "inspect intermediate layers, not just final image filesystem",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "No private papers or secrets occur in any image layer/build cache",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "No private papers or secrets occur in any image layer/build cache",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "inspect intermediate layers, not just final image filesystem",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "5fde91041df919dcd1ce7c4aa9cc4c63dd790fe986cbaf7e6297f1397ad311a7",
+        "config_sha256": "26ab348ead6fe8640f2e5380b2571c25634d8bee2d10e474630d9d366e43a537",
+        "model_sha256": null,
+        "oracle_source_sha256": "27c83174d8e699965fee40a4ead867e383b450df2213008db3c93999610c4ce6",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/images/dockerfile_model.py",
+        "tests/images/fake_service.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "The COPY allowlist and the .dockerignore backstop keep planted private files out of every final; no secret or broad copy in the Dockerfile; the post-build image check refuses a bad image (T24B, T24D)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/images/test_images_context.py::test_final_images_hold_no_private_content",
+          "tests/images/test_images_context.py::test_dockerignore_backstop_excludes_private_paths",
+          "tests/images/test_images_dockerfile.py::test_no_secrets_or_broad_copies",
+          "tests/ci/test_release_scripts.py::test_image_checks_pass_for_a_correct_image",
+          "tests/ci/test_release_scripts.py::test_image_checks_fail_on_a_bad_image"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Layer-by-layer inspection of a real build and its cache (image_checks runs in build-app.yml after the first CI build, T24E) and the untracked storage/terminology harvest files (audit A5-1, T28C)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "No private papers or secrets occur in any image layer/build cache"
+    },
+    {
+      "blocked_by": [
+        "T24E (three-profile container, Ansible and restore integration)"
+      ],
+      "case_id": "DEP-10",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-10",
+        "execution_status": "not_run",
+        "expected_rule": "source/crops/state do not fall back to ephemeral image directories",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Private mounts remain unserved and survive restart/recreate",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Private mounts remain unserved and survive restart/recreate",
+      "coverage": "none",
+      "deployment_profiles": [],
+      "expected_rule": "source/crops/state do not fall back to ephemeral image directories",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "736c781cbd4f446489f87445cd237324c120908d106ba4b0d459466f00d45cad",
+        "config_sha256": "532383846bd16fc5c661d33ccf181d09c253cffee222014154006b6bf3338840",
+        "model_sha256": null,
+        "oracle_source_sha256": "310b36de0bf28a54ef46454c34b74b8c68573ff2fc092c88d30beeb78c346303",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [],
+      "model_ref": "live_model_selected_explicitly_at_run_time",
+      "oracle": {
+        "covers": "",
+        "kind": null,
+        "rubric_ref": null,
+        "selectors": [],
+        "supporting_selectors": [
+          "tests/deployment/test_deploy_static.py::test_state_is_the_only_fair2wise_mount_on_als_and_local_adds_tiled",
+          "tests/deployment/test_deploy_state_archive.py::test_backup_then_restore_is_byte_identical_and_the_manifest_describes_every_file"
+        ],
+        "uncovered": "The role mounts only the state volume (and the read-only writer secret) on ALS and adds the Tiled data directory on :local, and the state tree restores byte for byte (T24E static/harness); persistence of the mounts across restart/recreate of a running container: the running-container part waits on owner decision D3.11 (tests/deployment/README.md lists the command)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "blocked",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "Private mounts remain unserved and survive restart/recreate"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "DEP-11",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-11",
+        "execution_status": "not_run",
+        "expected_rule": "browser/model cannot choose arbitrary URL/namespace or mutate FORGE sentinels",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Admin importer enforces reviewed target and literature scope",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Admin importer enforces reviewed target and literature scope",
+      "coverage": "full",
+      "deployment_profiles": [],
+      "expected_rule": "browser/model cannot choose arbitrary URL/namespace or mutate FORGE sentinels",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "3501b6d9f0f6c62c97e32280d8692bdf2302926ffac9471b8c62de4dd4605df9",
+        "config_sha256": "2aa5136f1756ffd2d6e0429c913731e9a4589608507134705f9279d55ce13273",
+        "model_sha256": null,
+        "oracle_source_sha256": "d5a398cce54c4ea9b438c75db7ff03e9e0faa7889fe2edf429f1d4c963d28f0a",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_v1/_v1_support.py",
+        "tests/fixtures/tiled_server.py",
+        "tests/graph_import/import_fakes.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "The importer takes its target from the deployment profile, denies a missing capability or scope, refuses a target outside the deployment or the rehearsal allowlist, and never touches FORGE sentinels (T08B, T14)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_workers_approvals.py::test_als_approval_refused_for_non_admin_downgrade_worker_or_wrong_target",
+          "tests/security/test_security_workers_approvals.py::test_worker_context_cannot_move_between_deployments",
+          "tests/graph_import/test_import_guards.py::test_missing_capability_and_scope_are_denied",
+          "tests/graph_import/test_import_guards.py::test_forge_sentinels_and_links_survive_and_t08a_reader_sees_the_import",
+          "tests/graph_import/test_import_guards.py::test_preflight_refusals",
+          "tests/api_v1/test_v1_local.py::test_publication_target_outside_the_deployment_is_denied",
+          "tests/api_v1/test_v1_local.py::test_h5_gate_refuses_every_target_without_a_rehearsal_allowlist",
+          "tests/api_v1/test_v1_cli_units.py::test_publication_gate_matches_base_and_namespace"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "Admin importer enforces reviewed target and literature scope"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "DEP-12",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-12",
+        "execution_status": "not_run",
+        "expected_rule": "Local audit identifies local-operator without invented authenticated human identity; ALS uses verified subjects. executed_as is separate configured admin in both modes; no tokens leak.",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Audit distinguishes requester approver and executing admin",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Audit distinguishes requester approver and executing admin",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "Local audit identifies local-operator without invented authenticated human identity; ALS uses verified subjects. executed_as is separate configured admin in both modes; no tokens leak.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "5b601be03939356b7d7f0a82ddc350800d243677be968554bbca8016c13eef63",
+        "config_sha256": "c88277373620b2b2bc08d585cf63598ef28c0e8a532fdf02b6b4c9de61c27721",
+        "model_sha256": null,
+        "oracle_source_sha256": "d9fc28d1d3ea25644fbcd7f03a205d5da3f3d1a9b882dce6cd8cd2d8c9383b83",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_wiring/_wiring_support.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Requester, approver and executing writer are distinct in approvals and telemetry; local audit says local-operator",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_workers_approvals.py::test_als_admin_approval_has_fresh_role_check_and_separate_writer",
+          "tests/security/test_security_workers_approvals.py::test_local_approval_is_local_operator_with_writer_and_no_identity",
+          "tests/security/test_security_workers_approvals.py::test_worker_context_records_actor_and_run",
+          "tests/contracts/test_shared_contracts.py::test_local_approval_requester_is_local_operator",
+          "tests/contracts/test_shared_contracts.py::test_als_approval_requires_verified_admin_evidence",
+          "tests/api_wiring/test_wiring_als_guards.py::test_telemetry_actor_comes_from_the_context"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Audit of an importer run and token-leak scan of its logs (T08B)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "Audit distinguishes requester approver and executing admin"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "DEP-13",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-13",
+        "execution_status": "not_run",
+        "expected_rule": "build/pull/start never automatically publishes a corpus",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "JSON creation succeeds without Tiled and import is inference-free",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "JSON creation succeeds without Tiled and import is inference-free",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "build/pull/start never automatically publishes a corpus",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "03c98a68c93fd856a4c6cce3e9c960213d570c86ef57d5c2e42430a3e74a2773",
+        "config_sha256": "0ed40e5a351f5c4a35c6d8213049d98fd78f53ea38d4e2e9009003b70ac6db30",
+        "model_sha256": null,
+        "oracle_source_sha256": "b1bb7eafeb263fc9cab5352fb719656a6215b6f488b53c4e90311c6dc3da7f12",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_v1/_v1_support.py",
+        "tests/fixtures/tiled_server.py",
+        "tests/graph_import/import_fakes.py",
+        "tests/images/dockerfile_model.py",
+        "tests/images/fake_service.py",
+        "tests/snapshots/snapshot_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "JSON creation runs with Tiled absent, the importer makes no parser, model or download call, the default operations register no publication, and the images seed nothing at build or start (T23B, T08B, T14, T24B)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/snapshots/test_snapshot_create.py::test_build_runs_with_tiled_absent_network_blocked_and_no_shell",
+          "tests/snapshots/test_snapshot_create.py::test_a_fresh_interpreter_builds_without_importing_tiled_or_the_tiled_backends",
+          "tests/graph_import/test_import_guards.py::test_importer_never_parses_calls_a_model_or_downloads",
+          "tests/api_v1/test_v1_cli_units.py::test_default_operations_register_no_kind_and_no_publication",
+          "tests/images/test_images_dockerfile.py::test_runtime_has_no_runtime_pip_or_seed_steps",
+          "tests/images/test_images_profiles.py::test_services_and_order",
+          "tests/images/test_images_profiles.py::test_check_mode_prints_the_plan_without_starting"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Start of a built container never publishing a corpus (T24E deployment test)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "JSON creation succeeds without Tiled and import is inference-free"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "DEP-14",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-14",
+        "execution_status": "not_run",
+        "expected_rule": "same JSON hash requires target-specific plan and receipt",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Import receipts cannot cross local staging production targets",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Import receipts cannot cross local staging production targets",
+      "coverage": "full",
+      "deployment_profiles": [],
+      "expected_rule": "same JSON hash requires target-specific plan and receipt",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "bbef38557e47f7c93ae1fb841d30ce3d0654037ca83935b46e49c4661597f275",
+        "config_sha256": "66a1bf4d8108d0af197c5c685eeaf2580475a0e237ba636fb3079ddb6e0f45f0",
+        "model_sha256": null,
+        "oracle_source_sha256": "63dd97dc5fe010072cd2317da493823a31d0f14c171021125d30250c61901316",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py",
+        "tests/graph_import/import_fakes.py",
+        "tests/jobs/jobs_fakes.py",
+        "tests/jobs/publish_fakes.py",
+        "tests/security/security_fakes.py",
+        "tests/security_live/live_apps.py",
+        "tests/security_live/live_support.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "The same JSON hash needs a target-specific plan, approval and receipt: local, staging and production receipts never cross, also between two real 0.2.18 servers (T08B, T10, T25C)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_workers_approvals.py::test_local_approval_never_authorizes_an_als_target",
+          "tests/security/test_security_workers_approvals.py::test_staging_approval_does_not_authorize_prod",
+          "tests/graph_import/test_import_guards.py::test_local_approval_cannot_authorize_an_als_target",
+          "tests/graph_import/test_import_guards.py::test_receipt_is_a_separate_hashed_immutable_artifact",
+          "tests/jobs/test_publication.py::test_pointer_only_moves_to_a_verified_receipt_for_its_own_target",
+          "tests/security_live/test_live_als_app.py::test_local_approval_cannot_authorize_the_als_target",
+          "tests/security_live/test_live_identity.py::test_an_approval_verified_by_one_server_does_not_authorize_another"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "Import receipts cannot cross local staging production targets"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "DEP-15",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-15",
+        "execution_status": "not_run",
+        "expected_rule": "PRs cannot publish tags or access runtime keys",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "CI publication is trusted and prod promotion follows approved policy",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "CI publication is trusted and prod promotion follows approved policy",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "PRs cannot publish tags or access runtime keys",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "1944404b5d1cb802bc3d74ee204d630e4f5df5630ae4c9e780539db58aac4e45",
+        "config_sha256": "e7a601cf4969d768937f6518cb39468cc3fdc3f6589ced91caafced70cca0251",
+        "model_sha256": null,
+        "oracle_source_sha256": "7c154fa0aef439d469603868b17a583f28186111263a3c0ebc0c7180138b7f1c",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Pull requests build read-only and never publish; publication is manual dispatch inside named environments behind an O06 gate that fails closed; promotion re-tags a published digest and :als-prod needs the same commit staged on :als-dev (T24D)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/ci/test_workflows.py::test_build_runs_for_prs_with_read_only_permissions",
+          "tests/ci/test_workflows.py::test_build_never_logs_in_pushes_or_publishes",
+          "tests/ci/test_workflows.py::test_no_secret_is_referenced",
+          "tests/ci/test_workflows.py::test_publish_runs_on_main_and_release_tags_and_promotes_by_dispatch",
+          "tests/ci/test_workflows.py::test_gate_fails_closed_on_o06_and_protected_ref",
+          "tests/ci/test_workflows.py::test_every_writer_job_is_gated_and_in_an_environment",
+          "tests/ci/test_workflows.py::test_the_gate_cannot_be_bypassed",
+          "tests/ci/test_workflows.py::test_only_the_job_token_logs_in_to_ghcr",
+          "tests/ci/test_workflows.py::test_promotion_is_a_retag_of_a_published_digest",
+          "tests/ci/test_release_scripts.py::test_any_published_als_prod_digest_can_be_promoted_regardless_of_als_dev",
+          "tests/ci/test_release_scripts.py::test_promotion_refusals",
+          "tests/ci/test_release_scripts.py::test_publish_pushes_immutable_and_release_tags_never_channels",
+          "tests/ci/test_release_scripts.py::test_stale_build_cannot_move_a_channel_backwards_but_rollback_can"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "The O06 tag rules are a proposal the owner has not approved, and GitHub environment protection is server-side configuration (H6 / O06)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "CI publication is trusted and prod promotion follows approved policy"
+    },
+    {
+      "blocked_by": [
+        "T24E (three-profile container, Ansible and restore integration)"
+      ],
+      "case_id": "DEP-16",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-16",
+        "execution_status": "not_run",
+        "expected_rule": "prefix-preserving edge, runtime mounts/secrets, no central reset",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Ansible deploys tested digest without image FQDN dependencies",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Ansible deploys tested digest without image FQDN dependencies",
+      "coverage": "none",
+      "deployment_profiles": [],
+      "expected_rule": "prefix-preserving edge, runtime mounts/secrets, no central reset",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "460797c41dffd7adb6dfc966c84030a4c90a99e0b9efb35989901c73bb5770e8",
+        "config_sha256": "be1f1ef03fb678dcf3dc8d0a9b99e647db0fc9404bb1303eadd80226b1ade473",
+        "model_sha256": null,
+        "oracle_source_sha256": "310b36de0bf28a54ef46454c34b74b8c68573ff2fc092c88d30beeb78c346303",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [],
+      "model_ref": "live_model_selected_explicitly_at_run_time",
+      "oracle": {
+        "covers": "",
+        "kind": null,
+        "rubric_ref": null,
+        "selectors": [],
+        "supporting_selectors": [
+          "tests/deployment/test_deploy_static.py::test_container_image_is_repository_at_digest_and_validated_by_regex",
+          "tests/deployment/test_deploy_static.py::test_no_tag_reference_anywhere",
+          "tests/deployment/test_deploy_static.py::test_no_secret_hostname_or_real_digest_is_committed",
+          "tests/deployment/test_deploy_static.py::test_example_inventory_uses_placeholders_and_vault_references_only",
+          "tests/deployment/test_deploy_static.py::test_edge_template_overwrites_forwarded_proto_and_forwards_the_prefix_unchanged",
+          "tests/deployment/test_deploy_static.py::test_als_environment_provides_cors_origins_and_the_secret_file_path",
+          "tests/deployment/test_deploy_static.py::test_writer_secret_file_is_0600_owned_by_the_container_uid_and_never_logged",
+          "tests/deployment/test_deploy_static.py::test_every_variable_the_plays_need_is_declared"
+        ],
+        "uncovered": "The Ansible handoff (deploy/) deploys repository@digest only, carries no FQDN, hostname, digest or secret, forwards /fair2wise unchanged behind TLS with X-Forwarded-Proto overwritten, provides F2W_CORS_ORIGINS and a 0600 uid-10001 writer secret file, and overrides no locked image value (T24E static); the plays have never run against a host (O07 inputs, ansible-lint/syntax-check not installed) and the container behind the edge needs D3.11: the running-container part waits on owner decision D3.11 (tests/deployment/README.md lists the command)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "blocked",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "Ansible deploys tested digest without image FQDN dependencies"
+    },
+    {
+      "blocked_by": [
+        "T24E (three-profile container, Ansible and restore integration)"
+      ],
+      "case_id": "DEP-17",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-17",
+        "execution_status": "not_run",
+        "expected_rule": "JSON/receipts/jobs/artifacts/local Tiled recover; central backup ownership documented",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Mounted-state consistent backup restores on a new disposable instance",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Mounted-state consistent backup restores on a new disposable instance",
+      "coverage": "none",
+      "deployment_profiles": [],
+      "expected_rule": "JSON/receipts/jobs/artifacts/local Tiled recover; central backup ownership documented",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "3b99dda68c4eb35e7e9252e089c7030484f21cebe2c04e3a7fba95c42ac57bc0",
+        "config_sha256": "122b257b6eff3cf7069fb0b6f53de8893bb1d64c41a017795fd6194cea0627ae",
+        "model_sha256": null,
+        "oracle_source_sha256": "310b36de0bf28a54ef46454c34b74b8c68573ff2fc092c88d30beeb78c346303",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [],
+      "model_ref": "live_model_selected_explicitly_at_run_time",
+      "oracle": {
+        "covers": "",
+        "kind": null,
+        "rubric_ref": null,
+        "selectors": [],
+        "supporting_selectors": [
+          "tests/deployment/test_deploy_state_archive.py::test_backup_then_restore_is_byte_identical_and_the_manifest_describes_every_file",
+          "tests/deployment/test_deploy_state_archive.py::test_a_database_with_an_open_writer_is_copied_consistently",
+          "tests/deployment/test_deploy_state_archive.py::test_a_tampered_member_is_refused_and_nothing_is_written",
+          "tests/deployment/test_deploy_state_archive.py::test_sidecar_mismatch_and_missing_sidecar_are_refused",
+          "tests/deployment/test_deploy_state_archive.py::test_a_rewritten_manifest_is_refused_by_hash_and_a_foreign_profile_by_policy",
+          "tests/deployment/test_deploy_state_archive.py::test_a_member_escaping_the_destination_is_refused",
+          "tests/deployment/test_deploy_state_archive.py::test_restore_refuses_a_non_empty_destination_unless_replace",
+          "tests/deployment/test_deploy_static.py::test_backup_archives_with_manifest_and_verifies_before_success",
+          "tests/deployment/test_deploy_static.py::test_restore_verifies_profile_and_owner_and_never_replaces_by_default"
+        ],
+        "uncovered": "The host tool archives the state mount with a manifest and sha256 sidecar (consistent SQLite copies, real JobStore database), restores byte for byte and refuses a tampered archive, a foreign profile or an escaping path before writing (T24E harness); restore onto a new disposable host with a container reading the restored volume, and central-Tiled backup ownership (O07): the running-container part waits on owner decision D3.11 (tests/deployment/README.md lists the command)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "blocked",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "Mounted-state consistent backup restores on a new disposable instance"
+    },
+    {
+      "blocked_by": [
+        "T24E (three-profile container, Ansible and restore integration)"
+      ],
+      "case_id": "DEP-18",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-18",
+        "execution_status": "not_run",
+        "expected_rule": "no idle successful container concealing dead API/worker/Tiled",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Process death termination and job drain preserve durable work",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Process death termination and job drain preserve durable work",
+      "coverage": "none",
+      "deployment_profiles": [],
+      "expected_rule": "no idle successful container concealing dead API/worker/Tiled",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "373f2be8f38aacc44a725e80bbed05a089ca845a9d1658d19ccf3545c5b56c58",
+        "config_sha256": "82bb994bef2032367650057b3dfd7f204f9ce52a7e2944e131f011230be58a87",
+        "model_sha256": null,
+        "oracle_source_sha256": "310b36de0bf28a54ef46454c34b74b8c68573ff2fc092c88d30beeb78c346303",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py",
+        "tests/images/dockerfile_model.py",
+        "tests/images/fake_service.py",
+        "tests/jobs/jobs_fakes.py",
+        "tests/jobs/publish_fakes.py"
+      ],
+      "model_ref": "live_model_selected_explicitly_at_run_time",
+      "oracle": {
+        "covers": "",
+        "kind": null,
+        "rubric_ref": null,
+        "selectors": [],
+        "supporting_selectors": [
+          "tests/tiled/test_tiled_server_lifecycle.py::test_recovery_after_killed_server",
+          "tests/jobs/test_workers.py::test_graceful_shutdown_requeues_running_job_and_keeps_finished_stages",
+          "tests/images/test_images_supervisor.py::test_starts_in_order_after_health_and_stops_in_reverse_on_sigterm",
+          "tests/deployment/test_deploy_static.py::test_stop_timeout_is_120_on_every_stop_or_recreate",
+          "tests/deployment/test_deploy_static.py::test_health_checks_use_the_prefixed_health_urls_and_the_supervisor_status"
+        ],
+        "uncovered": "Job drain on shutdown and the supervisor's ordered health/stop are covered in-process (T10, T24B); the role stops with --stop-timeout 120 and checks /fair2wise/healthz, /fair2wise/api/health and the supervisor status for every required service (T24E static); the running images: the running-container part waits on owner decision D3.11 (tests/deployment/README.md lists the command)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "blocked",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "Process death termination and job drain preserve durable work"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "DEP-19",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-19",
+        "execution_status": "not_run",
+        "expected_rule": "D34: local full functionality without sign-in. D30: ALS Tiled-admin editing and non-admin denial. No fake Save, lost edit, hidden publication or local-to-ALS access bypass.",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Profile-specific access preserves truthful old-UI behavior",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Profile-specific access preserves truthful old-UI behavior",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "D34: local full functionality without sign-in. D30: ALS Tiled-admin editing and non-admin denial. No fake Save, lost edit, hidden publication or local-to-ALS access bypass.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "810bedccae6ff1363715b824a108ebb645c983669d89ca450ab00b79d49478ec",
+        "config_sha256": "62610e85d9f3afdf28ed5cf2a1eab7bb5a439670a6aa052f510ca8a53f313ca3",
+        "model_sha256": null,
+        "oracle_source_sha256": "77bca287b44e5f1a8e924edb60ca7dc92f14d14ce39d4f12160f1af8d7179939",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/contracts/legacy_ui/closure/closure_support.py",
+        "tests/fixtures/tiled_server.py",
+        "tests/security/security_fakes.py",
+        "tests/security_live/live_apps.py",
+        "tests/security_live/live_support.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "On :local every route and graph edit works without sign-in (D34); on an ALS-shaped real 0.2.18 server a Tiled admin's edits take effect and a non-admin is denied before any effect (D30); a Save is never faked, lost or applied twice across restart or retry (T25C, T14, T18C)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_fastapi.py::test_local_every_exposed_inventoried_route_works_without_sign_in",
+          "tests/security/test_security_fastapi.py::test_als_user_is_chat_only_and_denied_before_effects",
+          "tests/security_live/test_live_local_no_login.py::test_local_app_serves_every_route_without_sign_in",
+          "tests/security_live/test_live_local_no_login.py::test_local_graph_edit_and_tiled_uri_need_no_identity",
+          "tests/security_live/test_live_als_app.py::test_reader_privileged_work_is_denied_before_effects",
+          "tests/security_live/test_live_als_app.py::test_admin_privileged_work_takes_effect",
+          "tests/security_live/test_live_als_app.py::test_reader_cannot_change_deployment_wide_settings",
+          "tests/api_v1_live/test_v1_live_tiled.py::test_reader_is_chat_only_and_admin_publishes_with_a_real_role_check",
+          "tests/contracts/legacy_ui/closure/test_closure_api.py::test_ui26_pending_survives_restart_and_applies_exactly_once",
+          "tests/contracts/legacy_ui/closure/test_closure_api.py::test_ui10_retry_after_a_streamed_action_does_not_apply_twice"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "The frozen browser UI against the deployed ALS stack (T24E deployment test)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "Profile-specific access preserves truthful old-UI behavior"
+    },
+    {
+      "blocked_by": [
+        "T24E (three-profile container, Ansible and restore integration)"
+      ],
+      "case_id": "DEP-20",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-20",
+        "execution_status": "not_run",
+        "expected_rule": "no forced model/default paid escalation; unsupported local network/inference explicit",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Configured model and limits survive deployment profile changes",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Configured model and limits survive deployment profile changes",
+      "coverage": "none",
+      "deployment_profiles": [],
+      "expected_rule": "no forced model/default paid escalation; unsupported local network/inference explicit",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "4d4798b6d3823a0a6f1902ef7f1a85b6eab4785c8b8c5e5efc5299939fee987e",
+        "config_sha256": "ca0d0a83a8021681a74f32d47d9919ce002a3beca01319c505a1d1b373a6b5d5",
+        "model_sha256": null,
+        "oracle_source_sha256": "310b36de0bf28a54ef46454c34b74b8c68573ff2fc092c88d30beeb78c346303",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [],
+      "model_ref": "live_model_selected_explicitly_at_run_time",
+      "oracle": {
+        "covers": "",
+        "kind": null,
+        "rubric_ref": null,
+        "selectors": [],
+        "supporting_selectors": [
+          "tests/settings/test_personal_settings.py::test_personal_settings_persist_across_restart",
+          "tests/deployment/test_deploy_static.py::test_als_environment_provides_cors_origins_and_the_secret_file_path"
+        ],
+        "uncovered": "Personal settings persist across restart in-process and the role sets only F2W_CORS_ORIGINS and the secret-file path, never a model, profile or authorization override (T24E static); persistence of configured model and limits across a real profile change of the running stack: the running-container part waits on owner decision D3.11 (tests/deployment/README.md lists the command)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "blocked",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "Configured model and limits survive deployment profile changes"
+    },
+    {
+      "blocked_by": [
+        "T24E (three-profile container, Ansible and restore integration)",
+        "T13 (publication and rollback rehearsal)"
+      ],
+      "case_id": "DEP-21",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-21",
+        "execution_status": "not_run",
+        "expected_rule": "old digest/state compatibility and snapshot reactivation are separately validated",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Image and data rollback remain independent",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Image and data rollback remain independent",
+      "coverage": "none",
+      "deployment_profiles": [],
+      "expected_rule": "old digest/state compatibility and snapshot reactivation are separately validated",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "2fb5071fd819b2d6678590c37ecf803fcf6a0d30c30a17a35f970b0fcaed345b",
+        "config_sha256": "82b4a7271b140fb1f35bab3772072320b44d5cb57862902d1b2f708cb67a56d4",
+        "model_sha256": null,
+        "oracle_source_sha256": "310b36de0bf28a54ef46454c34b74b8c68573ff2fc092c88d30beeb78c346303",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [],
+      "model_ref": "live_model_selected_explicitly_at_run_time",
+      "oracle": {
+        "covers": "",
+        "kind": null,
+        "rubric_ref": null,
+        "selectors": [],
+        "supporting_selectors": [
+          "tests/deployment/test_deploy_state_archive.py::test_release_record_keeps_previous_and_new_digest_through_rollout_and_rollback",
+          "tests/deployment/test_deploy_state_archive.py::test_release_record_refusals",
+          "tests/deployment/test_deploy_state_archive.py::test_release_record_cli_exit_codes_and_json",
+          "tests/deployment/test_deploy_static.py::test_rollout_records_the_digest_and_rollback_re_points_to_the_recorded_previous_one"
+        ],
+        "uncovered": "Image rollback re-points to a digest recorded on the host, records previous and new digest, refuses a tag or an unrecorded digest and a state-schema label mismatch, and never touches graph data (T24E); the host rehearsal and the separate JSON/Tiled data rollback (T13) are still needed: the running-container part waits on owner decision D3.11 (tests/deployment/README.md lists the command)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "blocked",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "Image and data rollback remain independent"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "DEP-22",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "DEP-22",
+        "execution_status": "not_run",
+        "expected_rule": "no attempt to fix immutable Vite build solely with runtime ENV",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Base-path build/runtime mismatch is diagnosed",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Base-path build/runtime mismatch is diagnosed",
+      "coverage": "full",
+      "deployment_profiles": [],
+      "expected_rule": "no attempt to fix immutable Vite build solely with runtime ENV",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "DEP",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "089f4d773829b6e8641cfec0a7dd80409f0741bf067cd8eb305f1edef6440795",
+        "config_sha256": "c723a5bb0e4633cd8794209a31e79868012a40ae8a79050e7bdb37738b39c248",
+        "model_sha256": null,
+        "oracle_source_sha256": "b70deb78eb953fdca495195b4340b375e2425bd882abef69ea04e355f884e488",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/gateway/nginx_model.py",
+        "tests/images/dockerfile_model.py",
+        "tests/images/fake_service.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "A UI bundle built for another base path is refused at gateway render, at image preflight and at image build, each with a rebuild hint instead of a runtime ENV workaround (T24C, T24B)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/gateway/test_gateway_prefix.py::test_build_runtime_prefix_mismatch_is_refused_with_a_rebuild_hint",
+          "tests/images/test_images_preflight.py::test_ui_built_for_another_prefix_is_refused",
+          "tests/images/test_images_dockerfile.py::test_build_checks_the_ui_prefix"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "Base-path build/runtime mismatch is diagnosed"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "TIL-01",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "TIL-01",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Managed lifecycle preserves normal-stop data",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Managed lifecycle preserves normal-stop data",
+      "coverage": "full",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Managed lifecycle preserves normal-stop data. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "TIL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "b6ce6ce56153f8882e2f0da5396da46accff522ceb8ce10b04fdc4603091606a",
+        "config_sha256": "8a88638b28e0af9bff9a3a79b0e1067a55fb2d08dab454244412b0ecbfb61c04",
+        "model_sha256": null,
+        "oracle_source_sha256": "8eaae1c075abd4e42703d869b55651162e9172a3a2b1c0ee2a1a22d16963f321",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Managed Tiled stop/restart preserves catalog data and never signals an unowned process",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/tiled/test_tiled_server_lifecycle.py::test_stop_retains_data_and_restart_reads_it_back",
+          "tests/tiled/test_tiled_server_lifecycle.py::test_recovery_after_killed_server",
+          "tests/tiled/test_tiled_server_lifecycle.py::test_launch_health_and_capabilities",
+          "tests/tiled/test_tiled_server_cli.py::test_cli_start_check_stop_keeps_data",
+          "tests/tiled/test_tiled_deploy_checks.py::test_stop_never_signals_an_unowned_pid",
+          "tests/tiled/test_tiled_deploy_checks.py::test_status_reports_stale_manifest"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "Managed lifecycle preserves normal-stop data"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "TIL-02",
+      "case_revision": 2,
+      "change_reason": "Recorded owner decision(s): H1 owner_decisions O-T1 (Tiled 0.2.18 interim pin, 2026-10-12). Listed in docs/migration/reviews/H3/case_changes.md.",
+      "companion": {
+        "case_id": "TIL-02",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "External mode never provisions/stops server",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "External mode never provisions/stops server",
+      "coverage": "full",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: External mode never provisions/stops server. The companion records no separate rule text; H3 supplies the explicit rule. Owner decision update: external-mode checks must verify the central server's version and capabilities and fail clearly on mismatch (central servers are reported to run 0.2.19; the local interim pin is 0.2.18).",
+      "expected_rule_source": "owner_decision",
+      "family": "TIL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "00eac7e33b5e4786f70a4627d8097903a30e404c6a7aa3f1afc8a4932faaddf7",
+        "config_sha256": "b5bafb86686c70dc186a0943ed8e5b3134fb9ff2968b0424f6bbed2671e73c7c",
+        "model_sha256": null,
+        "oracle_source_sha256": "93c8a84362f0905c7a6551bde5d5ea99e475ec88c5a5d26a9493fb13006fcb72",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "External mode never provisions or stops a server, and fails clearly on version mismatch or outage",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/tiled/test_tiled_deploy_checks.py::test_external_mode_does_not_import_lifecycle",
+          "tests/tiled/test_tiled_deploy_checks.py::test_connect_external_reads_secret_file_and_never_manages",
+          "tests/tiled/test_tiled_deploy_checks.py::test_probe_environment_rejects_wrong_version_and_app_env",
+          "tests/tiled/test_tiled_deploy_checks.py::test_unsupported_version_is_a_clear_error",
+          "tests/tiled/test_tiled_deploy_checks.py::test_outage_and_5xx_are_target_unavailable",
+          "tests/tiled/test_tiled_server_lifecycle.py::test_external_outage_never_starts_a_server",
+          "tests/tiled/test_tiled_server_lifecycle.py::test_external_connect_to_fixture_without_lifecycle",
+          "tests/tiled/test_tiled_server_cli.py::test_cli_rejects_lifecycle_on_external_profile"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json",
+        "docs/migration/reviews/H1/owner_decisions.md",
+        "docs/migration/reviews/H2/decision.json"
+      ],
+      "suite": "deployment",
+      "supersedes": "TIL-02 revision 1 (companion v8.0 binary_case_inventory.json)",
+      "title": "External mode never provisions/stops server"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "TIL-03",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "TIL-03",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Server reader/owner ACLs plus independent admin-backed application scope guard",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Server reader/owner ACLs plus independent admin-backed application scope guard",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Server reader/owner ACLs plus independent admin-backed application scope guard. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "TIL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "e86c606f8ae1558ec53b2356cc56bb8bcdb15ef14507b80aeae4d6d84031ba0e",
+        "config_sha256": "40e0921df84f9398b5032dc05f11754aed6bdc62e07474a369689362e3f16a28",
+        "model_sha256": null,
+        "oracle_source_sha256": "2546d08f105df4b9dc7cda3823228db54ff86c212b443116f87ee3dfa03281a7",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py",
+        "tests/graph/graph_samples.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Server reader/owner ACL behaviour on the disposable server and the admin-principal parsing of the application guard",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/tiled/test_tiled_capabilities_0218.py::test_acl_variant_tag_policy_scopes_graph_reads_and_writes",
+          "tests/tiled/test_tiled_capabilities_0218.py::test_auth_variant_admin_and_reader_principals",
+          "tests/security/test_security_tiled_adapter.py",
+          "tests/graph/test_graph_tiled_server.py::test_scoping_and_forge_sentinel_isolation",
+          "tests/security/test_security_guards_routes.py::test_tiled_uri_editable_on_local_only"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Application scope guard on write paths (T08B writes are not merged)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "Server reader/owner ACLs plus independent admin-backed application scope guard"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "TIL-04",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "TIL-04",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Owner A writes A, cannot write B",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Owner A writes A, cannot write B",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Owner A writes A, cannot write B. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "TIL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "aee9a71d8c2760884a4b402f27f3a4637c1d0e63c41a35687dfa94c843937bff",
+        "config_sha256": "963a6ce655b5ade6ae0e912606a248a33f1cbd52869fc3e09f0825934ad75515",
+        "model_sha256": null,
+        "oracle_source_sha256": "1b2514c773f5cf70cda05a488fa85ed48a51c1717a96e3a31781d2a16677ddf4",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Server-side tag policy: a principal writes only its own tagged graph on the disposable 0.2.18 server",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/tiled/test_tiled_capabilities_0218.py::test_acl_variant_tag_policy_scopes_graph_reads_and_writes",
+          "tests/tiled/test_tiled_capabilities_0218.py::test_auth_variant_reader_can_write_without_access_policy"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Application-level owner write path (T08B)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "Owner A writes A, cannot write B"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "TIL-05",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "TIL-05",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "policy_note": "Use owner-D30 admin-only writeback behavior; unresolved policy cannot be counted as a passing case.",
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "UI node/relationship/snippet edits read back",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "UI node/relationship/snippet edits read back",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: UI node/relationship/snippet edits read back. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "TIL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "08e64435c26e3067c7e3668ca722cfe9b10aa8dbd2d97f6efc9f67102318278d",
+        "config_sha256": "8cc510e3d9055fded24e49c83effc2c06452b6573e912a26c50ccac41c3aea1e",
+        "model_sha256": null,
+        "oracle_source_sha256": "55c296ad149c2732b4bd3da85166f463d2bafcbf68d8cf2ae4dce59497aaff5d",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/contracts/legacy_ui/closure/closure_support.py",
+        "tests/fixtures/tiled_server.py",
+        "tests/graph_import/import_fakes.py",
+        "tests/security_live/live_apps.py",
+        "tests/security_live/live_support.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Node, relationship and snippet edits made through the UI routes are read back; edits are journalled (append-only, ordered) and reconciled through the Tiled import on a disposable 0.2.18 server (T08B, T18C, T25C)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/test_f2w_api.py::test_patch_graph_node_updates_label_description_pubs_and_snippets",
+          "tests/test_f2w_api.py::test_relationship_updates_are_directed_idempotent_and_persisted",
+          "tests/contracts/legacy_ui/closure/test_closure_tiled.py::test_json_to_tiled_import_retains_fields_ids_evidence_and_reconciles_edits",
+          "tests/security_live/test_live_local_no_login.py::test_local_graph_edit_and_tiled_uri_need_no_identity",
+          "tests/graph_import/test_import_guards.py::test_acknowledged_edit_is_never_lost_by_an_import",
+          "tests/graph_import/test_import_guards.py::test_edit_journal_is_durable_append_only_and_ordered"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "A Tiled-admin edit from the frozen browser UI with non-admin denial (D30) on the deployed ALS stack (T24E)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "UI node/relationship/snippet edits read back"
+    },
+    {
+      "blocked_by": [
+        "T13 (publication and rollback rehearsal)"
+      ],
+      "case_id": "TIL-06",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "TIL-06",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Rollback preserves FORGE-owned records",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Rollback preserves FORGE-owned records",
+      "coverage": "none",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Rollback preserves FORGE-owned records. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "TIL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "247cd88489b16f956261440bf3055a8c1a781018a33ef9dd9046eb8ba42d365d",
+        "config_sha256": "b85c0638c1ce920e9d8950b80d23829acc66021c079eb18439c61700e2733ad9",
+        "model_sha256": null,
+        "oracle_source_sha256": "310b36de0bf28a54ef46454c34b74b8c68573ff2fc092c88d30beeb78c346303",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py",
+        "tests/graph/graph_samples.py",
+        "tests/graph_import/import_fakes.py",
+        "tests/jobs/jobs_fakes.py",
+        "tests/jobs/publish_fakes.py"
+      ],
+      "model_ref": "live_model_selected_explicitly_at_run_time",
+      "oracle": {
+        "covers": "",
+        "kind": null,
+        "rubric_ref": null,
+        "selectors": [],
+        "supporting_selectors": [
+          "tests/graph/test_graph_tiled_server.py::test_scoping_and_forge_sentinel_isolation",
+          "tests/graph/test_graph_identity.py::test_ownership_requires_owner_uri_and_properties_to_agree",
+          "tests/graph_import/test_import_flow.py::test_changed_snapshot_uses_create_new_revision_and_retires_old",
+          "tests/jobs/test_publication.py::test_rollback_restores_previous_pointer_and_keeps_candidate_history"
+        ],
+        "uncovered": "Import ledger writes, revision retirement and pointer rollback are covered in-process (T08B, T10 landed); rollback of an F2W import on a shared Tiled needs the rehearsal (T13)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "blocked",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "deployment",
+      "supersedes": null,
+      "title": "Rollback preserves FORGE-owned records"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "TIL-07",
+      "case_revision": 2,
+      "change_reason": "Recorded owner decision(s): H1 owner_decisions O-T1 (Tiled 0.2.18 interim pin, 2026-10-12). Listed in docs/migration/reviews/H3/case_changes.md.",
+      "companion": {
+        "case_id": "TIL-07",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "deployment",
+        "title": "Exact owner-selected Tiled 0.2.19 artifact and capability contract recorded",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Exact owner-selected Tiled 0.2.19 artifact and capability contract recorded",
+      "coverage": "full",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Exact owner-selected Tiled 0.2.19 artifact and capability contract recorded. The companion records no separate rule text; H3 supplies the explicit rule. Owner decision update: the owner-selected artifact for now is tiled==0.2.18 (wheel sha256 416079d4...fa06, sdist sha256 2f394326...1e27); the 0.2.19rc2 capability description is re-checked against 0.2.18; changing the pin invalidates H1.",
+      "expected_rule_source": "owner_decision",
+      "family": "TIL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "e8fa00a8d20367bb04072a1341a5208780ba5c6be60e338a6928f3a66e3ed642",
+        "config_sha256": "6fd1bb04b5701922d8c8cc9bd7df28bd7f1ca36ec9983047ebcdd8ef23c5abac",
+        "model_sha256": null,
+        "oracle_source_sha256": "d5f2b77f41f7ff8e13ab3f9c27b35f801c2239f32c1bfd63f43ec9e2181ebdaa",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "The exact interim pin (0.2.18, wheel/sdist hashes) and the capability contract observed on it are recorded and enforced",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/tiled/test_tiled_deploy_config.py::test_pin_is_exactly_0218",
+          "tests/tiled/test_tiled_deploy_config.py::test_version_override_must_match_pin",
+          "tests/tiled/test_tiled_deploy_checks.py::test_probe_environment_rejects_wrong_version_and_app_env",
+          "tests/tiled/test_tiled_capabilities_0218.py"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json",
+        "docs/migration/reviews/H1/owner_decisions.md",
+        "docs/migration/reviews/H2/decision.json"
+      ],
+      "suite": "deployment",
+      "supersedes": "TIL-07 revision 1 (companion v8.0 binary_case_inventory.json)",
+      "title": "Exact owner-selected Tiled artifact (interim 0.2.18) and capability contract recorded"
+    }
+  ],
+  "suite": "deployment"
+}

@@ -1,5 +1,4 @@
-"""
-run_pipeline.py -- FAIR2WISE checkpoint evaluation with incremental JSON outputs
+"""FAIR2WISE checkpoint evaluation with incremental JSON outputs.
 
 Organization:
   • Papers divided into 4 folders (25 papers each)
@@ -11,25 +10,27 @@ Organization:
   • Each run produces new unique JSONs with timestamp suffixes
 """
 
+import argparse
+from datetime import UTC, datetime
 import logging
-from datetime import datetime, timezone
-from dotenv import load_dotenv
+import os
 from pathlib import Path
-from typing import List
 import shutil
 import tempfile
-import os
 
-from modules.extract_terms_cborg import run_extraction
+from modules.cli_output import output
 from modules.json2kg import convert_terms_to_graph
+from modules.legacy.extract_terms_cli import run_extraction
 
 # -----------------------------------------------------------------------------
 # Configuration for evaluation
 # -----------------------------------------------------------------------------
-load_dotenv()
+# The repo .env is loaded by the __main__ block below through app.modules.dotenv_entry
+# (F2W_DOTENV governs it; AUD-02). Importing this module never loads a dotenv file.
 
+# Only free LBL-hosted CBORG models (owner decision 2026-11-09; app/modules/model_policy.py refuses others).
 EVALUATION_MODELS = [
-    "google/gemini-flash-lite",
+    "lbl/cborg-chat",
 ]
 
 # Checkpoint folders (incremental buckets of 25 papers)
@@ -40,10 +41,9 @@ PAPER_FOLDERS = {
     100: ["paper_100"],
 }
 
-DEFAULT_PDF_ROOT = Path("polymer_papers")
+DEFAULT_PDF_ROOT = Path("papers")
 DEFAULT_OLLAMA_URL = "http://localhost:11434"  # unused for cborg but harmless
 DEFAULT_CBORG_BASE = os.environ.get("CBORG_BASE_URL", "https://api.cborg.lbl.gov")
-print("Using CBORG_BASE_URL =", DEFAULT_CBORG_BASE)
 # -----------------------------------------------------------------------------
 # Helper: Organize papers into 4 folders of 25 each
 # -----------------------------------------------------------------------------
@@ -72,11 +72,10 @@ def organize_papers_into_folders(source_dir: Path, output_root: Path, papers_per
 # -----------------------------------------------------------------------------
 def run_checkpoint_pipeline(
     pdf_root: Path,
-    models: List[str],
+    models: list[str],
     dry_run: bool = False
 ) -> None:
     """Run FAIR2WISE pipeline incrementally per model, retaining all JSONs with unique filenames."""
-
     cborg_api_key = os.environ.get("CBORG_API_KEY")
     if not cborg_api_key:
         raise RuntimeError("CBORG_API_KEY is not set in the environment")
@@ -98,18 +97,18 @@ def run_checkpoint_pipeline(
                 new_pdfs.extend(list(folder_path.glob("*.pdf")))
 
             # Build unique filenames with timestamp
-            timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+            timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
             safe_model = model.replace(":", "_").replace("/", "_")  # make FS-safe
             terms_json = Path(f"./storage/terminology/extracted_terms_{safe_model}_{checkpoint}_{timestamp}.json")
             graph_json = Path(f"./storage/kg/matkg_{safe_model}_{checkpoint}_{timestamp}.json")
 
             if dry_run:
-                print(f"[DRY-RUN] Checkpoint={checkpoint}, model={model}")
-                print(f"  → New folders: {new_folders}")
-                print(f"  → New papers: {len(new_pdfs)}")
-                print(f"  → Prev terms: {prev_terms_json}")
-                print(f"  → Terms file: {terms_json}")
-                print(f"  → Graph file: {graph_json}")
+                output.info(f"[DRY-RUN] Checkpoint={checkpoint}, model={model}")
+                output.info(f"  → New folders: {new_folders}")
+                output.info(f"  → New papers: {len(new_pdfs)}")
+                output.info(f"  → Prev terms: {prev_terms_json}")
+                output.info(f"  → Terms file: {terms_json}")
+                output.info(f"  → Graph file: {graph_json}")
                 continue
 
             logging.info(f"Checkpoint {checkpoint}, model={model}")
@@ -155,7 +154,13 @@ def run_checkpoint_pipeline(
 # Main
 # -----------------------------------------------------------------------------
 if __name__ == "__main__":
-    import argparse
+    # Entry point only: load the checkout .env (or F2W_DOTENV) before reading configuration,
+    # then re-read the one module default that depends on it.
+    from modules.dotenv_entry import load_entrypoint_dotenv
+
+    load_entrypoint_dotenv(__file__)
+    DEFAULT_CBORG_BASE = os.environ.get("CBORG_BASE_URL", DEFAULT_CBORG_BASE)
+    output.info(f"Using CBORG_BASE_URL = {DEFAULT_CBORG_BASE}")
 
     parser = argparse.ArgumentParser(description="Run FAIR2WISE checkpoint evaluation")
     parser.add_argument("--pdf-root", type=Path, default=DEFAULT_PDF_ROOT)

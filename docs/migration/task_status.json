@@ -1,0 +1,815 @@
+{
+  "version": 1,
+  "kind": "f2w_task_status_overlay",
+  "generated_on": "2026-10-29",
+  "generated_by": "T28D (AUD-14)",
+  "note": "Status overlay for docs/migration/companion/task_graph.json, which stays byte-for-byte as supplied (every task there still reads not_started). merge_commit is the first-parent commit on forge_merge (git log --first-parent 222b1e7..HEAD) that brought the task in; two tasks may share a commit when they were merged together. gate is stop_before from the task graph, else the human gate that lists the task as evidence, else the gate after the task's gate dependency. status values: merged | open | blocked_on_owner. Gate approvals: H0-H3 approved (H3 on 2026-10-16); H4-H8 open. tests/docs/test_task_status.py checks that every task_graph id is present and every merged commit is on the first-parent log. H3 approval recorded in the evals store at 8c9a29046e33133dc8e4aed83dbb5f4bcfbc1746 (owner ran python -m evals.binary.approve on 2026-11-06 on the authority of reviews/H3/decision.json; 108/108 cases approved; rubrics stay draft; 13 label cases stay blocked on B4). 2026-11-09: job runtime hardened (T-leasefix2 ac64644: bounded requeue of retryable CONFLICT for every job kind, fenced effects and term writes, bounded abandoned LLM calls, heartbeat across clock jumps); CONFLICT retryability audited (ab85304; 42 permanent sites now fail at once; recommendation to flip the default is in reviews/H5/conflict_retryability.md); CONFLICT default flipped (T-conflict-default, owner decision seventeenth set: CONFLICT removed from RETRYABLE_CODES, 23 transient sites explicit retryable=True, AST guard inverted, no /v1 body change).",
+  "baseline_commit": "222b1e7b130567dbf4a3242697ac2b465794a38d",
+  "gates": {
+    "H0": "approved",
+    "H1": "approved",
+    "H2": "approved",
+    "H3": "approved",
+    "H4": "open",
+    "H5": "open",
+    "H6": "open",
+    "H7": "open",
+    "H8": "open"
+  },
+  "tasks": [
+    {
+      "id": "T00",
+      "title": "Verify uploaded source in real Git; prepare forge_merge; execute baseline",
+      "source": "companion/task_graph.json",
+      "gate": "H0",
+      "status": "merged",
+      "merge_commit": "2569a4f286386f51af6eba92a3f5e7a67f4879a4",
+      "merge_commit_subject": "docs(migration): T00 LLM/QA baseline, parity inventory, audit and H0 packet"
+    },
+    {
+      "id": "T01",
+      "title": "Shared architecture contracts",
+      "source": "companion/task_graph.json",
+      "gate": "H1",
+      "status": "merged",
+      "merge_commit": "cbb99fef6c78b76b517bdab9d1d06f4e5c603758",
+      "merge_commit_subject": "docs(adr): T01 architecture ADRs and public interface spec"
+    },
+    {
+      "id": "T02",
+      "title": "Scoped LangGraph runtime and policy hooks",
+      "source": "companion/task_graph.json",
+      "gate": "H2",
+      "status": "merged",
+      "merge_commit": "029bba037f7350cf9cd7ac4e2da22941815549ae",
+      "merge_commit_subject": "Merge T02 scoped LangGraph runtime and policy hooks into forge_merge"
+    },
+    {
+      "id": "T03",
+      "title": "Existing F2W read path as a Tool and Skill",
+      "source": "companion/task_graph.json",
+      "gate": "H2",
+      "status": "merged",
+      "merge_commit": "e782456ad0cd0b9c561a04fc7e095b45aa00d7ed",
+      "merge_commit_subject": "Merge T03 existing F2W read path as a Tool and Skill into forge_merge"
+    },
+    {
+      "id": "T04",
+      "title": "Importable app/modules package, SDK and agent factory",
+      "source": "companion/task_graph.json",
+      "gate": "H3",
+      "status": "merged",
+      "merge_commit": "ff4beac7b0441835f8adfa15ccb3e66f2545f469",
+      "merge_commit_subject": "Merge T04 packaging: fair2wise distribution, f2w namespace, no files moved"
+    },
+    {
+      "id": "T05",
+      "title": "Literature providers, parser and staging",
+      "source": "companion/task_graph.json",
+      "gate": "H3",
+      "status": "merged",
+      "merge_commit": "e27cb3e79bfe3e0501ac3c83b1538218181b7a6c",
+      "merge_commit_subject": "Merge T05 literature providers, intake, parsing and staged assets"
+    },
+    {
+      "id": "T06A",
+      "title": "Lossless scientific contract mapping under preserved F2W schema",
+      "source": "companion/task_graph.json",
+      "gate": "H3",
+      "status": "merged",
+      "merge_commit": "763c0c72e8ec06536da7368d3455dd4c4dbf37f4",
+      "merge_commit_subject": "Merge T06 extraction and evidence bridge (pre-H3)"
+    },
+    {
+      "id": "T06B",
+      "title": "Extraction strategies and validated evidence",
+      "source": "companion/task_graph.json",
+      "gate": "H4",
+      "status": "merged",
+      "merge_commit": "ab3c7d1002cf3812f0c66d61deb38ff882125b75",
+      "merge_commit_subject": "Merge T06B evidence-source tagging, F8 gates, validation stage and strategy comparison"
+    },
+    {
+      "id": "T07A",
+      "title": "Canonicalization proposal and campaign services",
+      "source": "companion/task_graph.json",
+      "gate": "H3",
+      "status": "merged",
+      "merge_commit": "f21bdbab49951819ddaf91c10aef5d096f68c574",
+      "merge_commit_subject": "Merge T07 canonicalization, conservative merging and campaigns (pre-H3)"
+    },
+    {
+      "id": "T07B",
+      "title": "Canonicalization apply adapters",
+      "source": "companion/task_graph.json",
+      "gate": "H4",
+      "status": "blocked_on_owner",
+      "merge_commit": null,
+      "note": "apply adapters wait for the C4 paid real-model rerun (H3 decision: still_gated, owner go) 2026-11-09: apply adapters merged at 49571aa (accepted case -> scoped plan -> apply_migration/cleanup/campaign -> Save port; route V81 POST /v1/curation/merges/apply, owner capability choice graph.publish, fifteenth set; dry_run default; every gate closed, 501 gate_closed, V81 dry run also 501 on :local until a vocabulary is wired at H5). C4 real-model rerun (free lbl/cborg-deepthought judge) and provisional B4 labels committed at 1bfc929; H4 packet at 39f57f4 (reviews/H4/review_packet.md), nothing approved; owner decisions pending: C1, the four apply gates, B4 promotion."
+    },
+    {
+      "id": "T08A",
+      "title": "Required Tiled Graph read adapter and retrieval parity",
+      "source": "companion/task_graph.json",
+      "gate": "H3",
+      "status": "merged",
+      "merge_commit": "02cf223aad818282b541ce00777030db5883a0ce",
+      "merge_commit_subject": "Merge T08A graph ports: JSON backend, Tiled 0.2.18 read adapter, identity adapter"
+    },
+    {
+      "id": "T08B",
+      "title": "Import versioned F2W JSON into Tiled 0.2.19; ownership, receipts and provenance",
+      "source": "companion/task_graph.json",
+      "gate": "H4",
+      "status": "merged",
+      "merge_commit": "4c531fa9ed9d1d6759ff5fe58b23fc9bcea5a9d9",
+      "merge_commit_subject": "Merge T08B JSON-to-Tiled import adapter"
+    },
+    {
+      "id": "T09",
+      "title": "Required paper figures, panels, tables, axes and scale evidence",
+      "source": "companion/task_graph.json",
+      "gate": "H3",
+      "status": "merged",
+      "merge_commit": "67bc7c176610539c655ea60655494130f2db54a6",
+      "merge_commit_subject": "Merge T09 paper figures, panels, tables and image evidence"
+    },
+    {
+      "id": "T10",
+      "title": "Durable jobs and curation",
+      "source": "companion/task_graph.json",
+      "gate": "H3",
+      "status": "merged",
+      "merge_commit": "16e4a3729640fe95079722d0f287db164a5af7f5",
+      "merge_commit_subject": "Merge T10 durable jobs, curation and controlled publication"
+    },
+    {
+      "id": "T11A",
+      "title": "Required binary case specification, approved references and baseline fixtures",
+      "source": "companion/task_graph.json",
+      "gate": "H3",
+      "status": "merged",
+      "merge_commit": "1f231c47346b84916be10615c79b42788b2ab41d",
+      "merge_commit_subject": "Merge T11A binary evaluation runner, 108-case manifest and pre-H3 report"
+    },
+    {
+      "id": "T11B",
+      "title": "Required binary extraction/chat and integrated evaluation runner",
+      "source": "companion/task_graph.json",
+      "gate": "H4",
+      "status": "merged",
+      "merge_commit": "d992ce4bcfa28fbef6a6ee1999753914236c61a3",
+      "merge_commit_subject": "Merge T11B pilot labelling tool, judge-model picker (O-U2), provisional-label runner support"
+    },
+    {
+      "id": "T12",
+      "title": "Integrated staging-only pilot",
+      "source": "companion/task_graph.json",
+      "gate": "H4",
+      "status": "blocked_on_owner",
+      "merge_commit": null,
+      "note": "pilot needs the owner-run CBORG labelling of pilot papers A-C and human review of provisional labels (H3 B4, still_gated)"
+    },
+    {
+      "id": "T13",
+      "title": "Publication and rollback rehearsal",
+      "source": "companion/task_graph.json",
+      "gate": "H5",
+      "status": "open",
+      "merge_commit": null,
+      "note": "publication and rollback rehearsal; after H4 | :local-only publication into the container's own Tiled merged at 50b0c4cef7265c64d16b298cfbd5e9ebc08361ef (T-localpub, owner decision 2026-11-04; reviews/H5/local_publication.md); stays open, rehearsal and H5 approval still owner-gated | rehearsal in progress 2026-11-06: publications e2e_demo/v1 (job-9166b202380119cedfdf1dbc, 269 entities, 126 links) and bl1101/v4 completed into the :local container's own Tiled with owner approvals in the UI; rollback-replacement plan staged, awaiting owner approval (owner: rollback must touch one KG, not the other); not done, H5 still owner-gated 2026-11-06/09: rollback-replacement rehearsal completed (job-59e3a33d, noop plan; Tiled unchanged; one KG untouched by the other's rollback); noop-receipt fix d25a32f; pointer Model C (per-corpus live view, optional corpus on V20/V53, owner fourteenth set) and :local-only auto-approval of zero-operation rollback plans merged at f06a1d5; T26C executable rehearsal on disposable targets (14 tests) and runbook merged at 9014bfb (reviews/H5/t26c_rehearsal.md). Remaining for H5: owner sign-off (reviews/H5/decision.json), the real production-profile target named by the owner, design gaps (data_commit null on the job path; edit reconciliation has no operator command)."
+    },
+    {
+      "id": "T14",
+      "title": "Required FastAPI plus F2W CLI/UI compatibility",
+      "source": "companion/task_graph.json",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "4821b8be58b4c4dd37abab1257266d8f893cbdd4",
+      "merge_commit_subject": "Merge T14 FastAPI factory, /v1 jobs/review/publication API, CLI/UI compatibility"
+    },
+    {
+      "id": "T15",
+      "title": "FORGE imports F2W agents and consumes equivalent FastAPI behavior",
+      "source": "companion/task_graph.json",
+      "gate": "H6",
+      "status": "blocked_on_owner",
+      "merge_commit": null,
+      "note": "FORGE-side changes coordinated with Alex (OPEN_DECISIONS B30)"
+    },
+    {
+      "id": "T16A",
+      "title": "Canary and soak",
+      "source": "companion/task_graph.json",
+      "gate": "H7",
+      "status": "open",
+      "merge_commit": null,
+      "note": "canary and soak; after H6"
+    },
+    {
+      "id": "T16B",
+      "title": "Production cutover and approved retirement",
+      "source": "companion/task_graph.json",
+      "gate": "H8",
+      "status": "open",
+      "merge_commit": null,
+      "note": "production cutover and approved retirement (Splash retirement gate: T16B/H7 or H8) 2026-11-06/09: Splash retirement packet merged at 574dce5 (reviews/H8/splash_retirement.md; dead config removed; retirement-state tests). Owner decisions so far: delete splash_links/ at cutover with an archive tag after one canary cycle (fourteenth set); the splash enum stays accepted as the editable alias (fifteenth set). Cutover and deletion remain H8-gated."
+    },
+    {
+      "id": "T17",
+      "title": "All paper infrastructure, routes, operators and asset coverage closure",
+      "source": "companion/task_graph.json",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "03affed320cc9e9f6c8f96a7c836528d5d044f7c",
+      "merge_commit_subject": "Merge T17 paper scope inventory, route ledger and H6 closure report"
+    },
+    {
+      "id": "T18A",
+      "title": "Freeze current F2W frontend API, SSE and persistence contracts",
+      "source": "companion/task_graph.json",
+      "gate": "H1",
+      "status": "merged",
+      "merge_commit": "a27942db17c383e66218d3e4e5cbe5b5228b9385",
+      "merge_commit_subject": "test(contracts): T18A freeze the legacy UI API, SSE and persistence contracts"
+    },
+    {
+      "id": "T18B",
+      "title": "Frozen frontend against first migrated runtime/API read slice",
+      "source": "companion/task_graph.json",
+      "gate": "H2",
+      "status": "merged",
+      "merge_commit": "d47825a11b50caeb5b16083263aa6b09f86cb26c",
+      "merge_commit_subject": "Merge T18B part 2: frozen UI against the real backend"
+    },
+    {
+      "id": "T18C",
+      "title": "Full frozen-frontend parity on actual Tiled; recovery and old-client closure",
+      "source": "companion/task_graph.json",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "fae8abb7799339706fcc9041ef14cfb123f42d49",
+      "merge_commit_subject": "Merge T18C frozen-frontend closure suite on disposable Tiled, UI01-UI28 matrix",
+      "note": "follow-up T-uigraph merged at 842c7927a66558ec4b19f2d2f5e1da8158bb63a9 (2026-11-06, owner instruction twelfth set): the graph view reads JSON KGs and :local Tiled KGs through server-allowlisted sources; new route V80 GET /v1/graph/sources (chat.read_support), optional source query on R06-R10; H8 review packet reviews/H8/ui_graph_sources.md. Owner-gated (section 7, not self-approved): separate capability for browsing Tiled content; ALS reachability of the external Tiled graph; flat JSON files listed to every ALS reader (O-A5); one persistence key added to the frozen T18A inventory; :local Tiled labels only the live release of a graph; not done: editing a Tiled graph from the viewer, FORGE/non-F2W entities, JSON file counts"
+    },
+    {
+      "id": "T19A",
+      "title": "Knowledge Operations inventory and population semantics",
+      "source": "companion/task_graph.json",
+      "gate": "H1",
+      "status": "merged",
+      "merge_commit": "a96f67eb5eb50f8f3d8aab29d1f7135233290568",
+      "merge_commit_subject": "docs(migration): T22A schema inventory and T19A operations inventory"
+    },
+    {
+      "id": "T19B",
+      "title": "Unchanged deterministic paper-summary Tool and UI demonstration",
+      "source": "companion/task_graph.json",
+      "gate": "H2",
+      "status": "merged",
+      "merge_commit": "5708350378c802e4061bca0922f4413a2787fdfb",
+      "merge_commit_subject": "Merge T19B unchanged deterministic paper-summary Tool into forge_merge"
+    },
+    {
+      "id": "T19C",
+      "title": "Graph and corpus computational operations",
+      "source": "companion/task_graph.json",
+      "gate": "H4",
+      "status": "merged",
+      "merge_commit": "166591968f0e6c103f73d4ec21b7b7a60f3336f8",
+      "merge_commit_subject": "Merge T19C graph and corpus operations (distinct-Work counting, partial scans, read-only audits)"
+    },
+    {
+      "id": "T19D",
+      "title": "Binary correctness and scale tests for Knowledge Operations",
+      "source": "companion/task_graph.json",
+      "gate": "H4",
+      "status": "merged",
+      "merge_commit": "22607326d57ed119a15cc7d92304c3b527b801b3",
+      "merge_commit_subject": "Merge T19D Knowledge Operations correctness and scale tests, OPS-01..04 selectors"
+    },
+    {
+      "id": "T19E",
+      "title": "Operation CLI, agent, SDK, API and frontend closure",
+      "source": "companion/task_graph.json",
+      "gate": "H6",
+      "status": "open",
+      "merge_commit": null,
+      "note": "agent/API/SDK/CLI part merged at e92eac38fd849c27802f3910198639731fbb3461 (2026-10-29); frontend part and T15-dependent closure still open 2026-11-09: closure merged at cb89b32 (read-only Operations tab behind can_run_operations, knowledge catalog on SDK/CLI, ops summarize, package exports; inventory reviews/H6/t19e_closure.md: 34 done / 13 missing / 3 n/a). Remaining: T15-dependent items and three surfaces needing new policy rows (owner)."
+    },
+    {
+      "id": "T20A",
+      "title": "Managed and central Tiled deployment contracts",
+      "source": "companion/task_graph.json",
+      "gate": "H1",
+      "status": "merged",
+      "merge_commit": "c46b2ec38fb5da414cb607a015ee440b0a2924d0",
+      "merge_commit_subject": "docs(migration): T20A Tiled deployment ADR and T24A deployment contracts"
+    },
+    {
+      "id": "T20B",
+      "title": "Application-managed Tiled lifecycle and disposable fixture",
+      "source": "companion/task_graph.json",
+      "gate": "H3",
+      "status": "merged",
+      "merge_commit": "3fba36b35a04ae22af259cbfa7b858208cac6489",
+      "merge_commit_subject": "Merge T20B Tiled 0.2.18 managed lifecycle and disposable test server"
+    },
+    {
+      "id": "T21A",
+      "title": "Private source/public disclosure contract and route classification",
+      "source": "companion/task_graph.json",
+      "gate": "H1",
+      "status": "merged",
+      "merge_commit": "d3ae41417b3b29a81f97adfeb8db9ef56ee5917b",
+      "merge_commit_subject": "docs(migration): T21A disclosure contract and T25A access contracts"
+    },
+    {
+      "id": "T21B",
+      "title": "Source access controls and user-safe projection",
+      "source": "companion/task_graph.json",
+      "gate": "H2",
+      "status": "merged",
+      "merge_commit": "5e2a80a4fb68b8754d09671b81fe429b016a2cc1",
+      "merge_commit_subject": "Merge T21B source access controls and user-safe projection into forge_merge"
+    },
+    {
+      "id": "T22A",
+      "title": "Existing schema assets and architectural contract inventory",
+      "source": "companion/task_graph.json",
+      "gate": "H1",
+      "status": "merged",
+      "merge_commit": "a96f67eb5eb50f8f3d8aab29d1f7135233290568",
+      "merge_commit_subject": "docs(migration): T22A schema inventory and T19A operations inventory"
+    },
+    {
+      "id": "T22B",
+      "title": "Schema registry, validation reuse and revision binding",
+      "source": "companion/task_graph.json",
+      "gate": "H3",
+      "status": "merged",
+      "merge_commit": "85b7e7c6c12ea94f227909d3af1d02dc8c00db22",
+      "merge_commit_subject": "Merge T22B schema registry and T23B versioned JSON snapshots"
+    },
+    {
+      "id": "T23A",
+      "title": "Versioned JSON KG creation/import/edit contract",
+      "source": "companion/task_graph.json",
+      "gate": "H1",
+      "status": "merged",
+      "merge_commit": "bd508f243d6e3bb4fc6761ddf35f7f5b043099e3",
+      "merge_commit_subject": "test(contracts): T23A json2kg contract and T26A Git KG release contract"
+    },
+    {
+      "id": "T23B",
+      "title": "Preserve json2kg and implement immutable JSON snapshot service",
+      "source": "companion/task_graph.json",
+      "gate": "H3",
+      "status": "merged",
+      "merge_commit": "85b7e7c6c12ea94f227909d3af1d02dc8c00db22",
+      "merge_commit_subject": "Merge T22B schema registry and T23B versioned JSON snapshots"
+    },
+    {
+      "id": "T24A",
+      "title": "Three-image deployment, prefix, admin and mounted-storage contracts",
+      "source": "companion/task_graph.json",
+      "gate": "H1",
+      "status": "merged",
+      "merge_commit": "c46b2ec38fb5da414cb607a015ee440b0a2924d0",
+      "merge_commit_subject": "docs(migration): T20A Tiled deployment ADR and T24A deployment contracts"
+    },
+    {
+      "id": "T24B",
+      "title": "Build shared runtime and three supervised image finals",
+      "source": "companion/task_graph.json",
+      "gate": "H4",
+      "status": "merged",
+      "merge_commit": "aafffb00ad23b97f8d93e2714b970950ad10b1af",
+      "merge_commit_subject": "Merge T24B shared runtime base, three supervised image targets (unbuilt)"
+    },
+    {
+      "id": "T24C",
+      "title": "Prefix-correct gateway and existing UI/API deployment",
+      "source": "companion/task_graph.json",
+      "gate": "H4",
+      "status": "merged",
+      "merge_commit": "9c282e5be175f64e8c4764d2df923e4e4ae86439",
+      "merge_commit_subject": "Merge T24C /fair2wise prefix gateway, prefixed UI build and MkDocs"
+    },
+    {
+      "id": "T24D",
+      "title": "GitHub Actions build/test/publication and protected tag promotion",
+      "source": "companion/task_graph.json",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "49d1e8ac3409623f43f5daac50a0df59c35da536",
+      "merge_commit_subject": "Merge T24D three-variant image build, release manifest, O06-gated publish and promotion workflows"
+    },
+    {
+      "id": "T24E",
+      "title": "Three-profile container, Ansible and restore integration",
+      "source": "companion/task_graph.json",
+      "gate": "H6",
+      "status": "blocked_on_owner",
+      "merge_commit": null,
+      "note": "container-free part merged at d292c46204779e282a7d70a85edaf462dcaad7f7 (2026-10-29): deploy/ handoff, archive/release tools, static tests; container-level checks wait on D3.11"
+    },
+    {
+      "id": "T25A",
+      "title": "Freeze trusted-local and Tiled-authenticated ALS access contracts",
+      "source": "companion/task_graph.json",
+      "gate": "H1",
+      "status": "merged",
+      "merge_commit": "d3ae41417b3b29a81f97adfeb8db9ef56ee5917b",
+      "merge_commit_subject": "docs(migration): T21A disclosure contract and T25A access contracts"
+    },
+    {
+      "id": "T25B",
+      "title": "Implement profile-specific access context and shared effect guards",
+      "source": "companion/task_graph.json",
+      "gate": "H2",
+      "status": "merged",
+      "merge_commit": "5c563f648d7a0d93ac834c989eaf1c9b88c8507f",
+      "merge_commit_subject": "Merge T25B access context and effect guards into forge_merge"
+    },
+    {
+      "id": "T25C",
+      "title": "Verify no-login local workflows and real ALS Tiled role enforcement",
+      "source": "companion/task_graph.json",
+      "gate": "H4",
+      "status": "merged",
+      "merge_commit": "93fb0e8cbe81294ac2e5f91799ab3cb89c63dc63",
+      "merge_commit_subject": "Merge T25C real ALS roles against disposable Tiled, session store, target override"
+    },
+    {
+      "id": "T26A",
+      "title": "Freeze Git JSON release and promotion contract",
+      "source": "companion/task_graph.json",
+      "gate": "H1",
+      "status": "merged",
+      "merge_commit": "bd508f243d6e3bb4fc6761ddf35f7f5b043099e3",
+      "merge_commit_subject": "test(contracts): T23A json2kg contract and T26A Git KG release contract",
+      "note": "release-contract questions Q2-Q6: Q5 E3 errata drafted on owner approval ('Yes, draft them', fifth set; reviews/H8/spec_errata_E3_draft.md) and applied to the frozen documents by T-e3apply merged at b26d99efba6c0a83ca3cd06926cd37c4c832b26a (owner approval 2026-11-06, twelfth set: 'E3 errata. Change what you need to in order to allow KGs to ship with the image'); companion SHA256SUMS re-pinned in the same commit; tests for the image KG rules added. Q6 (descriptor) stays open"
+    },
+    {
+      "id": "T26B",
+      "title": "Implement committed artifact validation and export",
+      "source": "companion/task_graph.json",
+      "gate": "H4",
+      "status": "merged",
+      "merge_commit": "3426fd03e56723c7dc6356ae92da49476ff60f96",
+      "merge_commit_subject": "Merge T26B committed KG release validation, tested-release record and export"
+    },
+    {
+      "id": "T26C",
+      "title": "Rehearse exact Git snapshot promotion and rollback",
+      "source": "companion/task_graph.json",
+      "gate": "H5",
+      "status": "open",
+      "merge_commit": null,
+      "note": "second-target promotion rehearsal; after H4 and T13"
+    },
+    {
+      "id": "T25D",
+      "title": "Per-user settings",
+      "source": "plan_addenda.md A1",
+      "gate": "H2",
+      "status": "merged",
+      "merge_commit": "58e59b549b0961b3c085652910d8d02fa3205214",
+      "merge_commit_subject": "Merge T25D per-user settings into forge_merge (owner H2 Q4)"
+    },
+    {
+      "id": "T03B",
+      "title": "Route UI QA turns through the planning supervisor",
+      "source": "plan_addenda.md A1",
+      "gate": "H2",
+      "status": "merged",
+      "merge_commit": "d728f90c4cd1b410a3e55febbe48dfbe67b1ee6f",
+      "merge_commit_subject": "Merge T03B route UI QA turns through the planning supervisor (owner H2 Q1)"
+    },
+    {
+      "id": "T02B",
+      "title": "Pending approvals survive new chat messages",
+      "source": "plan_addenda.md A1",
+      "gate": "H2",
+      "status": "merged",
+      "merge_commit": "8f2aa2e19d249cc48986b4dfd283d32c59981ebe",
+      "merge_commit_subject": "Merge T02B pending approvals survive new chat messages (owner Q8 b)"
+    },
+    {
+      "id": "T17B",
+      "title": "Audit, port and consolidate pre-framework F2W code",
+      "source": "plan_addenda.md A2",
+      "gate": "H8",
+      "status": "open",
+      "merge_commit": null,
+      "note": "steps 2-5 merged at 9d1012488 (2026-11-03, owner H4 approval): prov_o, extract_terms_cli, 9 promoted commands, harvest scripts on the hardened downloader. Open: 16-file retire list and (r) reclassification (owner review), and tiled_graph, orchestrator/debate agents, download_agent, kg_update, bl1101_ingest, which the audit got wrong (reviews/H8/legacy_audit.md section 8) 2026-11-06/09 real ports: tiled_graph -> graph/backends/tiled_lookup and kg_update -> graph/kg_update (T17B-ports merge); download_agent + harvest_rsoxs + download_pdfs + api.py metadata hops on the hardened helpers (9e5fe63, 798d5ff; pyalex gone from app/, arxiv only in library/harvest.py); bl1101_ingest fully ported to graph/imports/bl1101 (6a4bdaf, eab21be; two owner-gated items: hardened HTTP in fetch.py and the snapshot writer bytes); orchestrator/debate agents on LangGraph via agent_runtime.admission (ae0cb0b, owner fourteenth set). Legacy paths are alias shims/facades until the H8 shim removal. Plan and status: reviews/H8/legacy_ports_plan.md."
+    },
+    {
+      "id": "T27",
+      "title": "Docstring, typing and test-coverage closure",
+      "source": "plan_addenda.md A3",
+      "gate": "H7",
+      "status": "open",
+      "merge_commit": null,
+      "note": "typing zero, ANN401 enforced (149 Any signatures kept with reasons), ruff/isort/mypy/pyflakes gated, coverage 93.2% with no module under 80%, sniff-list rows fixed or deferred per the owner reply of 2026-11-03; merged through f2deeae; F2.4, F2.5 and F3.8 closed with evidence on branch forge_merge-T27-sniff (2026-11-06: scripts/ci/docstring_style.py gate, reviews/H7/readthrough_F25_F38.md: 53 docstrings corrected, 58 constants hoisted, 13 suspected code bugs and 4 contract docstrings await the owner; H7 not approved) | isort/pyflakes gates restored by 25129e81ee36e4176ab13d293b16941c37c871f5 (2026-11-05: imports sorted in four files, unused/duplicate imports removed) 2026-11-09: F2.4/F2.5/F3.8 closed with evidence (7461f6c; reviews/H7/readthrough_F25_F38.md); suspected bugs B1-B13 fixed (e30d311, 40d4421) plus two extractor residuals (3554604); load-flaky tests fixed (008441a); docstring-style CI gate added (owner to confirm keeping it). H7 approval stays the owner's."
+    },
+    {
+      "id": "T22C",
+      "title": "Versioned additive schema change (Sample, MeasurementRun, Instrument)",
+      "source": "plan_addenda.md A4",
+      "gate": "H4",
+      "status": "merged",
+      "merge_commit": "2a8055764f81f498126f7896f7af17b7e1a7991e",
+      "merge_commit_subject": "Merge T22C schema set 0.3.0 (Sample, MeasurementRun, Instrument, evidence slots) and LBNL BSD-style licence"
+    },
+    {
+      "id": "T28A",
+      "title": "Authorization and surface hardening",
+      "source": "plan_addenda.md A5",
+      "gate": "H4",
+      "status": "merged",
+      "merge_commit": "12156d169dfade7564aa5b7857bfc0012e76ef0c",
+      "merge_commit_subject": "Merge T28A authorization and surface hardening (AUD-01, AUD-03, AUD-04, AUD-15)"
+    },
+    {
+      "id": "T28B",
+      "title": "Binary suite reconciliation and CI",
+      "source": "plan_addenda.md A5",
+      "gate": "H4",
+      "status": "merged",
+      "merge_commit": "f4f4746eeda68b581635a298ba489ff0723c939c",
+      "merge_commit_subject": "Merge T28B binary suite rebinding (86 PASS/22 blocked), owner approval recorder, Tiled CI job, known failures to one"
+    },
+    {
+      "id": "T28C",
+      "title": "Image diet and reproducibility",
+      "source": "plan_addenda.md A5",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "229f10091fdfbc31b3de75d4dfe8823e5d378179",
+      "note": "image diet and reproducibility (plan_addenda A5); in progress in parallel with T28D",
+      "merge_commit_subject": "Merge T28C image hygiene: F2W_DOTENV entry points, hashed locks, shipped-untracked check, probes in suite"
+    },
+    {
+      "id": "T28D",
+      "title": "Documentation and register sync",
+      "source": "plan_addenda.md A5",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "e10e1b36fd06a87bb422ef87641f3f95dd723945",
+      "note": "this overlay; becomes merged when its branch is merged to forge_merge",
+      "merge_commit_subject": "Merge T28D documentation, ADR and register sync (AUD-10/11/12/14)"
+    },
+    {
+      "id": "T20C",
+      "title": "Pin edit-relevant Tiled 0.2.18 facts",
+      "source": "plan_addenda.md A6",
+      "gate": "H5",
+      "status": "merged",
+      "merge_commit": "7d52461dce1cc3a12e436360ecdd9d7d592dbf5b",
+      "merge_commit_subject": "Merge T20C, T08C, T08D: Tiled 0.2.18 edit facts, corpus-scoped replacement import, guarded purge and Save recovery"
+    },
+    {
+      "id": "T08C",
+      "title": "Corpus-scoped replacement import (stage, switch, retire, revive)",
+      "source": "plan_addenda.md A6",
+      "gate": "H5",
+      "status": "merged",
+      "merge_commit": "7d52461dce1cc3a12e436360ecdd9d7d592dbf5b",
+      "merge_commit_subject": "Merge T20C, T08C, T08D: Tiled 0.2.18 edit facts, corpus-scoped replacement import, guarded purge and Save recovery"
+    },
+    {
+      "id": "T08D",
+      "title": "Guarded purge, corpus removal and the Save recovery job",
+      "source": "plan_addenda.md A6",
+      "gate": "H5",
+      "status": "merged",
+      "merge_commit": "7d52461dce1cc3a12e436360ecdd9d7d592dbf5b",
+      "merge_commit_subject": "Merge T20C, T08C, T08D: Tiled 0.2.18 edit facts, corpus-scoped replacement import, guarded purge and Save recovery"
+    },
+    {
+      "id": "T23C",
+      "title": "Edit reconciliation and rollback protection (F4/B26, Q15)",
+      "source": "plan_addenda.md A6",
+      "gate": "H5",
+      "status": "merged",
+      "merge_commit": "073b18e5c9c67bb3b314b1fdbca6c52f6d2cae59",
+      "merge_commit_subject": "Merge T23C and T10B: edit reconciliation, replacement rollback, corpus retire/purge jobs, paper job kinds"
+    },
+    {
+      "id": "T18D",
+      "title": "Legacy Save as journaled multi-write, plus the capability read (O-U3)",
+      "source": "plan_addenda.md A6",
+      "gate": "H5",
+      "status": "merged",
+      "merge_commit": "317411bcbd911177a368b987aa064330b1c523db",
+      "merge_commit_subject": "Merge T18D UI: Edit/Save controls hidden when the server reports can_save false",
+      "note": "T-savetarget merged at 7c2a84d (owner decision 2026-11-04, tenth set): the :local UI Save target is resolved lazily per request from the active publication pointer (corpus of the pointer; base = that release's graph.json, hash-checked; per-corpus edit journal; typed 501 and can_save=false before the first publication; the publication step reads the Save journals, so an edited corpus is refused CONFLICT until reconciled). Owner-gated follow-ups: image default --kg-mode json, multi-corpus Save target choice. 2026-11-09: the :local image defaults to the editable KG mode (owner fifteenth set; 13999af): startup sync, retrieval loaders and graph view follow the Tiled save provider and never contact Splash; can_save false before the first publication; ALS unchanged."
+    },
+    {
+      "id": "T18E",
+      "title": "Post-extraction publication replaces splash_reimport (Q11)",
+      "source": "plan_addenda.md A6",
+      "gate": "H5",
+      "status": "merged",
+      "merge_commit": "d11ce7754f0bc3614df6d26aa5e3649b8939023e",
+      "merge_commit_subject": "Merge T18E: post-extraction publication replaces the Splash wipe path"
+    },
+    {
+      "id": "T10B",
+      "title": "Rollback, replacement, job kinds and auto re-plan in the publication job",
+      "source": "plan_addenda.md A6",
+      "gate": "H5",
+      "status": "merged",
+      "merge_commit": "073b18e5c9c67bb3b314b1fdbca6c52f6d2cae59",
+      "merge_commit_subject": "Merge T23C and T10B: edit reconciliation, replacement rollback, corpus retire/purge jobs, paper job kinds"
+    },
+    {
+      "id": "T29",
+      "title": "Parsing, intake metadata and literature tooling",
+      "source": "plan_addenda.md A7",
+      "gate": "H5",
+      "status": "merged",
+      "merge_commit": "6f4c719f8eae7f245adc45f25fcac18ac5863aa9",
+      "merge_commit_subject": "Merge T29: licence metadata, provenance-tagged literature statements, opt-in Langfuse exporter, dev scripts, hardened legacy downloader"
+    },
+    {
+      "id": "T22D",
+      "title": "Schema 0.3.1 and the bl1101 reconciliation",
+      "source": "plan_addenda.md A7",
+      "gate": "H4",
+      "status": "merged",
+      "merge_commit": "8066633225d8b7f82817f40e20e4c03a95522619",
+      "note": "owner review of the schema diff pending before 0.3.1 is used (docs/migration/reviews/H3/schema_diff_T22D.md)",
+      "merge_commit_subject": "Merge T22D: schema set 0.3.1 (normalized-value slots, D1.4) and bl1101 v3 mapping (D1.3)"
+    },
+    {
+      "id": "T30",
+      "title": "OCR engine for figures (V-05)",
+      "source": "plan_addenda.md A7",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "2da69addcff2b08953c56bd9c5a061d2f52d83f8",
+      "merge_commit_subject": "Merge T30: Docling OCR engine for figures (opt-in, weights fetched at image build, degrades to current behaviour)",
+      "note": "follow-ups merged 2026-11-06: T30-ocrfix at 27192b5aff69dd75db801df193b4dddf7375ae3c (Docling OCR lines read from the assembled clusters; real-weights fixtures made robust) and T30-captions at a3cb4397c2b500dd6b351c28327bea4e6c973fb9 (real-weights caption assertions restored with an embedded-font typeset fixture, owner answer 'Restore with a real PDF fixture', eleventh set); owner review at H6"
+    },
+    {
+      "id": "T31",
+      "title": "Missing /v1 routes (B5)",
+      "source": "plan_addenda.md A7",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "05120707e3d5f1cf9e3eb777d7df5641091b36aa",
+      "merge_commit_subject": "Merge T31/T32: missing /v1 routes and :local-only folder routes"
+    },
+    {
+      "id": "T32",
+      "title": ":local-only folder routes (B4)",
+      "source": "plan_addenda.md A7",
+      "gate": "H6",
+      "status": "superseded",
+      "merge_commit": null,
+      "note": "added 2026-10-30 from owner decisions (register walk-through); superseded by T35 (A8, 2026-11-02): same :local-only folder routes under /v1/library"
+    },
+    {
+      "id": "T33",
+      "title": "Per-job log channel",
+      "source": "plan_addenda.md A8",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "8b034f28b37d1d7d83d70d2f81f184b9eba10b91",
+      "merge_commit_subject": "feat(a8): per-job log channel (T33) and kg_to_terms with TermStore hardening (T37)",
+      "note": "added 2026-11-02 from the owner request for Library and Extraction tabs | landed on forge_merge 2026-11-03; owner review at H6"
+    },
+    {
+      "id": "T34",
+      "title": "Worker factory, library job kinds and capabilities",
+      "source": "plan_addenda.md A8",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "073b18e5c9c67bb3b314b1fdbca6c52f6d2cae59",
+      "merge_commit_subject": "Merge T23C and T10B: edit reconciliation, replacement rollback, corpus retire/purge jobs, paper job kinds",
+      "note": "added 2026-11-02 from the owner request for Library and Extraction tabs; implemented in the working tree 2026-11-02 (library package, library_service factory, local-only capabilities, nonce), uncommitted and not merged, so the row stays open until the integrator commit; verify/index/extract are fail-closed stubs until T35/T36/T39 | landed on forge_merge 2026-11-03; owner review at H6"
+    },
+    {
+      "id": "T35",
+      "title": "Library catalog, upload and verify (supersedes T32)",
+      "source": "plan_addenda.md A8",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "87048f9ac9fb547ee2072fb7274a3e90c72bf7d9",
+      "merge_commit_subject": "feat(a8): T35 library catalog/upload/verify and T38 KG bundles/schemas/models/estimate",
+      "note": "added 2026-11-02 from the owner request for Library and Extraction tabs; implemented in the working tree 2026-11-02 (LibraryService, catalog.sqlite, isolated PDF probe, /v1/library V56-V59, library_verify handler, F2W_LIBRARY_DIR profile wiring), uncommitted and not merged, so the row stays open until the integrator commit | landed on forge_merge 2026-11-03; owner review at H6"
+    },
+    {
+      "id": "T36",
+      "title": "Library in the source index",
+      "source": "plan_addenda.md A8",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "62e32ccd558c86f1b3647b13acb8ef3799cc516b",
+      "merge_commit_subject": "feat(a8): T36 library in the source index: library_index job, atomic locked index writes, reload on change",
+      "note": "added 2026-11-02 from the owner request for Library and Extraction tabs; implemented in the working tree 2026-11-02 (library_index handler app/modules/library/indexer.py, locked atomic shared literature index with meta docs record, SourceIndex reload on meta change, catalog pages and index_status, HYBRID_RAG_LITERATURE_INDEX in the local profile and forbidden on ALS), uncommitted and not merged, so the row stays open until the integrator commit | landed on forge_merge 2026-11-03; owner review at H6"
+    },
+    {
+      "id": "T37",
+      "title": "kg_to_terms and TermStore hardening",
+      "source": "plan_addenda.md A8",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "8b034f28b37d1d7d83d70d2f81f184b9eba10b91",
+      "merge_commit_subject": "feat(a8): per-job log channel (T33) and kg_to_terms with TermStore hardening (T37)",
+      "note": "added 2026-11-02 from the owner request for Library and Extraction tabs | landed on forge_merge 2026-11-03; owner review at H6"
+    },
+    {
+      "id": "T38",
+      "title": "KG bundles, schemas, models and cost estimate",
+      "source": "plan_addenda.md A8",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "87048f9ac9fb547ee2072fb7274a3e90c72bf7d9",
+      "merge_commit_subject": "feat(a8): T35 library catalog/upload/verify and T38 KG bundles/schemas/models/estimate",
+      "note": "implemented 2026-11-02: app/modules/library/{bundles,schemas,estimate,ranking,kg_service}.py, app/api/routes_library_kgs.py, policies V70-V75, additive hooks in f2w_agent/api.py and api/main.py; see docs/migration/api/README.md section 2.0.1 | landed on forge_merge 2026-11-03; owner review at H6"
+    },
+    {
+      "id": "T39",
+      "title": "library_extract job (resumable per PDF)",
+      "source": "plan_addenda.md A8",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "963886da93ce47b13609241934bffb4a3aa75a4c",
+      "merge_commit_subject": "feat(a8): T39 library_extract job: resumable per-PDF extraction into a KG bundle",
+      "note": "implemented 2026-11-02: app/modules/library/extraction.py (LibraryExtractor, per-bundle flock, fail-closed backend, unit key = sha256 + extractor/schema/model), handlers.extract_handler, wiring in api/main.py and workers/factories.py, tests/library/test_library_extract.py; no route, no policy row; see docs/migration/api/README.md section 2.0.1 | landed on forge_merge 2026-11-03; owner review at H6 | hardened by T-leasefix merged at 6242380 (2026-11-04): no re-claim of a running job, lease heartbeat revival, per-PDF manifest and stale-run fencing, bounded LLM calls; owner review at H6"
+    },
+    {
+      "id": "T40",
+      "title": "UI foundations for Library and Extraction (O-U4)",
+      "source": "plan_addenda.md A8",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "63b285f9054930a4b8db973125e141dc0f040fb9",
+      "merge_commit_subject": "feat(ui): T40 Library/Extract tab foundations (O-U4): API modules, Query hooks, probe-and-hide, keep-alive main content, RTL test setup",
+      "note": "added 2026-11-02 from the owner request for Library and Extraction tabs | landed on forge_merge 2026-11-03; owner review at H6"
+    },
+    {
+      "id": "T41",
+      "title": "Library tab",
+      "source": "plan_addenda.md A8",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "43b83da82432cd5b3d52e3af21035e942f5a8abb",
+      "merge_commit_subject": "feat(ui): T41 Library tab: papers table, drag-and-drop upload, verify, index for QA (O-U4)",
+      "note": "added 2026-11-02 from the owner request for Library and Extraction tabs | landed on forge_merge 2026-11-03; owner review at H6"
+    },
+    {
+      "id": "T42",
+      "title": "Extraction tab",
+      "source": "plan_addenda.md A8",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "a9eab07f345e7e100ba43355c0c9f5ef486135b5",
+      "merge_commit_subject": "feat(ui): T42 Extraction tab: run view with live logs and cancel, idle form, paper and model pickers, cost confirmation, export (O-U4)",
+      "note": "added 2026-11-02 from the owner request for Library and Extraction tabs | landed on forge_merge 2026-11-03; owner review at H6"
+    },
+    {
+      "id": "T43",
+      "title": "UI and docs closure (frozen-UI re-pin)",
+      "source": "plan_addenda.md A8",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "bb148f79ca9276ee7279905a3f61ffb979c16682",
+      "merge_commit_subject": "ci: re-pin FROZEN_UI_TREE for the A8 Library, Extract and Harvester tabs (O-U4, T43)",
+      "note": "added 2026-11-02 from the owner request for Library and Extraction tabs | docs 471bebf, FROZEN_UI_TREE re-pinned in bb148f7 (2026-11-03); owner review at H6"
+    },
+    {
+      "id": "T44",
+      "title": "ALS-admin support for Library and Extraction (deferred)",
+      "source": "plan_addenda.md A8",
+      "gate": "H6",
+      "status": "open",
+      "merge_commit": null,
+      "note": "added 2026-11-02 from the owner request for Library and Extraction tabs"
+    },
+    {
+      "id": "T45",
+      "title": "Harvester backend: library_harvest job, candidates, paywalled queue",
+      "source": "plan_addenda.md A8",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "ab3d99080a5017af3045734b6a06aaa8899d1b75",
+      "merge_commit_subject": "feat(a8): T45 Harvester backend: library_harvest job (arXiv + OpenAlex), tiered open-access downloads, paywalled queue",
+      "note": "added 2026-11-03 from the owner request for a Harvester panel in the Library tab | landed on forge_merge 2026-11-03; owner review at H6"
+    },
+    {
+      "id": "T46",
+      "title": "Harvester panel in the Library tab",
+      "source": "plan_addenda.md A8",
+      "gate": "H6",
+      "status": "merged",
+      "merge_commit": "f820870256bed971dc8f67a2d3139df87367b751",
+      "merge_commit_subject": "feat(a8): T46 Harvester panel in the Library tab",
+      "note": "added 2026-11-03 from the owner request for a Harvester panel in the Library tab | landed on forge_merge 2026-11-03; owner review at H6"
+    }
+  ]
+}

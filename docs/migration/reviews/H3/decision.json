@@ -1,0 +1,88 @@
+{
+  "gate": "H3",
+  "status": "approved",
+  "approver": "project owner",
+  "answered_on": "2026-10-15",
+  "basis": "Owner approved H3 on 2026-10-16 ('Approve, B4 to follow'). All packet items are decided except B4 (pilot papers and labeler), which follows separately and holds back only the 13 cases needing real-paper fixtures.",
+  "owner_response_verbatim": {
+    "general": "I agree with most recommendations.",
+    "B": "For H3 review. B should be non-blocking for the application to work, but be used separately for validation.",
+    "S": "all license mentions should be LBNL BSD-style",
+    "F": "elaborate what you mean by candidates vs schema classes",
+    "F5": "it is imperative to capture samples, measurements, and techniques: SampleRecord: a physical sample in one paper, such as \"film annealed at 150 °C\". F2W graphs hold materials, not samples. MeasurementRecord: one measurement in a paper (technique, instrument, conditions). F2W's only related class is RSoXSMeasurement is_a ExperimentalTechnique, which means a technique, not a single run.",
+    "F5_design": {
+      "RSoXSMeasurement relation": "Additive (Recommended)",
+      "Instrument class": "Yes, add Instrument (Recommended)"
+    },
+    "2026-10-16": {
+      "A1/B4": "I dont understand what Work families are in AI",
+      "A2/B7": "model judges should be able to picked from a dropdown with what's currently available (not hardcoded)",
+      "A3": "remind me what F2 is. I feel like cited values should be published",
+      "A4/STOP-1..6": "we might need to plan deeper how tiled graph edits will happen. One case would be removing a previous version KG out of tiled graph and ingest the latest version (only done by admins, without affecting any other parts of the tiled graph)",
+      "A5": "I approve"
+    },
+    "2026-10-16b": {
+      "A1": "What is A1 blocking? 12 papers sounds like too many",
+      "A3/F2": "For A3, let's capture all values and tag with reported, cited, derived, assumed"
+    },
+    "2026-10-16c": {
+      "A1/B4": "for A1, let's pick one paper for now"
+    },
+    "2026-10-16d": {
+      "A1/B4": "find 1-3 papers",
+      "A2/B7": "in the settings panel in the UI"
+    },
+    "2026-10-16e": {
+      "rest": "the rest of the H3 packet takes your recommendations"
+    },
+    "2026-10-16f": {
+      "F8": "Tag instead (Recommended)",
+      "sign_off": "Approve, B4 to follow (Recommended)"
+    },
+    "2026-10-16g": {
+      "B4 papers": "All three",
+      "B4 labeler": "We can use a good model available on CBORG for now"
+    }
+  },
+  "recorded_interpretation": {
+    "B": "The binary suite and its gate verdict are a separate validation tool and gate evidence; no application path (startup, chat, extraction, settings) may read or wait on a binary verdict, and the case run is not a required CI check. Today no file under app/, scripts/ or .github/ references evals/binary; only the suite's own unit tests run in the default pytest.",
+    "S4": "Replace `license: MIT` in every schema file with the LBNL BSD-style licence. This changes schema file fingerprints, recorded as an owner-directed change.",
+    "rest": "B1-B3, B5, B6, B8, S1-S3, S5, F1, F3, F4, F6-F9, C1-C5, G1-G3, K1-K7 adopt review_packet.md recommendations as listed in chat 2026-10-16."
+  },
+  "open_items": {},
+  "not_authorized": [
+    "Any push, pull request, or remote write (F2W or FORGE)",
+    "Changes to main or rsoxs",
+    "Image builds for publication, central Tiled access, or live/paid model evaluation"
+  ],
+  "decided_on": "2026-10-16",
+  "decisions": {
+    "B": "Binary suite is separate validation; never blocks the app.",
+    "B1-B3,B5,B6,B8": "As recommended in review_packet.md.",
+    "B4": "Pilot papers A, B and C of pilot_candidates.md. Labeler: a CBORG model for now (owner-approved exception to a human labeler). Model labels are provisional: reports mark results resting on them as provisional until a person reviews the labels. The labelling model must differ from the judge model and from the model under test. The owner runs labelling with their own CBORG credential; agents never read the .env.",
+    "B7": "Judge model chosen from a settings-panel dropdown of available models (O-U2).",
+    "S1-S3,S5": "As recommended.",
+    "S4": "All schema licence lines become LBNL BSD-style (applied in T22C).",
+    "F1,F3,F4,F6,F7,F9": "As recommended.",
+    "F2": "All values captured and tagged reported/cited/derived/assumed; none withheld for its tag.",
+    "F5/F6": "Sample, Measurement, Instrument schema classes, additive (T22C, plan_addenda A4).",
+    "F8": "Hard gates: quote located; number+unit in quote; unit consistent with quantity. A 'reported' value in an attributing sentence is tagged cited; an assumed instrument value is tagged assumed and never presented as the paper's own measurement.",
+    "C1-C5": "As recommended; the C4 real-model rerun is a paid run and waits for the owner's go.",
+    "G1-G3": "As recommended.",
+    "K1-K7": "As recommended; K4-K7 deferred to T17B/H8."
+  },
+  "unblocked": [
+    "T22C",
+    "T19C",
+    "T06B (F2/F8 tagging and validation stage)",
+    "T07B (apply, after C4 rerun)",
+    "T11B (cases not needing pilot fixtures; judge dropdown O-U2)",
+    "T26B"
+  ],
+  "still_gated": [
+    "C4 paid real-model rerun (owner go)",
+    "Owner-run CBORG labelling of pilot papers A-C",
+    "Human review of provisional labels before they count as gold",
+    "Publication to any Tiled target (H5)"
+  ]
+}

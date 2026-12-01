@@ -1,0 +1,347 @@
+{
+  "cases": [
+    {
+      "blocked_by": [],
+      "case_id": "LLM-01",
+      "case_revision": 2,
+      "change_reason": "Recorded owner decision(s): H2 decision Q4 (per-user settings on ALS). Listed in docs/migration/reviews/H3/case_changes.md.",
+      "companion": {
+        "case_id": "LLM-01",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "inference",
+        "title": "Frontend provider/model selection preserved",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Frontend provider/model selection preserved",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Frontend provider/model selection preserved. The companion records no separate rule text; H3 supplies the explicit rule. Owner decision update: on ALS the provider/model selection is the signed-in user's own personal setting, independent per principal; on :local the operator's settings are the server's.",
+      "expected_rule_source": "owner_decision",
+      "family": "LLM",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "3304b2de15bce8a20093df4789caa637efcc7b50846ba1b5d0346d5396bfe849",
+        "config_sha256": "4e0d921c6baa89f72aef5a9870848d010c474f5ab350c6e058bee78bb325f4d0",
+        "model_sha256": null,
+        "oracle_source_sha256": "301fd4daa4fbe16a8f405178a14d911840fc6a3e2c0ec1f5fa7f1056b111d668",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/contracts/legacy_ui/closure/closure_support.py",
+        "tests/fixtures/tiled_server.py",
+        "tests/read_path/read_path_fakes.py",
+        "tests/security_live/live_apps.py",
+        "tests/security_live/live_support.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Per-principal provider/model settings are what a turn uses (also against a real 0.2.18 identity server); local settings stay server-wide; concurrent frozen-UI sessions keep their own state",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/settings/test_personal_settings.py::test_two_principals_keep_independent_settings_and_turns_use_their_own",
+          "tests/settings/test_personal_settings.py::test_local_settings_stay_server_wide",
+          "tests/read_path/test_application.py::test_delegated_run_uses_f2w_prompt_skill_and_admission",
+          "tests/read_path/test_application.py::test_default_admission_is_the_shared_provider_admission",
+          "tests/security_live/test_live_als_app.py::test_reader_personal_settings_are_their_own",
+          "tests/contracts/legacy_ui/closure/test_closure_api.py::test_ui25_concurrent_sessions_keep_their_own_state"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "The selection made in the frozen browser UI on the deployed ALS stack (T24E)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json",
+        "docs/migration/reviews/H1/owner_decisions.md",
+        "docs/migration/reviews/H2/decision.json"
+      ],
+      "suite": "inference",
+      "supersedes": "LLM-01 revision 1 (companion v8.0 binary_case_inventory.json)",
+      "title": "Frontend provider/model selection preserved"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "LLM-02",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "LLM-02",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "inference",
+        "title": "No automatic donor or paid fallback",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "No automatic donor or paid fallback",
+      "coverage": "full",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: No automatic donor or paid fallback. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "LLM",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "57a3d6ba1614e6a75b5fe2138a36fa9a68a9b874f5620aa727d7029a3826ff56",
+        "config_sha256": "b0e94895ff8c41674502499484fd7b4b2f1f8facdb5a8c467304550dc11e790e",
+        "model_sha256": null,
+        "oracle_source_sha256": "071a5a42820c2f45aa6f83e1719071c20c97f1bd07baddf33cb8d6b32c3a050d",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/extraction/extraction_fakes.py",
+        "tests/read_path/read_path_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "No automatic donor or paid fallback: clients fail closed and runtime modules construct no provider",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/test_llm_admission.py::test_cborg_clients_fail_closed_without_key",
+          "tests/test_llm_admission.py::test_require_cborg_api_key_refuses_openai_fallback",
+          "tests/canonicalization/test_canon_online.py::test_chat_judge_uses_existing_client_signature_and_has_no_default",
+          "tests/extraction/test_forge_strategies.py::test_extraction_package_constructs_no_provider_and_imports_no_donor_code",
+          "tests/read_path/test_application.py::test_delegate_needs_an_injected_chat_model"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "inference",
+      "supersedes": null,
+      "title": "No automatic donor or paid fallback"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "LLM-03",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "LLM-03",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "inference",
+        "title": "Combined sync/async/worker quota enforced",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Combined sync/async/worker quota enforced",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Combined sync/async/worker quota enforced. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "LLM",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "8d4681d6e63e7702daff3b7148a0399e73133130b27ff0bc25c7f2be36c0ec81",
+        "config_sha256": "dd1daf4a4f8c87bccaec85c4c1e1a2480f9abd0d3af4738f592ee8edaf458f0b",
+        "model_sha256": null,
+        "oracle_source_sha256": "99392f1091a9338b52671dfbfbfc10d3b3f4a6cb247207c6397388f84a6c7f81",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/runtime/runtime_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Sync and async callers share one provider cap",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/test_llm_admission.py::test_sync_and_async_callers_share_one_cap",
+          "tests/test_llm_admission.py::test_provider_admission_facade_uses_shared_controller",
+          "tests/test_llm_admission.py::test_cborg_limiter_routes_to_shared_controller_when_flag_on",
+          "tests/test_cborg_limiter.py",
+          "tests/runtime/test_runtime_executor.py::test_call_and_cost_budgets"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Background worker/job callers join the same quota (T10)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "inference",
+      "supersedes": null,
+      "title": "Combined sync/async/worker quota enforced"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "LLM-04",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "LLM-04",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "inference",
+        "title": "Rate response/backoff/cancel respected",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Rate response/backoff/cancel respected",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Rate response/backoff/cancel respected. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "LLM",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "5d2791f2d32bc84ba9357e935e34f5f3cb14ffc2169b0b09991672bdd1cc6370",
+        "config_sha256": "fe4818deb9fdca334696670bd75cdd1f54737192eeed75d42e40d9ffd758d688",
+        "model_sha256": null,
+        "oracle_source_sha256": "f0795484695df466c3cc6f0f54aff9c9ea99767df56a908c603dc1d667707833",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/runtime/runtime_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Rate-limit cooldown, cancellation and no-retry-on-deterministic-failure behaviour in admission and executor",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/test_llm_admission.py::test_rate_limit_starts_cooldown_for_every_caller",
+          "tests/test_llm_admission.py::test_cancelled_async_waiter_does_not_leak_a_slot",
+          "tests/runtime/test_runtime_executor.py::test_async_cancellation_propagates",
+          "tests/runtime/test_runtime_executor.py::test_transient_failure_retried_then_succeeds",
+          "tests/runtime/test_runtime_executor.py::test_deterministic_failures_not_retried"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Provider backoff on real responses and worker cancel (T10, live provider)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "inference",
+      "supersedes": null,
+      "title": "Rate response/backoff/cancel respected"
+    },
+    {
+      "blocked_by": [
+        "O03 (owner approval of the job-settings rule)"
+      ],
+      "case_id": "LLM-05",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "LLM-05",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "inference",
+        "title": "Settings revision for live job matches approved policy",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Settings revision for live job matches approved policy",
+      "coverage": "none",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Settings revision for live job matches approved policy. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "LLM",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "561ec6d3a9dd9fe4a4750649eb8f1bf9c0399f6f9788b998980ff99684cd38b9",
+        "config_sha256": "918eaadbd1880604ae89248da7a26a2901c22cf918edc13041470e01a168cbfa",
+        "model_sha256": null,
+        "oracle_source_sha256": "310b36de0bf28a54ef46454c34b74b8c68573ff2fc092c88d30beeb78c346303",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/jobs/jobs_fakes.py",
+        "tests/jobs/publish_fakes.py"
+      ],
+      "model_ref": "live_model_selected_explicitly_at_run_time",
+      "oracle": {
+        "covers": "",
+        "kind": null,
+        "rubric_ref": null,
+        "selectors": [],
+        "supporting_selectors": [
+          "tests/jobs/test_pipeline.py::test_resume_after_input_change_reruns_only_affected_stages"
+        ],
+        "uncovered": "Durable jobs exist (T10 landed); the owner settings rule for live job settings revisions (O03) is pending, so the expectation cannot be stated"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "blocked",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "inference",
+      "supersedes": null,
+      "title": "Settings revision for live job matches approved policy"
+    }
+  ],
+  "suite": "inference"
+}

@@ -1,0 +1,719 @@
+{
+  "cases": [
+    {
+      "blocked_by": [],
+      "case_id": "JSON-01",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "JSON-01",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "graph_publication",
+        "title": "KG builds as versioned JSON with Tiled unavailable",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "KG builds as versioned JSON with Tiled unavailable",
+      "coverage": "full",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: KG builds as versioned JSON with Tiled unavailable. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "JSON",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "ca15a3becae52b02cf9ec578a6ce6be4ebed9a16a0ad0a0432a9b01de769b218",
+        "config_sha256": "e8d345d94c457d4ebfcf9acb2181ff47626cee851a31119767c2bb1763817626",
+        "model_sha256": null,
+        "oracle_source_sha256": "60c6ecd5d1019ed28ee69b63fba020d42df56b511aba7c68cc5bd279419de432",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/contracts/json_kg/",
+        "tests/fixtures/tiled_server.py",
+        "tests/security_live/live_apps.py",
+        "tests/security_live/live_support.py",
+        "tests/snapshots/snapshot_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "json2kg output is unchanged and the versioned snapshot service builds it with Tiled absent, the network blocked and no shell, from the CLI and from the local no-login API path (T23B, T25C)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/test_json2kg.py::test_main_writes_graph_for_valid_input",
+          "tests/contracts/json_kg/test_json_kg_contract.py::test_repeated_builds_from_fresh_input_are_identical",
+          "tests/snapshots/test_snapshot_create.py::test_build_runs_with_tiled_absent_network_blocked_and_no_shell",
+          "tests/snapshots/test_snapshot_create.py::test_a_fresh_interpreter_builds_without_importing_tiled_or_the_tiled_backends",
+          "tests/snapshots/test_snapshot_create.py::test_snapshot_modules_contain_no_tiled_or_shell_use",
+          "tests/snapshots/test_snapshot_create.py::test_cli_creates_a_snapshot_and_reports_json",
+          "tests/snapshots/test_snapshot_create.py::test_graph_bytes_equal_the_frozen_json2kg_fixture",
+          "tests/security_live/test_live_local_no_login.py::test_local_json_build_approval_publication_and_graph_read"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "graph_publication",
+      "supersedes": null,
+      "title": "KG builds as versioned JSON with Tiled unavailable"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "JSON-02",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "JSON-02",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "graph_publication",
+        "title": "json2kg field identity and CLI compatibility retained",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "json2kg field identity and CLI compatibility retained",
+      "coverage": "full",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: json2kg field identity and CLI compatibility retained. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "JSON",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "a219b1420b8858d2cdc84bfab57156fc711fc8630d01e8ae7a217237e37d9d50",
+        "config_sha256": "e37a14caf623302af32af00b2e19d076ea50ebd4b80d51526d146d96f83e95b4",
+        "model_sha256": null,
+        "oracle_source_sha256": "27abb3d1b911c0bf466a4ee403030ca8a32a5b79e58208edfffc7439f832fcdc",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/contracts/json_kg/"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "json2kg field identity, serialization and CLI behaviour match the frozen baseline",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/contracts/json_kg/test_json_kg_contract.py",
+          "tests/test_json2kg.py",
+          "tests/test_json2kg_extended.py"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "graph_publication",
+      "supersedes": null,
+      "title": "json2kg field identity and CLI compatibility retained"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "JSON-03",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "JSON-03",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "graph_publication",
+        "title": "Frozen JSON is immutable and hash/manifest agree",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Frozen JSON is immutable and hash/manifest agree",
+      "coverage": "full",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Frozen JSON is immutable and hash/manifest agree. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "JSON",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "ad45df95c44f9c7d9fd5aa3b685e18dfd0a9847091181adb26484299c214f375",
+        "config_sha256": "58d5649b48db13d1f013c44f569c73f07ecfe8626db427cca7dbf3741196d139",
+        "model_sha256": null,
+        "oracle_source_sha256": "2ae2149dd5811eaabcf8bc8d4c58d5f2cebf749970afa8cb4f39400770a38819",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/contracts/json_kg/",
+        "tests/graph/graph_samples.py",
+        "tests/snapshots/snapshot_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "A frozen snapshot is never overwritten or reused, tampering after freezing is detected, the manifest validates against the normative schema and its hashes must agree with the committed bytes (T23B)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/contracts/json_kg/test_json_kg_contract.py::test_example_manifest_binds_exact_fixture_bytes_and_rejects_bad_paths",
+          "tests/contracts/json_kg/test_json_kg_contract.py::test_fixture_files_match_manifest_hashes",
+          "tests/graph/test_graph_json_backend.py::test_manifest_hash_is_checked_and_cache_reloads_explicitly",
+          "tests/snapshots/test_snapshot_create.py::test_existing_snapshot_is_never_overwritten",
+          "tests/snapshots/test_snapshot_create.py::test_tampering_after_freezing_is_detected_in_the_working_tree",
+          "tests/snapshots/test_snapshot_create.py::test_a_working_file_is_never_an_approved_artifact",
+          "tests/snapshots/test_snapshot_create.py::test_manifest_validates_against_the_normative_json_schema",
+          "tests/snapshots/test_snapshot_create.py::test_legacy_flat_files_are_never_overwritten_or_reused",
+          "tests/snapshots/test_release_verification.py::test_a_pinned_release_verifies_and_returns_the_exact_bytes",
+          "tests/snapshots/test_release_verification.py::test_wrong_hashes_are_rejected",
+          "tests/snapshots/test_release_verification.py::test_manifest_and_compat_disagreements_are_rejected",
+          "tests/snapshots/test_release_verification.py::test_working_tree_edits_do_not_change_what_a_commit_selects"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "graph_publication",
+      "supersedes": null,
+      "title": "Frozen JSON is immutable and hash/manifest agree"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "JSON-04",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "JSON-04",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "graph_publication",
+        "title": "Import performs zero parser, inference or acquisition calls",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Import performs zero parser, inference or acquisition calls",
+      "coverage": "full",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Import performs zero parser, inference or acquisition calls. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "JSON",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "3692bbcf893a6e03b70bbd3ad0ab433072986baa692301e5155df256a22fe775",
+        "config_sha256": "243f4b257360b2c524615b87c649c6b9637771f261275bd0ec9e6a59d4bfd198",
+        "model_sha256": null,
+        "oracle_source_sha256": "dcee0987cad6b7aebab0bcf59b7c3184dd8c9155891e2ec5582b889d5d7a943d",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py",
+        "tests/graph/graph_samples.py",
+        "tests/graph_import/import_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "The importer makes zero parser, model or download calls (json2kg and requests are trapped, the module source is scanned) and a second import of the same snapshot is a no-op (T08B)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/graph/test_graph_json_backend.py::test_round_trip_preserves_every_node_edge_and_bytes",
+          "tests/graph_import/test_import_guards.py::test_importer_never_parses_calls_a_model_or_downloads",
+          "tests/graph_import/test_import_flow.py::test_end_to_end_import_receipt_and_second_import_is_a_noop"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "graph_publication",
+      "supersedes": null,
+      "title": "Import performs zero parser, inference or acquisition calls"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "JSON-05",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "JSON-05",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "graph_publication",
+        "title": "Same-target replay creates no duplicate facts or links",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Same-target replay creates no duplicate facts or links",
+      "coverage": "full",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Same-target replay creates no duplicate facts or links. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "JSON",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "ab070b52e5c80b12b40d780af3be21d83695b5574f0792111c9925260c4fc1ad",
+        "config_sha256": "8971a5db5256f760032259db526141cd6d04c7ccfabdc624781e376f0b07a8c3",
+        "model_sha256": null,
+        "oracle_source_sha256": "8055e40c30183d97421223c48c89109607a0077b846b852ed48441fd731da9a0",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py",
+        "tests/graph/graph_samples.py",
+        "tests/graph_import/import_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Replaying the same snapshot to the same target, including after a crash at every stage, creates no duplicate facts or links (T08B)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/graph/test_graph_identity.py::test_edge_ids_follow_triple_identity",
+          "tests/graph/test_graph_identity.py::test_ledger_never_rebinds_and_round_trips",
+          "tests/graph_import/test_import_flow.py::test_end_to_end_import_receipt_and_second_import_is_a_noop",
+          "tests/graph_import/test_import_flow.py::test_replay_after_injected_crash_has_no_duplicates",
+          "tests/graph_import/test_import_flow.py::test_supersession_replays_from_every_intermediate_state"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "graph_publication",
+      "supersedes": null,
+      "title": "Same-target replay creates no duplicate facts or links"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "JSON-06",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "JSON-06",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "graph_publication",
+        "title": "Import receipt cannot skip publication to another target",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Import receipt cannot skip publication to another target",
+      "coverage": "full",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Import receipt cannot skip publication to another target. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "JSON",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "c3b2a319614bf8aa026fa70153158f3d314e5c769287914e20448e04e320809b",
+        "config_sha256": "dce70ceae072784434437b741da41cba1be95c62f0d92fb389da14bb482fc6a8",
+        "model_sha256": null,
+        "oracle_source_sha256": "b19e58547c5f8cea749779f4745dd4cddd0a7e4cd6b06cb038b788dcf8816233",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py",
+        "tests/graph_import/import_fakes.py",
+        "tests/jobs/jobs_fakes.py",
+        "tests/jobs/publish_fakes.py",
+        "tests/security/security_fakes.py",
+        "tests/security_live/live_apps.py",
+        "tests/security_live/live_support.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "An import receipt is a separate hashed artifact bound to its target; an approval or receipt for one target never authorizes or activates another, also against a real 0.2.18 ALS-shaped server (T08B, T10, T25C)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_workers_approvals.py::test_local_approval_never_authorizes_an_als_target",
+          "tests/security/test_security_workers_approvals.py::test_staging_approval_does_not_authorize_prod",
+          "tests/graph_import/test_import_guards.py::test_local_approval_cannot_authorize_an_als_target",
+          "tests/graph_import/test_import_guards.py::test_receipt_is_a_separate_hashed_immutable_artifact",
+          "tests/jobs/test_publication.py::test_pointer_only_moves_to_a_verified_receipt_for_its_own_target",
+          "tests/security_live/test_live_als_app.py::test_local_approval_cannot_authorize_the_als_target"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "graph_publication",
+      "supersedes": null,
+      "title": "Import receipt cannot skip publication to another target"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "JSON-07",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "JSON-07",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "graph_publication",
+        "title": "Tampered JSON or mismatched schema/approval is rejected",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Tampered JSON or mismatched schema/approval is rejected",
+      "coverage": "full",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Tampered JSON or mismatched schema/approval is rejected. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "JSON",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "48e619c742eef2d322923f20a35acc133b4f66125daff1ee7ac6dc678ebd4254",
+        "config_sha256": "0a1f7830ab4e52c87d9d44250c65584f2a7858ff390290a2faad4cf7749c960d",
+        "model_sha256": null,
+        "oracle_source_sha256": "624a6e0b19fc7e184c6794f1b1cac4f4cf1dabadc8492c3cf631595f65b6ccd7",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py",
+        "tests/graph/graph_samples.py",
+        "tests/graph_import/import_fakes.py",
+        "tests/jobs/jobs_fakes.py",
+        "tests/jobs/publish_fakes.py",
+        "tests/snapshots/snapshot_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Tampered bytes, wrong hashes, a schema outside the supported set and a missing, wrong, expired or modified approval are all refused without writes (T23B, T08B, T10)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/graph/test_graph_json_backend.py::test_manifest_hash_is_checked_and_cache_reloads_explicitly",
+          "tests/graph_import/test_import_guards.py::test_no_approval_wrong_plan_expired_and_modified_plans_are_refused_without_writes",
+          "tests/graph_import/test_import_guards.py::test_stale_base_revision_is_refused_without_writes",
+          "tests/graph_import/test_import_t22c_node_types.py::test_default_publish_set_refuses_the_pending_schema",
+          "tests/snapshots/test_snapshot_create.py::test_tampering_after_freezing_is_detected_in_the_working_tree",
+          "tests/snapshots/test_release_verification.py::test_wrong_hashes_are_rejected",
+          "tests/snapshots/test_release_verification.py::test_manifest_and_compat_disagreements_are_rejected",
+          "tests/jobs/test_publication.py::test_snapshot_changed_after_planning_is_quarantined_not_imported",
+          "tests/jobs/test_publication.py::test_candidate_changed_after_approval_invalidates_it_before_import"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "graph_publication",
+      "supersedes": null,
+      "title": "Tampered JSON or mismatched schema/approval is rejected"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "JSON-08",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "JSON-08",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "graph_publication",
+        "title": "Imported graph preserves required IDs, edge evidence and code links",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Imported graph preserves required IDs, edge evidence and code links",
+      "coverage": "full",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Imported graph preserves required IDs, edge evidence and code links. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "JSON",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "95423b63e911a118a7afcd290c11077e96dbdb218486eae637af316ad7bd74cc",
+        "config_sha256": "3d995e04387d74cf642ac922b40e2a4ae270ad3ee15b9cac90e0e39a94304ec2",
+        "model_sha256": null,
+        "oracle_source_sha256": "734eb64b7e0f3fbd395573e7d407a8a1763088d245de0cca1fa5048746a01f66",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/contracts/legacy_ui/closure/closure_support.py",
+        "tests/fixtures/tiled_server.py",
+        "tests/graph/graph_samples.py",
+        "tests/graph_import/import_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "The Tiled read port over an imported graph equals the JSON read port: ids, fields, edge evidence and code links survive, FORGE sentinels are untouched, new T22C node types round-trip (T08B, T18C)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/graph/test_graph_json_backend.py::test_round_trip_preserves_every_node_edge_and_bytes",
+          "tests/graph/test_graph_json_backend.py::test_records_are_graph_scoped_and_keep_old_fields",
+          "tests/graph/test_graph_identity.py::test_uri_round_trip",
+          "tests/contracts/legacy_ui/closure/test_closure_tiled.py::test_json_to_tiled_import_retains_fields_ids_evidence_and_reconciles_edits",
+          "tests/graph_import/test_import_guards.py::test_forge_sentinels_and_links_survive_and_t08a_reader_sees_the_import",
+          "tests/graph_import/test_import_t22c_node_types.py::test_new_node_types_round_trip_through_the_tiled_import"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "graph_publication",
+      "supersedes": null,
+      "title": "Imported graph preserves required IDs, edge evidence and code links"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "JSON-09",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "JSON-09",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "graph_publication",
+        "title": "Interrupted import retains JSON and does not activate partial graph",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Interrupted import retains JSON and does not activate partial graph",
+      "coverage": "full",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Interrupted import retains JSON and does not activate partial graph. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "JSON",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "8c6891b5f79c9e22f38d0dca1b28975145ef311adad1cfe3ed78836990a7d41c",
+        "config_sha256": "4161ce1168e7d76c0af4c5cf2d2885b8502acbdf3f5c53c6664cef01b44d7264",
+        "model_sha256": null,
+        "oracle_source_sha256": "e78bea9f0b9568c81f1c630ec0c30e04ba34fc2870a6043d8dc10207eacb4482",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py",
+        "tests/graph_import/import_fakes.py",
+        "tests/jobs/jobs_fakes.py",
+        "tests/jobs/publish_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "An interrupted import (outage, crash between entities and links, failed readback or index switch) leaves the JSON intact, issues no receipt or pointer, keeps the previous graph active and resumes without duplicates (T08B, T10)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/graph_import/test_import_guards.py::test_unavailable_tiled_leaves_json_intact_and_import_retryable",
+          "tests/graph_import/test_import_guards.py::test_server_outage_mid_import_is_retryable_and_resumes",
+          "tests/graph_import/test_import_flow.py::test_replay_after_injected_crash_has_no_duplicates",
+          "tests/jobs/test_publication.py::test_readback_verification_failure_quarantines_and_issues_no_receipt_or_pointer",
+          "tests/jobs/test_publication.py::test_index_failure_leaves_previous_pair_active",
+          "tests/jobs/test_publication.py::test_failure_of_the_step_never_invalidates_the_snapshot",
+          "tests/jobs/test_crash_matrix.py::test_case_04_crash_after_graph_entities_before_links_and_receipt",
+          "tests/jobs/test_crash_matrix.py::test_case_05_crash_after_publication_before_active_index_switch"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "graph_publication",
+      "supersedes": null,
+      "title": "Interrupted import retains JSON and does not activate partial graph"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "JSON-10",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "JSON-10",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "policy_note": "Use owner-D30 admin-only writeback behavior; unresolved policy cannot be counted as a passing case.",
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "graph_publication",
+        "title": "Acknowledged UI edits survive next JSON version and re-import",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Acknowledged UI edits survive next JSON version and re-import",
+      "coverage": "full",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Acknowledged UI edits survive next JSON version and re-import. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "JSON",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "aa03a747e1a8f55c6ead8314a1878cb6937618b1533971a43c40f7cf502e6524",
+        "config_sha256": "8dd147104ae1671bdf9d06bf5d6bc5e8f7a74addcf5385c6d22c29f8ae5df779",
+        "model_sha256": null,
+        "oracle_source_sha256": "e608ca395c248386394d6344a88463e334af28938b7dae4a99c42837e98a47c2",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/contracts/legacy_ui/closure/closure_support.py",
+        "tests/fixtures/tiled_server.py",
+        "tests/graph_import/import_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Acknowledged edits live in a durable append-only journal, a plan that would lose one is refused, a changed snapshot becomes a new revision that retires the old, and edits are reconciled across a re-import on a disposable 0.2.18 server (T08B, T18C; D30 admin-only writeback is the decided policy)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/graph_import/test_import_guards.py::test_acknowledged_edit_is_never_lost_by_an_import",
+          "tests/graph_import/test_import_guards.py::test_edit_journal_is_durable_append_only_and_ordered",
+          "tests/graph_import/test_import_flow.py::test_changed_snapshot_uses_create_new_revision_and_retires_old",
+          "tests/contracts/legacy_ui/closure/test_closure_tiled.py::test_json_to_tiled_import_retains_fields_ids_evidence_and_reconciles_edits"
+        ],
+        "supporting_selectors": [],
+        "uncovered": ""
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "graph_publication",
+      "supersedes": null,
+      "title": "Acknowledged UI edits survive next JSON version and re-import"
+    }
+  ],
+  "suite": "graph_publication"
+}

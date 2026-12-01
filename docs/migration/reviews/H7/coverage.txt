@@ -1,0 +1,121 @@
+T27 item 4: test coverage for modules below 80% (H7 review packet)
+=====================================================================
+
+READ THIS FIRST. This is the FULL-SUITE figure (F0.2/F5.5), re-measured on 2026-11-04 on branch
+forge_merge-T27f (forge_merge plus the T27f test commits and one repair_corpus fix), from a clean
+`git archive` export, not-slow tests, `tests --ignore=tests/deepeval` under xdist (-n 4) with
+`--cov=app --cov-report=term --cov-report=json:<path>` (directory form; pyproject [tool.coverage]:
+branch = false, so these are LINE figures; omit = legacy/, graphify-out, run_pipeline_cborg.py,
+canonicalization/migration.py). Result: 6588 passed, 45 skipped, 4 xfailed, 0 failed (10m20s with coverage
+on a loaded machine; the 258 new tests take 12s serial). The earlier T27e measurement (6330 passed, 90.8%)
+is superseded; its ten below-80% modules are all closed (table below).
+
+TOTAL  49840 statements, 3365 missed, line coverage 93.2% (345 files measured, 0 below 80%)
+Target (plan_addenda.md, T27 item 4): no in-scope module below 80% line coverage. Met.
+
+Per package (statements, covered, line coverage)
+
+package                                      stmts  covered    cover%
+app (top-level files)                          237      225     94.9%
+app/api                                       2849     2695     94.6%
+app/modules (top-level files)                 4322     4074     94.3%
+app/modules/agent_runtime                     1288     1208     93.8%
+app/modules/agents                             385      370     96.1%
+app/modules/canonicalization                  1906     1795     94.2%
+app/modules/commands                          2676     2644     98.8%
+app/modules/contracts                          504      495     98.2%
+app/modules/curation                          1044      988     94.6%
+app/modules/deployment                         956      867     90.7%
+app/modules/evidence                           688      657     95.5%
+app/modules/extraction                        1106     1035     93.6%
+app/modules/f2w_agent                         6997     6108     87.3%
+app/modules/graph                             4756     4382     92.1%
+app/modules/hybrid_rag                         897      838     93.4%
+app/modules/jobs                              2496     2347     94.0%
+app/modules/launchers                          112      111     99.1%
+app/modules/library                           1887     1748     92.6%
+app/modules/literature                        4887     4521     92.5%
+app/modules/operations                        1859     1760     94.7%
+app/modules/provenance                         474      449     94.7%
+app/modules/runtime_bridge                     578      545     94.3%
+app/modules/schema                             666      644     96.7%
+app/modules/science                             80       80    100.0%
+app/modules/security                          1754     1669     95.2%
+app/modules/term_extractor                    2655     2566     96.6%
+app/modules/tools                               48       39     81.2%
+app/modules/vision                            1586     1478     93.2%
+app/modules/workers                            147      137     93.2%
+TOTAL                                        49840    46475     93.2%
+
+The ten modules that were below 80% (before = T27e measurement of 2026-11-04, after = T27f)
+
+module                                                stmts  missed before%  missed after%
+app/modules/commands/repair_corpus.py                   222     190   14.4       1   99.5
+app/modules/commands/run.py                              77      53   31.2       0  100.0
+app/modules/commands/tiled_server.py                     64      44   31.2       0  100.0
+app/modules/commands/harvest_rsoxs.py                  1375     669   51.3      22   98.4
+app/api/routes_library_harvest.py                        45      19   57.8       0  100.0
+app/modules/commands/build_kg_snapshot.py                47      16   66.0       0  100.0
+app/modules/commands/paper_finder.py                    331      98   70.4       0  100.0
+app/modules/commands/corpus_qa.py                       405     110   72.8       0  100.0
+app/modules/library/probe.py                             84      20   76.2       0  100.0
+app/modules/jobs/replacement_step.py                    152      31   79.6       0  100.0
+
+Modules below 80%: none.
+
+Reading the result
+  The CLI entry points were the whole gap and are now covered through fakes: argv/--help/bad-argument
+  handling, each branch, exit codes, files written, arguments passed on. tiled_server and run assert the
+  settings, argument and environment hand-off at the lifecycle/extractor boundary (no server is started,
+  the API key comes from the environment only and never appears in argv or logs); harvest_rsoxs runs against
+  fake `arxiv`/`pyalex` modules and a fake PDF downloader. corpus_qa.py is SHA-256 pinned and was not edited
+  (tests only). No live service is needed by any remaining uncovered line; the 22 lines left in
+  harvest_rsoxs.py and 1 in repair_corpus.py are defensive guards (empty-id / malformed-record returns).
+  New tests: tests/coverage_t27/test_command_*.py, test_harvest_routes.py, test_library_probe_extra.py,
+  test_replacement_step_extra.py, harvest_fakes.py (258 tests).
+
+Application change found by the new tests
+  commands/repair_corpus.py: MATERIAL_FORMULA_RE was compiled with re.IGNORECASE, so its "starts with an element
+      symbol" and "P[A-Z]{2,}" alternatives matched any label starting with a letter ("Zebra", "Pressure").
+      Every untyped term that no keyword caught became Material and the needs_review flag could never be set
+      (that branch was dead). The formula/abbreviation parts are now case-sensitive (words stay
+      case-insensitive); regression cases are in tests/coverage_t27/test_command_repair_corpus.py. Repaired
+      outputs will now keep unclassifiable labels as Thing with needs_review=true, as the docstring says.
+
+Exceptions and deferrals (proposed for the owner's coverage-exception list)
+-----------------------------------------------------------------------------
+No in-scope module needed a hollow test or a permanent exception. Modules that look untestable were
+covered through fakes: the Tiled launcher with a fake tiled/uvicorn, the worker process through
+main() with a fake executor and signal registration, the Flask dashboard through the Flask test
+client, the Academy agents in-process with a fake handle, the Academy/Globus launchers with a fake
+exchange factory, manager and executor (no login, no endpoint, no exchange), splash GraphQL against
+an in-memory double, Tiled GraphQL against a fake POST (the default loopback URL is never contacted:
+requests.post raises if anything bypasses the fake), bl1101 ingest against fixture HTML and a fake
+git. Remaining uncovered lines per module are error branches that need a real fault (corrupt PDF
+render, OS errors), not services.
+
+Deferred, not an exception: files in the off-limits set (other work in flight), so they were not
+touched and no tests were written against them:
+  app/modules/term_extractor/store.py     70.5% in group C (before 51.2%); gains came only from the
+      orchestrator/tools tests that use TermStore. Cover it once the in-flight store/models work lands.
+  app/modules/operations/__init__.py       lazy-export module of the operations package (before 46.7%, 15 statements);
+      the same table-driven "every export resolves" test used for agent_runtime/runtime_bridge/f2w_agent
+      (tests/coverage_t27/test_lazy_packages_and_launchers.py) would cover it; written only after that package settles.
+
+Single lines that stay uncovered on purpose (not worth an exception entry by themselves):
+  launchers/user_agent.py:28  the "Academy has no init_logging" fallback needs an older Academy install.
+  tiled_graph.py (15 lines), download_agent.py (24 lines), bl1101_ingest.py (29 lines): unreachable-in-practice
+      guards and defensive returns; the figures above already clear 80%.
+
+In the full suite both deferred modules above (term_extractor/store.py, operations/__init__.py) are at or above 80%.
+
+Application changes made while testing (also reported in the hand-off)
+  agents/properties.py: the unit tests that lived inside the module (never collected by pytest, so never run)
+      moved to tests/coverage_t27/test_agents_properties.py and `import pytest` was removed from production code.
+      Run for the first time, three of them failed: "band gap of Na3Bi is 1.9 eV" produced a spurious entry
+      raw_value "3", unit "Bi" (digits inside the material name), and every later number in the sentence
+      ("300 K") became another entry. extract() now masks the material and property phrase before searching for
+      a value and keeps the first value after them.
+  tiled_graph.py: entity_to_node indexed props['proposal_code'] inside an f-string guarded by
+      "proposal_code or proposal_id"; an entity with only proposal_id raised KeyError and aborted the whole
+      identity lookup. Fixed with props.get().

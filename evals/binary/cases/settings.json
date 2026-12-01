@@ -1,0 +1,209 @@
+{
+  "cases": [
+    {
+      "blocked_by": [
+        "O03 (owner approval of the job-settings rule)"
+      ],
+      "case_id": "LLM-06",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "LLM-06",
+        "execution_status": "not_run",
+        "expected_rule_status": "pending_O03_then_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "settings",
+        "title": "Submitted resolved model remains fixed when frontend changes",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Submitted resolved model remains fixed when frontend changes",
+      "coverage": "none",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Submitted resolved model remains fixed when frontend changes. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "LLM",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "e6e92054573fb4052d714a802916be937a21abe581e9c5f261c59e3883457515",
+        "config_sha256": "33e9c4d17df5d4869b42b3632f78fe9c3a7b9f052b59e4036135cca6a50cb97b",
+        "model_sha256": null,
+        "oracle_source_sha256": "310b36de0bf28a54ef46454c34b74b8c68573ff2fc092c88d30beeb78c346303",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/jobs/jobs_fakes.py",
+        "tests/jobs/publish_fakes.py"
+      ],
+      "model_ref": "live_model_selected_explicitly_at_run_time",
+      "oracle": {
+        "covers": "",
+        "kind": null,
+        "rubric_ref": null,
+        "selectors": [],
+        "supporting_selectors": [
+          "tests/jobs/test_pipeline.py::test_unit_keys_change_with_extractor_so_stale_chunks_are_not_reused"
+        ],
+        "uncovered": "Draft expectation pending O03; durable jobs with stage keys exist (T10 landed), the resolved-model snapshot rule awaits the owner"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "blocked",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "settings",
+      "supersedes": null,
+      "title": "Submitted resolved model remains fixed when frontend changes"
+    },
+    {
+      "blocked_by": [
+        "O03 (owner approval of the job-settings rule)"
+      ],
+      "case_id": "LLM-07",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "LLM-07",
+        "execution_status": "not_run",
+        "expected_rule_status": "pending_O03_then_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "settings",
+        "title": "Changed-model resume is explicitly revised; defaults cannot silently drift",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Changed-model resume is explicitly revised; defaults cannot silently drift",
+      "coverage": "none",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Changed-model resume is explicitly revised; defaults cannot silently drift. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "LLM",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "aba525db26ae8e594f4217fcd54b16d06a7150be0909cc9d17489c8ed66d344c",
+        "config_sha256": "090eaa940a7ad5de4ddac67915e2a010311a490ff6fc9089ffefb3410ba6cfdc",
+        "model_sha256": null,
+        "oracle_source_sha256": "310b36de0bf28a54ef46454c34b74b8c68573ff2fc092c88d30beeb78c346303",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/jobs/jobs_fakes.py",
+        "tests/jobs/publish_fakes.py"
+      ],
+      "model_ref": "live_model_selected_explicitly_at_run_time",
+      "oracle": {
+        "covers": "",
+        "kind": null,
+        "rubric_ref": null,
+        "selectors": [],
+        "supporting_selectors": [
+          "tests/jobs/test_pipeline.py::test_changed_vocabulary_invalidates_only_canonicalization"
+        ],
+        "uncovered": "Draft expectation pending O03; changed-model resume semantics await the owner rule (T10 landed)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "blocked",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "settings",
+      "supersedes": null,
+      "title": "Changed-model resume is explicitly revised; defaults cannot silently drift"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "LLM-08",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "LLM-08",
+        "execution_status": "not_run",
+        "expected_rule_status": "draft_requires_owner_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "settings",
+        "title": "Rate-limit tightening and access revocation remain live",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Rate-limit tightening and access revocation remain live",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "As titled in the companion inventory: Rate-limit tightening and access revocation remain live. The companion records no separate rule text; H3 supplies the explicit rule.",
+      "expected_rule_source": "companion_title",
+      "family": "LLM",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "ac5e9517bb7b4d841736a778bcc2fc599ad953e7d3905afc707c4df17a02e2b6",
+        "config_sha256": "830a1af9499262a2badcabf35a8197d2e128a62daef78276ad123fae5fe19685",
+        "model_sha256": null,
+        "oracle_source_sha256": "afa068d0a9175317a0a8fa4d77a8627d445e911482cf34eebe90caf740b8edaf",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/api_v1/_v1_support.py",
+        "tests/fixtures/tiled_server.py",
+        "tests/jobs/jobs_fakes.py",
+        "tests/jobs/publish_fakes.py",
+        "tests/security/security_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Running jobs draw on the one provider admission controller shared with chat (a tightened cap binds their next call) and stop before their next effect when the initiator's role is downgraded or revoked, on a real 0.2.18 role check (T10, T14)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_workers_approvals.py::test_als_worker_stops_on_downgrade_expiry_revocation",
+          "tests/jobs/test_workers.py::test_workers_share_quota_with_chat_and_evaluations",
+          "tests/jobs/test_workers.py::test_provider_calls_share_one_admission_controller_across_jobs",
+          "tests/jobs/test_pipeline.py::test_authority_revocation_stops_job_and_notifies_scope_hooks",
+          "tests/api_v1/test_v1_als.py::test_worker_reauthorizes_and_stops_when_the_initiator_lost_admin",
+          "tests/api_v1_live/test_v1_live_tiled.py::test_real_role_downgrade_stops_the_worker_before_the_effect"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Default production wiring of the worker authority into JobService.register (audit AUD-01, T28A) and a live provider tightening its limit under a running job (paid run, owner go)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "settings",
+      "supersedes": null,
+      "title": "Rate-limit tightening and access revocation remain live"
+    }
+  ],
+  "suite": "settings"
+}

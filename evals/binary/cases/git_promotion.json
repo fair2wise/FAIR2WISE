@@ -1,0 +1,631 @@
+{
+  "cases": [
+    {
+      "blocked_by": [],
+      "case_id": "REL-01",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "REL-01",
+        "execution_status": "not_run",
+        "expected_rule": "Commit/path/sha256 and staging PASS result identify identical snapshot/manifest; mutation forces new validation.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "git_promotion",
+        "title": "Committed JSON equals validated graph bytes",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Committed JSON equals validated graph bytes",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "Commit/path/sha256 and staging PASS result identify identical snapshot/manifest; mutation forces new validation.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "REL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "74c713c47532fbc856af1907c0013690cd8bf274632cabea5cc6c7554da6de9b",
+        "config_sha256": "a813eec69bd513b20044e90a740a6449968d09675be05013bbcb7b8b366e2a93",
+        "model_sha256": null,
+        "oracle_source_sha256": "8a44af5bcb2371539eade454fa4eca2eb69de10033708e2c9309c0af799a5b7e",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/contracts/json_kg/"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Committed blob equals the tested bytes by commit+path; any mutation or a report bound to other bytes is refused; a non-PASS verdict is never recorded as passed",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/releases/test_release_happy_path.py::test_prepare_commit_verify_describe_export",
+          "tests/releases/test_release_refusals.py::test_bytes_edited_between_prepare_and_commit_fail_committed_equals_tested",
+          "tests/releases/test_release_refusals.py::test_a_later_commit_that_rewrites_the_snapshot_fails_against_the_tested_record",
+          "tests/releases/test_release_refusals.py::test_an_extra_or_missing_committed_file_in_the_snapshot_directory_is_refused",
+          "tests/releases/test_release_refusals.py::test_report_for_a_different_snapshot_is_refused",
+          "tests/releases/test_release_refusals.py::test_provisional_and_not_pass_verdicts_are_recorded_and_never_upgraded"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Staging import of the committed artifact and the staging PASS report (T26C, T08B)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "git_promotion",
+      "supersedes": null,
+      "title": "Committed JSON equals validated graph bytes"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "REL-02",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "REL-02",
+        "execution_status": "not_run",
+        "expected_rule": "Transfer/export/import approved Git JSON without parser/model/acquisition/canonicalization calls.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "git_promotion",
+        "title": "Production promotion invokes zero extraction or inference",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Production promotion invokes zero extraction or inference",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "Transfer/export/import approved Git JSON without parser/model/acquisition/canonicalization calls.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "REL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "3a3c83946fa7672205c05b50d9586b581814aa6fe44a4b1390b345c7bb254bc6",
+        "config_sha256": "0e5adb9afbc22546e032809edb52a6ee72f1d219f01deee96493774f0bf165d7",
+        "model_sha256": null,
+        "oracle_source_sha256": "d9ad0a49fac11d408e095bc0da489aea524ad73ced208a4652dc83190fcf9418",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py",
+        "tests/graph_import/import_fakes.py",
+        "tests/jobs/jobs_fakes.py",
+        "tests/jobs/publish_fakes.py",
+        "tests/snapshots/snapshot_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Export selects committed bytes by commit and path, the importer makes no parser, model or download call, publication verifies receipts and activates without rebuilding, and the release run is read-only Git (T26B, T08B, T10)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/graph_import/test_import_guards.py::test_importer_never_parses_calls_a_model_or_downloads",
+          "tests/jobs/test_publication.py::test_full_publication_verifies_receipts_and_activates",
+          "tests/snapshots/test_snapshot_create.py::test_build_runs_with_tiled_absent_network_blocked_and_no_shell",
+          "tests/releases/test_release_happy_path.py::test_lookup_and_export_never_select_by_branch_or_working_tree",
+          "tests/releases/test_release_no_push.py::test_a_full_release_run_issues_only_read_only_git_and_never_touches_the_remote"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "The production promotion rehearsal on the real staging and production targets (T26C, T13)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "git_promotion",
+      "supersedes": null,
+      "title": "Production promotion invokes zero extraction or inference"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "REL-03",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "REL-03",
+        "execution_status": "not_run",
+        "expected_rule": "Staging receipt/approval cannot substitute for target-scoped production admin plan.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "git_promotion",
+        "title": "Production import has independent authorization and receipt",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Production import has independent authorization and receipt",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "Staging receipt/approval cannot substitute for target-scoped production admin plan.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "REL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "3a1f5ebdc96b02a55b324a11deea2505913b8bbbb4357e785200043ff13ba2c8",
+        "config_sha256": "708644e68cd113da330728244837171b4cf765a834d3e02a1c2f7ebc29be819e",
+        "model_sha256": null,
+        "oracle_source_sha256": "ef0e0d4a09616484897c211152289275a28a4f8f622d02dda01af30f3d7d136a",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/fixtures/tiled_server.py",
+        "tests/graph_import/import_fakes.py",
+        "tests/jobs/jobs_fakes.py",
+        "tests/jobs/publish_fakes.py",
+        "tests/security/security_fakes.py",
+        "tests/security_live/live_apps.py",
+        "tests/security_live/live_support.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "A production import needs its own target-scoped plan, an admin approval of exactly that plan and issues its own hashed receipt; a staging approval or receipt, or one verified by another server, never substitutes (T08B, T10, T25C)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/security/test_security_workers_approvals.py::test_staging_approval_does_not_authorize_prod",
+          "tests/graph_import/test_import_guards.py::test_local_approval_cannot_authorize_an_als_target",
+          "tests/graph_import/test_import_guards.py::test_no_approval_wrong_plan_expired_and_modified_plans_are_refused_without_writes",
+          "tests/graph_import/test_import_guards.py::test_receipt_is_a_separate_hashed_immutable_artifact",
+          "tests/jobs/test_publication.py::test_pointer_only_moves_to_a_verified_receipt_for_its_own_target",
+          "tests/jobs/test_publication.py::test_import_requires_the_publish_capability_to_submit",
+          "tests/security_live/test_live_identity.py::test_an_approval_verified_by_one_server_does_not_authorize_another"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "The staging-then-production run on the real targets (T26C)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "git_promotion",
+      "supersedes": null,
+      "title": "Production import has independent authorization and receipt"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "REL-04",
+      "case_revision": 2,
+      "change_reason": "Recorded owner decision(s): H1 owner_decisions O-D1 (verbatim snippets in stored KG JSON, 2026-10-12); H1 owner_decisions O-G1 (what is tracked in Git, 2026-10-12). Listed in docs/migration/reviews/H3/case_changes.md.",
+      "companion": {
+        "case_id": "REL-04",
+        "execution_status": "not_run",
+        "expected_rule": "Check tracked graph/manifests without exposing full papers, crops, raw source bodies or credentials.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "git_promotion",
+        "title": "Git commit candidates exclude private source and secrets",
+        "verdict": null
+      },
+      "companion_expected_rule": "Check tracked graph/manifests without exposing full papers, crops, raw source bodies or credentials.",
+      "companion_title": "Git commit candidates exclude private source and secrets",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "Check tracked graph/manifests without exposing full papers, crops, raw source bodies or credentials. Owner decision update: stored KG JSON may contain verbatim context snippets and is tracked in Git; research papers, raw PDFs, full parsed bodies, figure crops, the source-RAG index, credentials, local paths and operational databases must not be tracked.",
+      "expected_rule_source": "owner_decision",
+      "family": "REL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "3ebae36687bf7bb1bad71688b586e58724658d30dbeb743adb9ec1cb976f8dc9",
+        "config_sha256": "37a353ee54aa899548bf675881ac42e4ad4951277133e56518d085c9a5fb5870",
+        "model_sha256": null,
+        "oracle_source_sha256": "66bb3f186d0ccbe379278517e40f57934e5ad0c1d72d283dded1d45e1c9b0769",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/contracts/json_kg/",
+        "tests/snapshots/snapshot_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Commit-ready check refuses gitignored papers, the source-RAG index, parsed bodies, crops, credentials and local paths before commit while tracked ops documents and snippets stay allowed; the snapshot records its disclosure status and a failing one is not commit-ready (T26B, T23B)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/releases/test_release_refusals.py::test_reference_to_gitignored_papers_is_refused",
+          "tests/releases/test_release_refusals.py::test_tracked_beamline_ops_documents_are_not_private",
+          "tests/releases/test_release_refusals.py::test_source_rag_index_parsed_bodies_and_crops_are_refused",
+          "tests/releases/test_release_refusals.py::test_full_parsed_bodies_local_paths_and_credentials_in_the_graph_are_refused",
+          "tests/releases/test_release_refusals.py::test_gitignored_or_untracked_manifest_references_are_refused",
+          "tests/releases/test_release_refusals.py::test_local_path_or_secret_in_manifest_is_refused",
+          "tests/releases/test_release_refusals.py::test_extra_files_in_the_snapshot_directory_are_refused",
+          "tests/snapshots/test_release_verification.py::test_secrets_local_paths_and_signed_urls_are_rejected_without_echoing_values",
+          "tests/snapshots/test_release_verification.py::test_path_allowlist_rejects_pdfs_crops_databases_env_and_private_stores",
+          "tests/snapshots/test_release_verification.py::test_full_parsed_bodies_and_document_chunks_are_blocked_but_snippets_are_not",
+          "tests/snapshots/test_release_verification.py::test_snapshot_creation_records_disclosure_status_and_blocks_commit_readiness"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "A CI re-check of the committed snapshot blobs on push does not exist yet (the T24D workflows build images and check them, not Git snapshots); it belongs to the promotion rehearsal (T26C)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json",
+        "docs/migration/reviews/H1/owner_decisions.md",
+        "docs/migration/reviews/H2/decision.json"
+      ],
+      "suite": "git_promotion",
+      "supersedes": "REL-04 revision 1 (companion v8.0 binary_case_inventory.json)",
+      "title": "Git commit candidates exclude private source and secrets"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "REL-05",
+      "case_revision": 2,
+      "change_reason": "Recorded owner decision(s): H1 owner_decisions O-D1 (verbatim snippets in stored KG JSON, 2026-10-12). Listed in docs/migration/reviews/H3/case_changes.md.",
+      "companion": {
+        "case_id": "REL-05",
+        "execution_status": "not_run",
+        "expected_rule": "All three variants exclude Git-tracked corpus data from build context/final and intermediate layers.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "git_promotion",
+        "title": "Tracked graph snapshots remain outside image layers",
+        "verdict": null
+      },
+      "companion_expected_rule": "All three variants exclude Git-tracked corpus data from build context/final and intermediate layers.",
+      "companion_title": "Tracked graph snapshots remain outside image layers",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "All three variants exclude Git-tracked corpus data from build context/final and intermediate layers. Owner decision update: tracked KG JSON (storage/kg, storage/terminology) is kept in the Docker image; raw PDFs, full parsed paper bodies, figure crops, the source-RAG index (storage/source_index), credentials, local paths and operational databases remain excluded from build context and all layers.",
+      "expected_rule_source": "owner_decision",
+      "family": "REL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "c842cb2556c4675fc6d6b1621bbca57f996426eea0bf88386bc5a081d647d00b",
+        "config_sha256": "da6388537da4137cce4d5ef6067c4c54ba41dbb78119584c9306f1994f07080e",
+        "model_sha256": null,
+        "oracle_source_sha256": "a56caa19236ad3dcfff2b0f28ceb41cd446b276044ba02589965953ce3fe625a",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/images/dockerfile_model.py",
+        "tests/images/fake_service.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Every final keeps tracked KG JSON (owner O-D1) and excludes raw PDFs, parsed bodies, crops, the source-RAG index, credentials and databases through the COPY allowlist and the .dockerignore backstop; the post-build check refuses a bad image (T24B, T24D)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/images/test_images_context.py::test_final_images_hold_no_private_content",
+          "tests/images/test_images_context.py::test_final_images_keep_code_schemas_and_tracked_kg_json",
+          "tests/images/test_images_context.py::test_dockerignore_backstop_excludes_private_paths",
+          "tests/images/test_images_dockerfile.py::test_no_secrets_or_broad_copies",
+          "tests/ci/test_release_scripts.py::test_image_checks_fail_on_a_bad_image"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Intermediate layers and build cache of a real build (first CI build pending, T24E) and the untracked storage/terminology harvest files the Dockerfile copies (audit A5-1 / PC-1, T28C)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json",
+        "docs/migration/reviews/H1/owner_decisions.md",
+        "docs/migration/reviews/H2/decision.json"
+      ],
+      "suite": "git_promotion",
+      "supersedes": "REL-05 revision 1 (companion v8.0 binary_case_inventory.json)",
+      "title": "Tracked graph snapshots remain outside image layers"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "REL-06",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "REL-06",
+        "execution_status": "not_run",
+        "expected_rule": "Missing private asset yields explicit blocked/degraded capability rather than model calls or source commit.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "git_promotion",
+        "title": "Private evidence dependencies are checked without hidden rebuild",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Private evidence dependencies are checked without hidden rebuild",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "Missing private asset yields explicit blocked/degraded capability rather than model calls or source commit.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "REL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "0b8f244f789b2e51470cbaf7be25e0f380f1425cbf4e73aa3103fcfb666dcb28",
+        "config_sha256": "bfb482f2465c92e471aecc524e158947bb8b4f2142dbe784bf585fd92f1db3ce",
+        "model_sha256": null,
+        "oracle_source_sha256": "ffffbe012d6ef7efbea586915865fcb782a5f8f843bc23b38c423061394edb08",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Unavailable evidence is recorded explicitly; a missing or altered required private asset blocks promotion with no rebuild and nothing added to Git",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/releases/test_release_evidence_and_cli.py::test_unresolvable_locators_are_recorded_as_unavailable_not_dropped",
+          "tests/releases/test_release_evidence_and_cli.py::test_evidence_with_other_bytes_or_an_invalid_ref_is_refused",
+          "tests/releases/test_release_evidence_and_cli.py::test_required_private_assets_block_promotion_when_missing"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Runtime degraded-capability state on a target without the assets (T26C/T08B)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "git_promotion",
+      "supersedes": null,
+      "title": "Private evidence dependencies are checked without hidden rebuild"
+    },
+    {
+      "blocked_by": [],
+      "case_id": "REL-07",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "REL-07",
+        "execution_status": "not_run",
+        "expected_rule": "Reconcile journal into new JSON, preserve previous version; older import cannot erase acknowledged edits.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "git_promotion",
+        "title": "Admin edits produce a new committed promotion version",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Admin edits produce a new committed promotion version",
+      "coverage": "partial",
+      "deployment_profiles": [],
+      "expected_rule": "Reconcile journal into new JSON, preserve previous version; older import cannot erase acknowledged edits.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "REL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "eba29cdc9300fc090ae685164fcd1f18c937b7bfaa3d926d64406fdcd5454b40",
+        "config_sha256": "e256dc7220dfe1b44d35f5f88bb61830d03bf945e90b195a7074cff3dd989190",
+        "model_sha256": null,
+        "oracle_source_sha256": "e3076f1d9e0745733aede7db2c6761578c7330b50327a23343bc8fa0c9694571",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [
+        "tests/contracts/legacy_ui/closure/closure_support.py",
+        "tests/fixtures/tiled_server.py",
+        "tests/graph_import/import_fakes.py",
+        "tests/snapshots/snapshot_fakes.py"
+      ],
+      "model_ref": "fake_or_none",
+      "oracle": {
+        "covers": "Admin edits are journalled and reconciled into a new snapshot version with a verified parent; the previous version and the committed bytes are never overwritten; an import that would erase an acknowledged edit is refused (T08B, T23B, T26B, T18C)",
+        "kind": "pytest_nodes",
+        "rubric_ref": null,
+        "selectors": [
+          "tests/graph_import/test_import_guards.py::test_acknowledged_edit_is_never_lost_by_an_import",
+          "tests/graph_import/test_import_guards.py::test_edit_journal_is_durable_append_only_and_ordered",
+          "tests/graph_import/test_import_flow.py::test_changed_snapshot_uses_create_new_revision_and_retires_old",
+          "tests/snapshots/test_snapshot_create.py::test_repair_creates_a_new_version_with_a_verified_parent",
+          "tests/snapshots/test_snapshot_create.py::test_existing_snapshot_is_never_overwritten",
+          "tests/contracts/legacy_ui/closure/test_closure_tiled.py::test_json_to_tiled_import_retains_fields_ids_evidence_and_reconciles_edits",
+          "tests/releases/test_release_refusals.py::test_committed_snapshot_with_other_bytes_is_never_overwritten"
+        ],
+        "supporting_selectors": [],
+        "uncovered": "Committing the reconciled version and promoting it end to end on the rehearsal target (T26C)"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "executable",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "git_promotion",
+      "supersedes": null,
+      "title": "Admin edits produce a new committed promotion version"
+    },
+    {
+      "blocked_by": [
+        "T26C (exact Git snapshot promotion and rollback rehearsal)"
+      ],
+      "case_id": "REL-08",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "REL-08",
+        "execution_status": "not_run",
+        "expected_rule": "Select an earlier immutable data commit/hash with target approval, no history rewrite or automatic image coupling.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "git_promotion",
+        "title": "Data rollback and code rollback are independent",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "Data rollback and code rollback are independent",
+      "coverage": "none",
+      "deployment_profiles": [],
+      "expected_rule": "Select an earlier immutable data commit/hash with target approval, no history rewrite or automatic image coupling.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "REL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "174182ca3aec9a0b488ef350701a99b2e9ff04f974cb165fca26f45591c3bfe0",
+        "config_sha256": "62bf6614d9ac79f8ecd353fcd56a9db58ae7a8f238959cc0144527a155b733a7",
+        "model_sha256": null,
+        "oracle_source_sha256": "310b36de0bf28a54ef46454c34b74b8c68573ff2fc092c88d30beeb78c346303",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [],
+      "model_ref": "live_model_selected_explicitly_at_run_time",
+      "oracle": {
+        "covers": "",
+        "kind": null,
+        "rubric_ref": null,
+        "selectors": [],
+        "supporting_selectors": [],
+        "uncovered": "Data rollback rehearsal"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "blocked",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "git_promotion",
+      "supersedes": null,
+      "title": "Data rollback and code rollback are independent"
+    },
+    {
+      "blocked_by": [
+        "T15 (FORGE imports F2W agents)"
+      ],
+      "case_id": "REL-09",
+      "case_revision": 1,
+      "change_reason": null,
+      "companion": {
+        "case_id": "REL-09",
+        "execution_status": "not_run",
+        "expected_rule": "A tested patch is not reported merged; owner/Alex select target and authorize remote integration.",
+        "expected_rule_status": "draft_requires_owner_case_approval",
+        "owner_approval_ref": null,
+        "required_proposal": true,
+        "source_fixture": null,
+        "status": "proposed_case_not_implemented",
+        "suite": "git_promotion",
+        "title": "FORGE merge status is independently recorded",
+        "verdict": null
+      },
+      "companion_expected_rule": null,
+      "companion_title": "FORGE merge status is independently recorded",
+      "coverage": "none",
+      "deployment_profiles": [],
+      "expected_rule": "A tested patch is not reported merged; owner/Alex select target and authorize remote integration.",
+      "expected_rule_source": "companion_expected_rule",
+      "family": "REL",
+      "forbidden_outcomes": [],
+      "hashes": {
+        "case_sha256": "4ffc665c302e54f0dce69dd7265b0ffc2e37c1c435c474eec295fd98742abcfe",
+        "config_sha256": "81e13250618b65d06eb32777c04ebdbf5df4d3f7b3b3c736c98e1127090ebf3e",
+        "model_sha256": null,
+        "oracle_source_sha256": "310b36de0bf28a54ef46454c34b74b8c68573ff2fc092c88d30beeb78c346303",
+        "schema_sha256": null
+      },
+      "input_fixture_refs": [],
+      "model_ref": "live_model_selected_explicitly_at_run_time",
+      "oracle": {
+        "covers": "",
+        "kind": null,
+        "rubric_ref": null,
+        "selectors": [],
+        "supporting_selectors": [],
+        "uncovered": "FORGE merge status is recorded by the integration task and the owner with Alex"
+      },
+      "oracle_type": "deterministic_assertion",
+      "owner_approval": {
+        "approved_by": "david",
+        "ref": "docs/migration/reviews/H3/decision.json",
+        "status": "approved"
+      },
+      "readiness": "blocked",
+      "required": true,
+      "schema_ref": null,
+      "source_refs": [
+        "docs/migration/companion/BINARY_EVALUATION_SPEC.md",
+        "docs/migration/companion/binary_case_inventory.json"
+      ],
+      "suite": "git_promotion",
+      "supersedes": null,
+      "title": "FORGE merge status is independently recorded"
+    }
+  ],
+  "suite": "git_promotion"
+}

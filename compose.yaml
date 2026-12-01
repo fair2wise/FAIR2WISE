@@ -1,0 +1,116 @@
+name: fair2wise
+
+# Product stack: agent API + UI. One command: docker compose up
+# Secrets come from the host .env at runtime (env_file). Never COPY/.ARG keys.
+# Do not set CBORG_IPV6_BIND here — a stale address fails with
+# "Can't assign requested address". cborg_http probes a live global IPv6.
+#
+# ── Extract process note ──────────────────────────────────────────────────────
+# scripts/run.py (paper extraction) is NOT managed here. Start it separately
+# so it survives agent/UI restarts and terminal/session closure:
+#
+#   nohup python scripts/run.py ...  &       # background in current shell
+#   tmux new-session -d -s extract 'python scripts/run.py ...'
+#
+# `docker compose down` stops agent+UI only; extraction is unaffected.
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Ports (loopback only):
+#   UI    http://127.0.0.1:5175/fair2wise/  (never 5174 — that port is SSH)
+#         The gateway (docker/nginx.conf) serves the UI, MkDocs at /fair2wise/docs/
+#         and the same-origin API at /fair2wise/api (stripped once, to agent:8090).
+#         http://127.0.0.1:5175/ redirects to /fair2wise/.
+#   Agent 127.0.0.1:8090  direct developer access to the rooted API routes
+#
+# Darwin / Docker Desktop: IPv6 egress to api.cborg.lbl.gov is unreliable
+# because the Mac host GUA is not the Linux VM's source address. On macOS
+# use ./scripts/start_rsoxs_stack.sh for CBorg, or Linux Docker with IPv6.
+# Optional Linux host-network overlay: compose.hostnet.yaml
+
+services:
+  agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: agent
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CBORG_BASE_URL: https://api.cborg.lbl.gov
+      CBORG_IP_FAMILY: ipv6
+      CBORG_FORCE_IPV6: "1"
+      CBORG_IPV6_BIND: ""
+      F2W_AGENT_HOST: 0.0.0.0
+      F2W_AGENT_PORT: "8090"
+      # Behind the /fair2wise gateway: root_path=/fair2wise/api (routes stay rooted).
+      F2W_PUBLIC_PREFIX: /fair2wise
+      F2W_BACKEND: cborg
+      F2W_MODEL: lbl/cborg-chat
+      F2W_KG_MODE: json
+      F2W_GRAPH: storage/kg/matkg_rsoxs_v1.json,storage/kg/matkg_bl1101_v2.json
+      F2W_SCHEMA: storage/schema/rsoxs_schema.yaml
+      F2W_WORKDIR: /app/runs/ui_session_rsoxs
+      # Library folder (read-write) and the directory KG exports are written to.
+      # OPENALEX_API_KEY, when set in the host .env, arrives through env_file above.
+      F2W_LIBRARY_DIR: /app/library
+      F2W_KG_RELEASE_DIR: /app/runs/kg_releases
+      F2W_TRACE_ENABLED: "0"
+      F2W_TRACE_DIR: /app/runs/traces
+      KG_RAG_BACKEND: cborg
+      KG_RAG_CBORG_MODEL: lbl/cborg-chat
+      KG_RAG_GRAPH_SOURCE: json
+      KG_RAG_GRAPH: storage/kg/matkg_rsoxs_v1.json
+      KG_RAG_RETRIEVAL_BACKEND: lexical
+      PYSTOW_HOME: /app/.cache/pystow
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - ./storage/kg/matkg_rsoxs_v1.json:/app/storage/kg/matkg_rsoxs_v1.json:ro
+      - ./storage/kg/matkg_bl1101_v1.json:/app/storage/kg/matkg_bl1101_v1.json:ro
+      - ./storage/kg/matkg_bl1101_v2.json:/app/storage/kg/matkg_bl1101_v2.json:ro
+      - ./storage/schema/rsoxs_schema.yaml:/app/storage/schema/rsoxs_schema.yaml:ro
+      - ./storage/schema/bl1101_schema.yaml:/app/storage/schema/bl1101_schema.yaml:ro
+      - ${F2W_LIBRARY_HOST_DIR:-./papers}:/app/library
+      - agent-runs:/app/runs
+      - agent-cache:/app/.cache
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8090/health"]
+      interval: 5s
+      timeout: 5s
+      start_period: 45s
+      retries: 24
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: frontend
+    environment:
+      # Private API upstream of the gateway (127.0.0.1:8090 inside a combined image).
+      F2W_API_UPSTREAM: agent:8090
+    ports:
+      - "127.0.0.1:${F2W_UI_PORT:-5175}:8080"
+    depends_on:
+      agent:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  agent-runs:
+  agent-cache:
+
+networks:
+  default:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 172.30.91.0/24
+        - subnet: fd5a:f210:a1d0::/64

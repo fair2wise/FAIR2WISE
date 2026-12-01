@@ -1,36 +1,129 @@
-# Host must have Ollama running with the target model pulled (e.g. ollama pull llama3.2).
+# docker-compose.yml — dev convenience: F2W agent API + Vite hot-reload UI.
+#
+# NOTE: compose.yaml (nginx static build) is the primary compose file and takes
+# precedence when both files are present. To use this hot-reload dev variant:
+#
+#   docker compose -f docker-compose.yml up
+#
+# ── Extract process note ──────────────────────────────────────────────────────
+# scripts/run.py (paper extraction) is NOT managed here and must be started
+# separately so it survives agent/UI restarts and terminal closure:
+#
+#   nohup python scripts/run.py ...  &   # background in current shell
+#   # — or —
+#   tmux new-session -d -s extract 'python scripts/run.py ...'
+#
+# `docker compose down` stops agent+UI only; extraction is unaffected.
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Secrets: loaded at runtime from .env (env_file). CBORG_API_KEY is never
+# baked into the image. Copy .env.example → .env and fill in your key.
 
 services:
-  kg-rag:
-    build: .
-    container_name: kg-rag
-    env_file:
-      - path: .env
-        required: false
+  agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: agent
+    # Runtime secrets (CBORG_API_KEY, etc.) come from .env on the host.
+    # They are never committed and never baked into the image layer.
+    env_file: .env
     environment:
-      KG_RAG_OLLAMA_URL: ${KG_RAG_OLLAMA_URL:-http://host.docker.internal:11434/api/chat}
-      KG_RAG_OLLAMA_MODEL: ${KG_RAG_OLLAMA_MODEL:-llama3.2:latest}
-      KG_RAG_GRAPH: ${KG_RAG_GRAPH:-storage/kg/matkg_qwen3_235b_580papers.json}
-      KG_RAG_CTX_CHARS: ${KG_RAG_CTX_CHARS:-16000}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    ports:
-      - "127.0.0.1:11435:11435"
-    volumes:
-      - ./storage:/app/storage
-      - ./polymer_papers:/app/polymer_papers
-
-  open-webui:
-    image: ghcr.io/open-webui/open-webui:main
-    container_name: open-webui
+      F2W_KG_MODE: json
+      F2W_BACKEND: cborg
+      F2W_MODEL: lbl/cborg-chat
+      # Force outbound IPv6 to api.cborg.lbl.gov. The CBorg allowlist is IPv6-only.
+      CBORG_FORCE_IPV6: "1"
+      CBORG_IP_FAMILY: ipv6
+      F2W_AGENT_HOST: "0.0.0.0"
+      F2W_AGENT_PORT: "8090"
+      TILED_URI: "http://tiled:8765"
+      F2W_LIVE_TILED: "1"
+      TILED_API_KEY: "${TILED_API_KEY}"
+      F2W_TRACE_ENABLED: "1"
+      F2W_TRACE_DIR: /app/runs/traces
     depends_on:
-      - kg-rag
-    environment:
-      OLLAMA_BASE_URL: http://kg-rag:11435
+      tiled:
+        condition: service_healthy
+      tiled_seed:
+        condition: service_completed_successfully
     ports:
-      - "127.0.0.1:8080:8080"
+      - "8090:8090"
+    restart: unless-stopped
+    networks:
+      - f2w
+
+  ui:
+    # Vite dev server with hot-reload. For a static production build use:
+    #   docker build --target frontend -t f2w-ui .
+    image: node:20-bookworm-slim
+    working_dir: /app
     volumes:
-      - open-webui:/app/backend/data
+      - ./ui:/app
+      # Named volume keeps node_modules inside the container filesystem so
+      # macOS bind-mount performance issues do not slow down the dev server.
+      - ui_node_modules:/app/node_modules
+    command:
+      - sh
+      - -c
+      - "npm ci --prefer-offline && npm run dev -- --host 0.0.0.0 --port 5175"
+    ports:
+      # Port 5175 is the documented RSoXS UI port. 5174 is reserved for SSH.
+      - "5175:5175"
+    environment:
+      VITE_F2W_AGENT_API_URL: http://127.0.0.1:8090
+    restart: unless-stopped
+    networks:
+      - f2w
+
+  tiled:
+    image: python:3.11-slim
+    working_dir: /app
+    volumes:
+      - ./storage/tiled_config.yml:/app/tiled_config.yml:ro
+      - tiled_data:/data
+    environment:
+      TILED_API_KEY: "${TILED_API_KEY}"
+    command: >
+      bash -c "pip install 'tiled[server]>=0.2.18' --quiet --no-cache-dir &&
+               tiled serve config /app/tiled_config.yml --host 0.0.0.0 --port 8765"
+    ports:
+      - "127.0.0.1:8765:8765"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8765/api/v1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks:
+      - f2w
+
+  tiled_seed:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: agent
+    env_file: .env
+    environment:
+      TILED_URI: "http://tiled:8765"
+    command:
+      - python
+      - scripts/ingest_tiled_sim.py
+      - "--to-tiled"
+      - "--tiled-uri"
+      - "http://tiled:8765"
+    depends_on:
+      tiled:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - f2w
 
 volumes:
-  open-webui:
+  ui_node_modules:
+  tiled_data:
+
+networks:
+  # IPv6-capable bridge so CBORG_FORCE_IPV6=1 has a valid src address inside
+  # the container. Docker Desktop 4.27+ supports IPv6 NAT for outbound reach.
+  f2w:
+    enable_ipv6: true
