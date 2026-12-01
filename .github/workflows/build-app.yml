@@ -13,15 +13,16 @@
 # publish-image.yml only as workflow artifacts of trusted (non pull_request) runs. On a push
 # to main or a v* tag, publish-image.yml calls this workflow (workflow_call, input
 # publish_candidate=true) and publishes the artifacts of that same run inside its GitHub
-# environments; the standalone run for a push to main therefore only runs the legacy test
-# and docs jobs, so each main commit is built once. forge_merge pushes no longer build images (CI split,
+# environments; the standalone run for a push to main therefore runs no job here (the unit suite
+# runs once per pull request in forge-merge-ci.yml; docs build in docs-deploy.yml), so each main commit is built once. forge_merge pushes no longer build images (CI split,
 # owner pilot task 11: a push to forge_merge runs lint, types and unit tests in forge-merge-ci.yml only; the
 # image static tests tests/images and tests/ci are part of that unit suite). To build and check candidates for
 # forge_merge run this workflow by hand (workflow_dispatch, ref forge_merge); nothing is published either way.
 # No secret is referenced: candidates never receive CBORG, Tiled or any runtime credential, and
 # every check container runs with --network none.
 #
-# The legacy main-branch test job keeps its behaviour. The MkDocs gh-deploy and README tree steps
+# The legacy main-branch test job is gone (S1: forge-merge-ci.yml runs the same suite sharded; its Black and
+# flake8 steps moved to forge-merge-ci.yml python-quality). The MkDocs gh-deploy and README tree steps
 # live in docs-deploy.yml: no job here holds a write permission, because publish-image.yml calls
 # this workflow with `contents: read` and a called workflow may not ask for more than its caller
 # grants (the v0.1.0 publish run failed at parse time on exactly that).
@@ -53,55 +54,6 @@ env:
   CANDIDATE: f2w-candidate
 
 jobs:
-  test:
-    name: Legacy test suite (main)
-    # Not inside the publish workflow's call: the standalone push-to-main run owns it.
-    if: (github.ref == 'refs/heads/main' || github.base_ref == 'main') && !inputs.publish_candidate
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
-        with: { persist-credentials: false }
-      - name: Install pixi (pinned release, sha256-verified)
-        run: scripts/ci/install_pixi.sh
-      - name: Install the locked dev environment (pixi.lock, --locked)
-        run: |
-          pixi install --locked -e dev
-          echo "$PWD/.pixi/envs/dev/bin" >> "$GITHUB_PATH"
-      - name: Format with Black
-        run: >-
-          black --check
-          app/modules/launchers
-          app/modules/f2w_agent/kg_update.py
-      - name: Lint with flake8
-        run: |
-          # stop the build if there are Python syntax errors or undefined names
-          # tests/graph/fixtures holds deliberately broken sources (a syntax error, an undefined name); forge-merge-ci
-          # lists the same two findings in its H0 baseline instead of failing on them.
-          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics --extend-exclude=tests/graph/fixtures
-          # exit-zero treats all errors as warnings. Line length comes from .flake8 (115), the same
-          # value every other flake8 run uses; the old 127 override made reports disagree (T27).
-          flake8 . --count --exit-zero --max-complexity=10 --statistics
-      - name: Test with pytest (parallel; the slow scale tests run in the nightly job)
-        run: pytest -n auto -m "not slow" --junitxml=legacy-junit.xml
-      - name: Name the failing tests as annotations (readable without the job log)
-        if: failure()
-        run: |
-          python - <<'PY'
-          import os
-          import xml.etree.ElementTree as ET
-
-          if not os.path.exists("legacy-junit.xml"):
-              print("::error::pytest produced no JUnit file")
-          else:
-              for case in ET.parse("legacy-junit.xml").getroot().iter("testcase"):
-                  bad = case.find("failure") if case.find("failure") is not None else case.find("error")
-                  if bad is not None:
-                      detail = " ".join((bad.get("message") or "").split())[:300]
-                      print(f"::error title=failed test::{case.get('classname')}::{case.get('name')} {detail}".replace("\n", " "))
-          PY
-      - name: Build MkDocs site strictly
-        run: mkdocs build --strict -f mkdocs/mkdocs.yml
-
   image-static-tests:
     name: Image static tests (tests/images, tests/ci)
     # A push to main (or a v* tag) builds its candidates once, inside publish-image.yml's call

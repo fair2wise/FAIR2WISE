@@ -182,6 +182,22 @@ jobs:
           echo "isort files needing changes: $(grep -c '^ERROR' quality/isort.txt || true)"
       - name: Types (mypy --strict)
         run: mypy 2>&1 | tee quality/mypy.txt | tail -n 3 || true
+      # Moved here from the deleted build-app.yml job "Legacy test suite (main)" (S1): the same Black check and
+      # the same two flake8 runs; the suite itself runs once, in python-baseline-suite.
+      - name: Format with Black
+        run: >-
+          black --check
+          app/modules/launchers
+          app/modules/f2w_agent/kg_update.py
+      - name: Lint with flake8
+        run: |
+          # stop the build if there are Python syntax errors or undefined names
+          # tests/graph/fixtures holds deliberately broken sources (a syntax error, an undefined name); import-closure
+          # lists the same two findings in its H0 baseline instead of failing on them.
+          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics --extend-exclude=tests/graph/fixtures
+          # exit-zero treats all errors as warnings. Line length comes from .flake8 (115), the same
+          # value every other flake8 run uses; the old 127 override made reports disagree (T27).
+          flake8 . --count --exit-zero --max-complexity=10 --statistics
       - name: Gate (ruff, isort and mypy --strict are at 0 findings; no module mixes docstring styles)
         run: |
           ruff check app

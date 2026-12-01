@@ -1321,7 +1321,7 @@ The recipe, the zsh trap and the docs checks are in
 
 ### GitHub Actions
 
-`.github/workflows/build-app.yml` runs the legacy test suite and builds and
+`.github/workflows/build-app.yml` builds and
 checks the `local`, `als-dev` and `als-prod` image candidates (T24D), writing a
 release manifest; it never logs in to a registry. `publish-image.yml` publishes
 only on manual dispatch under the O06 tag rules (pending owner decision,
