@@ -68,6 +68,11 @@ jobs:
         run: test ! -e .env
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
+      - name: Cache the locked dev environment (pixi 0.84.2, runner arch, pixi.lock and pixi.toml hashes)
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        with:
+          path: .pixi/envs/dev
+          key: pixi-0.84.2-${{ runner.os }}-${{ runner.arch }}-dev-${{ hashFiles('pixi.lock', 'pixi.toml') }}
       - name: Install the locked dev environment (pixi.lock, --locked)
         run: |
           pixi install --locked -e dev
