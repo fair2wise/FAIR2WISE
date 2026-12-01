@@ -113,7 +113,7 @@ def test_capabilities_pass_and_are_read_only(fake):
     assert report.writer_principal == "single-user-api-key"
     assert report.entity_properties_updatable is False and report.link_properties_updatable is False
     assert report.read_probe == "empty"
-    assert "update-requires-accessBlob" in report.quirks
+    assert "entity-accessTags-not-readable" in report.quirks and "update-requires-accessBlob" not in report.quirks
     assert "goodkey" not in json.dumps(report.to_dict())
     queries = [r[3] for r in fake.requests if r[0] == "POST"]
     assert not any("mutation" in (q or "").lower() for q in queries)
