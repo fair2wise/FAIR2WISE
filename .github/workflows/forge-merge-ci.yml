@@ -107,7 +107,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/home"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
-            python -m pytest tests/contracts -n auto -m "not slow" -q -p no:cacheprovider --junitxml=contracts.xml
+            HF_HUB_OFFLINE=1 python -m pytest tests/contracts -n auto -m "not slow" -q -p no:cacheprovider --junitxml=contracts.xml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()
         with: { name: contracts-junit, path: contracts.xml }
@@ -241,7 +241,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/home"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
-            F2W_TILED_PYTHON="$PWD/.pixi/envs/tiled-server/bin/python" \
+            HF_HUB_OFFLINE=1 F2W_TILED_PYTHON="$PWD/.pixi/envs/tiled-server/bin/python" \
             python -m pytest tests/tiled tests/graph tests/graph_import tests/security_live tests/api_v1_live \
               tests/images tests/contracts/legacy_ui/closure \
               -n auto -m "not slow" -q -p no:cacheprovider --junitxml=tiled.xml
@@ -273,7 +273,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/home"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
-            F2W_TILED_PYTHON="$PWD/.pixi/envs/tiled-server/bin/python" \
+            HF_HUB_OFFLINE=1 F2W_TILED_PYTHON="$PWD/.pixi/envs/tiled-server/bin/python" \
             python -m pytest tests/operations -n auto -m slow -q -p no:cacheprovider --junitxml=slow.xml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()
