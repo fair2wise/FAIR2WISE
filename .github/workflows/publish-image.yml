@@ -4,14 +4,21 @@
 # docs/migration/reviews/H1/owner_decisions.md batches 16-18; the rules are written up in
 # docs/migration/reviews/H6/o06_tag_rules_proposal.md). What runs here:
 #
-#   push to main, push of a vX.Y.Z tag (D2.1)
+#   push to main (D2.1)
 #       gate -> candidate (build-app.yml called with publish_candidate=true: the three images
 #       are built, checked and saved in this same run) -> publish (environment ghcr-publish:
-#       push the tested bytes as immutable sha-<40-hex commit>-<variant> tags, plus
-#       vX.Y.Z-<variant> on a release tag (D2.5); then move :local and :als-dev to the new
-#       digests) -> publish-als-prod (environment ghcr-als-prod: move :als-prod to the same
-#       run's als-prod digest). All three channels follow every merge to main; there is no
-#       dev-before-prod rule and no manual production promotion step (D2.1, D2.3).
+#       push the tested bytes as immutable sha-<40-hex commit>-<variant> tags, then move :local
+#       and :als-dev to the new digests) -> publish-als-prod (environment ghcr-als-prod: move
+#       :als-prod to the same run's als-prod digest). All three channels follow every merge to
+#       main; there is no dev-before-prod rule and no manual production promotion step (D2.1,
+#       D2.3). This is the only path that builds or pushes image layers.
+#   push of a vX.Y.Z tag (D2.5)
+#       gate -> release-tag (environment ghcr-publish): the tagged commit must already be
+#       published (its sha-<commit>-<variant> index and per-platform tags exist and agree); each
+#       index digest is re-tagged vX.Y.Z-<variant> registry-side. Nothing is built or pushed. A
+#       re-run that finds the release tags already on those digests succeeds; a release tag on
+#       another digest refuses. A tag on an unpublished commit fails with the fix spelled out
+#       (2026-12-01: the earlier design rebuilt the commit and hit the immutability refusal).
 #   workflow_dispatch (promote / rollback)
 #       move one channel to an already published digest of that variant by a registry-side
 #       re-tag: forward to any tested digest (D2.3), or back to an older one with
@@ -26,11 +33,15 @@
 # (D2.7): no GHCR retention policy, workflow artifacts at GitHub's 90-day maximum.
 #
 # Safety switch: every run fails in the `gate` job unless the repository variable O06_APPROVED
-# is exactly "true", and every writer job checks it again before it logs in. The rules are
-# approved; the owner sets the variable (a repository admin action) once the two environments
-# exist. GitHub environment configuration (not YAML): the owner is the sole required reviewer of
-# ghcr-publish and ghcr-als-prod and may approve their own runs (D2.2); both environments limit
-# deployment branches/tags to main and v*.
+# is exactly "true", and every writer job checks it again before it logs in. GitHub environment
+# configuration (not YAML, decided 2026-12-01 by the sole maintainer): neither ghcr-publish nor
+# ghcr-als-prod has a required reviewer. Every merge to main publishes and moves :local, :als-dev
+# and :als-prod with no approval, and a release tag re-tags with no approval. Both environments
+# limit deployment branches/tags to main and v*. What still stops a bad release: the required
+# checks on the pull request, the image checks and the after-load verify inside this run, and
+# O06_APPROVED (anything but "true" stops publishing). :als-prod rolls back by the dispatch below.
+# The approved D2.2 wording (owner as reviewer of both) is amended in
+# docs/migration/reviews/H6/o06_tag_rules_proposal.md.
 #
 # Credentials: only the job's GITHUB_TOKEN with packages: write, for ghcr.io
 # (ghcr.io/<repository owner, lowercased>/fair2wise; D2.4 asked for public, which GitHub only grants
@@ -137,7 +148,7 @@ jobs:
   candidate:
     name: Build, check and save the three candidates of this commit (build-app.yml)
     needs: gate
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref_type == 'branch'
     uses: ./.github/workflows/build-app.yml
     with:
       publish_candidate: true
@@ -147,7 +158,7 @@ jobs:
   publish:
     name: Publish the tested candidate (immutable tags) and move :local and :als-dev
     needs: [ gate, candidate ]
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref_type == 'branch'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment: ghcr-publish
@@ -256,7 +267,7 @@ jobs:
   publish-als-prod:
     name: Move :als-prod to this run's published als-prod digest (production environment)
     needs: [ gate, publish ]
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref_type == 'branch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: ghcr-als-prod
@@ -303,6 +314,53 @@ jobs:
         with:
           name: promotion-als-prod
           path: promotion/
+          retention-days: 90
+          if-no-files-found: error
+
+  release-tag:
+    name: Release tag, re-tag the published images of the tagged commit (no build; D2.5)
+    needs: gate
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ghcr-publish
+    concurrency:
+      group: publish-image-ghcr
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE_REPOSITORY: ${{ needs.gate.outputs.image_repository }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: O06 still approved
+        env:
+          O06_APPROVED: ${{ vars.O06_APPROVED }}
+        run: test "$O06_APPROVED" = "true"
+      - name: Log in to ghcr.io with the job token
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - name: Re-tag the commit's published indexes as vX.Y.Z-<variant> (digest to tag; refuses an unpublished commit)
+        env:
+          SEMVER: ${{ needs.gate.outputs.semver }}
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse "${GITHUB_SHA}^{commit}")"   # an annotated tag's object peeled to its commit
+          echo "release $SEMVER names commit $commit"
+          python3 scripts/ci/release_tag.py --repository "$IMAGE_REPOSITORY" --commit "$commit" --semver "$SEMVER" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --actor "$GITHUB_ACTOR" \
+            --out release/release-tags.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Log out
+        if: always()
+        run: docker logout ghcr.io
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: release-tags
+          path: release/
           retention-days: 90
           if-no-files-found: error
 

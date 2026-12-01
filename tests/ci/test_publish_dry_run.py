@@ -146,7 +146,7 @@ def _env(tmp: Path, commit: str, id_form: str) -> Dict[str, str]:
             "F2W_DRYRUN_ID_FORM": id_form, "GITHUB_RUN_ID": "1", "GITHUB_REPOSITORY": "fair2wise/FAIR2WISE",
             "GITHUB_SHA": commit, "GITHUB_ACTOR": "owner", "GITHUB_SERVER_URL": "https://github.com",
             "GITHUB_STEP_SUMMARY": str(tmp / "summary.md"), "RUNNER_TEMP": str(tmp), "IMAGE_REPOSITORY": IMAGE_REPOSITORY,
-            "SEMVER": SEMVER, "GH_TOKEN": "dry-run-token-never-stored", "ACTOR": "owner", "O06_APPROVED": "true",
+            "SEMVER": "", "GH_TOKEN": "dry-run-token-never-stored", "ACTOR": "owner", "O06_APPROVED": "true",
             "PYTHONDONTWRITEBYTECODE": "1"}
 
 
@@ -177,6 +177,17 @@ def test_publish_then_als_prod_end_to_end(tmp_path: Path, id_form: str, order: s
 
     prod = Job(tmp_path, "publish-als-prod", env)
     prod.happy_path()
+    after_prod = json.loads((tmp_path / "state.json").read_text())["calls"]
+    assert after_prod[-1][:1] == ["logout"], "both branch-push jobs end logged out"
+
+    # the release: the tag run's job on the same commit, twice (a re-run must be idempotent); git resolves the tag's
+    # commit from this repository's objects, as the checkout does on the runner
+    git_dir = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+    tag = Job(tmp_path, "release-tag", {**env, "GIT_DIR": git_dir, "SEMVER": SEMVER})
+    tag.happy_path()
+    rerun = tag.step("Re-tag the commit")
+    assert rerun.stdout.count("already there") == 3
 
     state = json.loads((tmp_path / "state.json").read_text())
     tags, manifests = state["tags"], state["manifests"]
@@ -186,6 +197,7 @@ def test_publish_then_als_prod_end_to_end(tmp_path: Path, id_form: str, order: s
         index = tags[f"{IMAGE_REPOSITORY}:sha-{commit}-{variant}"]
         assert {c["platform"]["architecture"]: c["digest"] for c in manifests[index]["manifests"]} == per_arch
         assert tags[f"{IMAGE_REPOSITORY}:{SEMVER}-{variant}"] == index, "the release tag names the same bytes"
+        assert json.loads((tag.cwd / "release" / "release-tags.json").read_text())["variants"][variant]["digest"] == index
         assert tags[f"{IMAGE_REPOSITORY}:{variant}"] == index, f"channel :{variant} moved to this run's index"
         assert record["variants"][variant]["digest"] == index
     assert json.loads((prod.cwd / "promotion" / "promotion.json").read_text())["new"]["digest"] == \
@@ -193,7 +205,9 @@ def test_publish_then_als_prod_end_to_end(tmp_path: Path, id_form: str, order: s
     calls = state["calls"]
     first_push = next(i for i, c in enumerate(calls) if c[:1] == ["push"])
     assert any(c[:1] == ["login"] for c in calls[:first_push]), "the login step precedes the first push"
-    assert calls[-1][:1] == ["logout"]
+    tag_calls = calls[len(after_prod):]
+    assert not any(c[:1] in (["push"], ["tag"], ["load"]) for c in tag_calls), "the tag path pushes and builds nothing"
+    assert len([c for c in tag_calls if c[:3] == ["buildx", "imagetools", "create"]]) == 3, "one re-tag per variant"
     assert "dry-run-token-never-stored" not in json.dumps(state)
     assert (tmp_path / "summary.md").read_text().count("### Published") == 1
 

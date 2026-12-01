@@ -366,7 +366,7 @@ def test_every_reusable_workflow_call_fits_inside_its_callers_permissions() -> N
 
 
 # ---------------------------------------------------------------- publish-image.yml ------
-WRITERS = ("publish", "publish-als-prod", "promote", "promote-als-prod")
+WRITERS = ("publish", "publish-als-prod", "release-tag", "promote", "promote-als-prod")
 
 
 def test_publish_runs_on_main_and_release_tags_and_promotes_by_dispatch(publish: Dict[str, Any]) -> None:
@@ -386,12 +386,30 @@ def test_candidates_are_built_in_the_same_run_by_build_app(publish: Dict[str, An
     job = publish["jobs"]["candidate"]
     assert job["uses"] == "./.github/workflows/build-app.yml"
     assert job["with"] == {"publish_candidate": True}
-    assert job["needs"] == "gate" and job["if"] == "github.event_name == 'push'"
+    branch_push = "github.event_name == 'push' && github.ref_type == 'branch'"
+    assert job["needs"] == "gate" and job["if"] == branch_push
     assert job["permissions"] == {"contents": "read"} and "secrets" not in job
     assert publish["jobs"]["publish"]["needs"] == ["gate", "candidate"]
     assert publish["jobs"]["publish-als-prod"]["needs"] == ["gate", "publish"]
     for job_id in ("publish", "publish-als-prod"):
-        assert publish["jobs"][job_id]["if"] == "github.event_name == 'push'"
+        assert publish["jobs"][job_id]["if"] == branch_push, "only a push to main builds or pushes layers"
+
+
+def test_a_release_tag_retags_the_published_commit_and_builds_nothing(publish: Dict[str, Any]) -> None:
+    """D2.5 after 2026-12-01: a vX.Y.Z tag names the bytes the merge push published; it never rebuilds them (a rebuild
+    is not byte-identical and met the immutability refusal)."""
+    job = publish["jobs"]["release-tag"]
+    assert job["if"] == "github.event_name == 'push' && github.ref_type == 'tag'"
+    assert job["needs"] == "gate" and job["environment"] == "ghcr-publish"
+    assert "candidate" not in job["needs"], "no build on the tag path"
+    run = "\n".join(s.get("run", "") for s in job["steps"])
+    assert "scripts/ci/release_tag.py" in run and "docker build" not in run and "docker push" not in run
+    assert "docker load" not in run and "publish_candidate.py" not in run and "promote_channel.py" not in run
+    assert '^{commit}' in run, "an annotated tag is peeled to its commit"
+    names = [s.get("name", "") for s in job["steps"]]
+    assert names.index("Log in to ghcr.io with the job token") < next(i for i, n in enumerate(names) if n.startswith("Re-tag"))
+    script = PUBLISH.read_text(encoding="utf-8")
+    assert "github.ref_type == 'tag'" in script and "release-tags" in script
 
 
 def test_gate_fails_closed_on_o06_and_protected_ref(publish: Dict[str, Any]) -> None:
@@ -452,7 +470,7 @@ def test_the_gate_cannot_be_bypassed(publish: Dict[str, Any]) -> None:
 def test_environments_are_the_two_named_approval_boundaries(publish: Dict[str, Any]) -> None:
     envs = {job_id: job.get("environment") for job_id, job in publish["jobs"].items()}
     assert envs == {"gate": None, "candidate": None, "publish": "ghcr-publish", "publish-als-prod": "ghcr-als-prod",
-                    "promote": "ghcr-publish", "promote-als-prod": "ghcr-als-prod"}
+                    "release-tag": "ghcr-publish", "promote": "ghcr-publish", "promote-als-prod": "ghcr-als-prod"}
     # Literal names: an expression could pick an unprotected environment at run time.
     assert all(e is None or "${{" not in e for e in envs.values())
 
@@ -496,6 +514,8 @@ def test_all_three_channels_follow_a_push_to_main(publish: Dict[str, Any]) -> No
 
 def test_promotion_is_a_retag_of_a_published_digest(publish: Dict[str, Any]) -> None:
     for job_id in WRITERS:
+        if job_id == "release-tag":
+            continue   # names a published commit; moves no channel (test_a_release_tag_retags_the_published_commit...)
         job = publish["jobs"][job_id]
         run = "\n".join(s.get("run", "") for s in job["steps"])
         assert "scripts/ci/promote_channel.py" in run

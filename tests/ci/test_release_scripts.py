@@ -40,6 +40,7 @@ ic = _load("image_checks")
 rm = _load("release_manifest")
 pc = _load("publish_candidate")
 pr = _load("promote_channel")
+rt = _load("release_tag")
 
 
 def done(code: int = 0, out: str = "", err: str = "") -> subprocess.CompletedProcess:
@@ -745,3 +746,79 @@ def test_base_images_are_read_from_the_dockerfile_pins_and_must_carry_digests() 
         bi.read_pins("ARG NODE_IMAGE=node:22\nFROM x\n", ("NODE_IMAGE",))
     with pytest.raises(bi.BaseImageError, match="not a global ARG"):
         bi.read_pins("FROM x\n", ("NODE_IMAGE",))
+
+
+# ------------------------------------------------------------------ release_tag ----------
+def _published_registry() -> FakeRegistry:
+    """All three variants of COMMIT published for both platforms, as the merge-push run leaves the registry."""
+    reg = FakeRegistry()
+    for variant, (amd, arm) in {"local": ("a", "b"), "als-dev": ("4", "5"), "als-prod": ("c", "d")}.items():
+        for arch, ch in (("amd64", amd), ("arm64", arm)):
+            reg.local[f"f2w-candidate:{variant}-{arch}"] = {
+                "digest": digest(ch), "variant": variant, "revision": COMMIT,
+                "layers": _entry("2" if arch == "amd64" else "3")["rootfs_layers"], "platform": f"linux/{arch}"}
+        _publish_multi(reg, variant)
+    return reg
+
+
+def _release(reg: FakeRegistry, semver: str = "v0.1.3", commit: str = COMMIT) -> Dict[str, Any]:
+    return rt.release(pc.Publisher(REPO_IMG, runner=reg), commit=commit, semver=semver, run_url="https://example.invalid/run",
+                      actor="owner")
+
+
+def test_release_tag_names_the_published_indexes_without_building_or_pushing() -> None:
+    reg = _published_registry()
+    before = len(reg.calls)
+    record = _release(reg)
+    for variant in rm.VARIANTS:
+        index = reg.tags[f"{REPO_IMG}:sha-{COMMIT}-{variant}"]
+        assert reg.tags[f"{REPO_IMG}:v0.1.3-{variant}"] == index
+        assert record["variants"][variant] == {"tag": f"{REPO_IMG}:v0.1.3-{variant}", "digest": index, "created": True,
+                                               "platform_digests": reg.index[index]}
+    new_calls = reg.calls[before:]
+    assert all(c[:3] == ["docker", "buildx", "imagetools"] for c in new_calls), new_calls
+    assert len([c for c in new_calls if c[3] == "create"]) == 3, "one re-tag per variant, nothing else written"
+    assert not any(c[:2] in (["docker", "push"], ["docker", "tag"], ["docker", "build"]) for c in new_calls)
+
+
+def test_release_tag_rerun_is_idempotent_and_a_moved_release_tag_refuses() -> None:
+    reg = _published_registry()
+    _release(reg)
+    writes = len([c for c in reg.calls if c[:4] == ["docker", "buildx", "imagetools", "create"]])
+    again = _release(reg)
+    assert all(not v["created"] for v in again["variants"].values())
+    assert len([c for c in reg.calls if c[:4] == ["docker", "buildx", "imagetools", "create"]]) == writes
+    reg.tags[f"{REPO_IMG}:v0.1.3-als-dev"] = reg.tags[f"{REPO_IMG}:sha-{COMMIT}-local"]     # someone moved it
+    with pytest.raises(rt.ReleaseRefused, match="never moved"):
+        _release(reg)
+
+
+def test_release_tag_on_an_unpublished_or_incomplete_commit_refuses_and_names_the_fix() -> None:
+    with pytest.raises(rt.ReleaseRefused, match="never published.*push to main.*then create the release"):
+        _release(FakeRegistry())
+    reg = _published_registry()
+    del reg.tags[f"{REPO_IMG}:sha-{COMMIT}-als-dev-arm64"]
+    with pytest.raises(rt.ReleaseRefused, match="als-dev-arm64 is missing"):
+        _release(reg)
+    reg = _published_registry()
+    index = reg.tags[f"{REPO_IMG}:sha-{COMMIT}-local"]
+    reg.index[index] = {"linux/amd64": digest("a"), "linux/arm64": digest("e")}        # index over other images
+    with pytest.raises(rt.ReleaseRefused, match="does not list exactly"):
+        _release(reg)
+    with pytest.raises(rt.ReleaseRefused, match="not a release tag"):
+        _release(_published_registry(), semver="v1")
+    with pytest.raises(rt.ReleaseRefused, match="not a full commit"):
+        _release(_published_registry(), commit="abc")
+
+
+def test_release_tag_cli_writes_the_record_and_fails_closed(tmp_path: Path, monkeypatch: Any) -> None:
+    reg = _published_registry()
+    publisher = pc.Publisher
+    monkeypatch.setattr(pc, "Publisher", lambda repository: publisher(repository, runner=reg))
+    out = tmp_path / "r" / "release-tags.json"
+    assert rt.main(["--repository", REPO_IMG, "--commit", COMMIT, "--semver", "v0.1.3", "--out", str(out)]) == 0
+    assert set(json.loads(out.read_text())["variants"]) == set(rm.VARIANTS)
+    empty = FakeRegistry()
+    monkeypatch.setattr(pc, "Publisher", lambda repository: publisher(repository, runner=empty))
+    assert rt.main(["--repository", REPO_IMG, "--commit", COMMIT, "--semver", "v0.1.3", "--out", str(out)]) == 1
+

@@ -11,15 +11,31 @@ fails in its `gate` job before anything is written. The rules are approved; sett
 act of switching publication on, once the two GitHub environments exist (section 6). This is not a pending
 decision.
 
+## Amendment 2026-12-01 (sole maintainer, after release 1)
+
+* **No required reviewer on either environment.** Every merge to `main` builds, publishes and moves `:local`,
+  `:als-dev` and `:als-prod` with no approval; a release tag re-tags with no approval. D2.2 is amended accordingly.
+  What still stops a bad release: the required checks on the pull request, the image checks and the after-load verify
+  inside the run, and `O06_APPROVED` (anything but `true` stops publishing). `:als-prod` rolls back by the
+  promote/rollback dispatch to a previous published digest.
+* **Release tags re-tag, they never rebuild (D2.5 clarified).** A `vX.Y.Z` tag names the bytes the merge push
+  published: the `release-tag` job requires the tagged commit's `sha-<commit>-<variant>` index and per-platform tags to
+  exist and agree, then creates `vX.Y.Z-<variant>` registry-side from each index digest (`scripts/ci/release_tag.py`).
+  A tag on an unpublished commit fails with the fix spelled out; a re-run is idempotent; a release tag found on another
+  digest refuses. Reason: the earlier design rebuilt the tagged commit, and a rebuild is not byte-identical, so the
+  v0.1.1 and v0.1.2 tag runs could only ever meet the immutability refusal of the merge-push path, which stays.
+* Unchanged: every merge publishes all three channels (D2.1), immutable commit tags are never overwritten,
+  `O06_APPROVED` fails closed, the public registry (D2.4), retention (D2.7), multi-arch (supersedes D2.8).
+
 ## 0. The decisions (owner's words summarised; verbatim in owner_decisions.md)
 
 | # | Rule | Decision (2026-10-30, O-O6) |
 | --- | --- | --- |
 | D2.1 | Which events publish | A PR merge (push) to `main` publishes the tested images and moves **all three** channels `:local`, `:als-dev`, `:als-prod` to the new digest. Manual dispatch is no longer the only way to publish; it remains for promotions and rollbacks. |
-| D2.2 | Reviewers | The owner is the sole required reviewer of both publish environments and may approve their own runs. |
+| D2.2 | Reviewers | The owner is the sole required reviewer of both publish environments and may approve their own runs. **Amended 2026-12-01:** no required reviewer on either environment; every merge publishes and moves all three channels with no approval. |
 | D2.3 | Production precondition | Any tested digest may reach `:als-prod`. No dev-before-prod rule. |
 | D2.4 | Registry | `ghcr.io/fair2wise/fair2wise`, **public** (the images carry the tracked KG JSON and the terminology snippets, accepted knowing D3.1). |
-| D2.5 | Tag forms | `sha-<40-hex commit>-<variant>`; on a release tag also `v<MAJOR>.<MINOR>.<PATCH>-<variant>`. |
+| D2.5 | Tag forms | `sha-<40-hex commit>-<variant>`; on a release tag also `v<MAJOR>.<MINOR>.<PATCH>-<variant>`. **Clarified 2026-12-01:** the release tag is a registry re-tag of the published commit's index digest, never a rebuild. |
 | D2.6 | Legacy `agent` image | No longer published. `compose.splash.yaml` may still build it locally. |
 | D2.7 | Retention | Keep everything: no registry retention policy, no artifact expiry beyond GitHub's own 90-day maximum. |
 | D2.8 | Platforms | `linux/amd64` only; multi-arch later under O08. |
