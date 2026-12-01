@@ -1899,6 +1899,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#publish-path-what-the-after-load-verify-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Publish path: what the after-load verify checks
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2535,6 +2546,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#publish-path-what-the-after-load-verify-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Publish path: what the after-load verify checks
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2750,6 +2772,17 @@ publish run failed at parse time on that. <code>tests/ci/test_workflows.py</code
 against the caller's permissions. The deploy no longer waits for the legacy test job (a separate workflow cannot
 depend on another without <code>workflow_run</code>, which the rules forbid); the branch ruleset on <code>main</code> is what keeps
 untested commits off <code>main</code>.</p>
+<h2 id="publish-path-what-the-after-load-verify-checks">Publish path: what the after-load verify checks<a class="headerlink" href="#publish-path-what-the-after-load-verify-checks" title="Permanent link">&para;</a></h2>
+<p><code>publish-image.yml</code> loads each platform's tested archive on the amd64 publish runner and verifies the loaded images
+against that platform's release manifest: found by tag, same rootfs layers, same labels (profile, revision and the rest
+the build recorded). The daemon's image id is reported, not required: the v0.1.1 run refused the arm64 <code>als-dev</code>
+image because the publish runner's daemon gave it another id than the arm64 build runner had recorded, with layers and
+labels unchanged. On any refusal the job uploads <code>publish-diagnostics</code> (the loaded inspect output per platform, the
+manifests, the daemon's version and storage driver).
+<code>tests/ci/test_publish_dry_run.py</code> runs the real step scripts of the <code>publish</code> and <code>publish-als-prod</code> jobs against a fake
+daemon and registry (<code>tests/ci/dryrun/bin</code>): both id forms, both load orders, login before the first push, the immutable
+tags, the index, the semver tags, the three channel moves, and the diagnostics step on a refused archive. It needs a git
+checkout, so it runs in CI and in the worktree, not in the gate's archive export. GHCR itself is not covered.</p>
 
 
 
