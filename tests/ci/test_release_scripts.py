@@ -759,9 +759,10 @@ def test_base_images_are_read_from_the_dockerfile_pins_and_must_carry_digests() 
 
 # ------------------------------------------------------------------ release_tag ----------
 def _published_registry() -> FakeRegistry:
-    """All three variants of COMMIT published for both platforms, as the merge-push run leaves the registry."""
+    """Every variant of COMMIT published for both platforms, as the merge-push run leaves the registry."""
     reg = FakeRegistry()
-    for variant, (amd, arm) in {"local": ("a", "b"), "als-dev": ("4", "5"), "als-prod": ("c", "d")}.items():
+    for variant, (amd, arm) in {"local": ("a", "b"), "als-dev": ("4", "5"), "als-prod": ("c", "d"),
+                                "als-hub-dev": ("e", "f")}.items():
         for arch, ch in (("amd64", amd), ("arm64", arm)):
             reg.local[f"f2w-candidate:{variant}-{arch}"] = {
                 "digest": digest(ch), "variant": variant, "revision": COMMIT,
@@ -786,7 +787,7 @@ def test_release_tag_names_the_published_indexes_without_building_or_pushing() -
                                                "platform_digests": reg.index[index]}
     new_calls = reg.calls[before:]
     assert all(c[:3] == ["docker", "buildx", "imagetools"] for c in new_calls), new_calls
-    assert len([c for c in new_calls if c[3] == "create"]) == 3, "one re-tag per variant, nothing else written"
+    assert len([c for c in new_calls if c[3] == "create"]) == len(rm.VARIANTS), "one re-tag per variant, nothing else written"
     assert not any(c[:2] in (["docker", "push"], ["docker", "tag"], ["docker", "build"]) for c in new_calls)
 
 

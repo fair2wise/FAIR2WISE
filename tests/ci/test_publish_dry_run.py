@@ -167,7 +167,7 @@ def test_publish_then_als_prod_end_to_end(tmp_path: Path, id_form: str, order: s
     publish.happy_path(edit_verify=_swap_order if order == "arm64-first" else None)
     verify_err = publish.stderr["Verify each manifest, then load and verify the images"]
     if id_form == "manifest":
-        assert verify_err.count("warning") == 6, verify_err      # three variants, two platforms: ids differ, bytes agree
+        assert verify_err.count("warning") == 2 * len(rm.VARIANTS), verify_err      # every variant, two platforms: ids differ, bytes agree
     else:
         assert "warning" not in verify_err
     # the publication record travels as an artifact to the production job
@@ -187,7 +187,7 @@ def test_publish_then_als_prod_end_to_end(tmp_path: Path, id_form: str, order: s
     tag = Job(tmp_path, "release-tag", {**env, "GIT_DIR": git_dir, "SEMVER": SEMVER})
     tag.happy_path()
     rerun = tag.step("Re-tag the commit")
-    assert rerun.stdout.count("already there") == 3
+    assert rerun.stdout.count("already there") == len(rm.VARIANTS)
 
     state = json.loads((tmp_path / "state.json").read_text())
     tags, manifests = state["tags"], state["manifests"]
@@ -198,7 +198,10 @@ def test_publish_then_als_prod_end_to_end(tmp_path: Path, id_form: str, order: s
         assert {c["platform"]["architecture"]: c["digest"] for c in manifests[index]["manifests"]} == per_arch
         assert tags[f"{IMAGE_REPOSITORY}:{SEMVER}-{variant}"] == index, "the release tag names the same bytes"
         assert json.loads((tag.cwd / "release" / "release-tags.json").read_text())["variants"][variant]["digest"] == index
-        assert tags[f"{IMAGE_REPOSITORY}:{variant}"] == index, f"channel :{variant} moved to this run's index"
+        if variant == "als-hub-dev":   # moves only in the release-hub-channel job, never on a push to main or in release-tag
+            assert f"{IMAGE_REPOSITORY}:{variant}" not in tags
+        else:
+            assert tags[f"{IMAGE_REPOSITORY}:{variant}"] == index, f"channel :{variant} moved to this run's index"
         assert record["variants"][variant]["digest"] == index
     assert json.loads((prod.cwd / "promotion" / "promotion.json").read_text())["new"]["digest"] == \
         tags[f"{IMAGE_REPOSITORY}:sha-{commit}-als-prod"]
@@ -207,7 +210,7 @@ def test_publish_then_als_prod_end_to_end(tmp_path: Path, id_form: str, order: s
     assert any(c[:1] == ["login"] for c in calls[:first_push]), "the login step precedes the first push"
     tag_calls = calls[len(after_prod):]
     assert not any(c[:1] in (["push"], ["tag"], ["load"]) for c in tag_calls), "the tag path pushes and builds nothing"
-    assert len([c for c in tag_calls if c[:3] == ["buildx", "imagetools", "create"]]) == 3, "one re-tag per variant"
+    assert len([c for c in tag_calls if c[:3] == ["buildx", "imagetools", "create"]]) == len(rm.VARIANTS), "one re-tag per variant"
     assert "dry-run-token-never-stored" not in json.dumps(state)
     assert (tmp_path / "summary.md").read_text().count("### Published") == 1
 

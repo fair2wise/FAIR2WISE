@@ -366,7 +366,7 @@ def test_every_reusable_workflow_call_fits_inside_its_callers_permissions() -> N
 
 
 # ---------------------------------------------------------------- publish-image.yml ------
-WRITERS = ("publish", "publish-als-prod", "release-tag", "promote", "promote-als-prod")
+WRITERS = ("publish", "publish-als-prod", "release-tag", "release-hub-channel", "promote", "promote-als-prod")
 
 
 def test_publish_runs_on_main_and_release_tags_and_promotes_by_dispatch(publish: Dict[str, Any]) -> None:
@@ -471,7 +471,7 @@ def test_the_gate_cannot_be_bypassed(publish: Dict[str, Any]) -> None:
 def test_environments_are_the_two_named_approval_boundaries(publish: Dict[str, Any]) -> None:
     envs = {job_id: job.get("environment") for job_id, job in publish["jobs"].items()}
     assert envs == {"gate": None, "candidate": None, "publish": "ghcr-publish", "publish-als-prod": "ghcr-als-prod",
-                    "release-tag": "ghcr-publish", "promote": "ghcr-publish", "promote-als-prod": "ghcr-als-prod"}
+                    "release-tag": "ghcr-publish", "release-hub-channel": "ghcr-publish", "promote": "ghcr-publish", "promote-als-prod": "ghcr-als-prod"}
     # Literal names: an expression could pick an unprotected environment at run time.
     assert all(e is None or "${{" not in e for e in envs.values())
 
@@ -508,7 +508,10 @@ def test_all_three_channels_follow_a_push_to_main(publish: Dict[str, Any]) -> No
     assert '["variants"][sys.argv[2]]["digest"]' in publish_run and "--rollback false" in publish_run
     assert not any("als-hub-dev" in s.get("name", "") for s in publish["jobs"]["publish"]["steps"]), \
         ":als-hub-dev does not move on a push to main"
-    hub_step = next(s for s in publish["jobs"]["release-tag"]["steps"] if "Move :als-hub-dev" in s.get("name", ""))
+    hub_job = publish["jobs"]["release-hub-channel"]
+    assert hub_job["if"] == "github.event_name == 'push' && github.ref_type == 'tag'"
+    assert hub_job["needs"] == ["gate", "release-tag"]
+    hub_step = next(s for s in hub_job["steps"] if "Move :als-hub-dev" in s.get("name", ""))
     assert "--variant als-hub-dev" in hub_step["run"] and "--rollback false" in hub_step["run"]
     prod_run = "\n".join(s.get("run", "") for s in publish["jobs"]["publish-als-prod"]["steps"])
     assert "-n release-publication" in prod_run

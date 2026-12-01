@@ -8,7 +8,7 @@
 #       gate -> candidate (build-app.yml called with publish_candidate=true: the three images
 #       are built, checked and saved in this same run) -> publish (environment ghcr-publish:
 #       push the tested bytes as immutable sha-<40-hex commit>-<variant> tags, then move :local
-#       and :als-dev to the new digests; :als-hub-dev moves only in the release-tag job) -> publish-als-prod (environment ghcr-als-prod: move
+#       and :als-dev to the new digests; :als-hub-dev moves only on a release tag, in release-hub-channel) -> publish-als-prod (environment ghcr-als-prod: move
 #       :als-prod to the same run's als-prod digest). All three channels follow every merge to
 #       main; there is no dev-before-prod rule and no manual production promotion step (D2.1,
 #       D2.3). This is the only path that builds or pushes image layers.
@@ -354,6 +354,50 @@ jobs:
           python3 scripts/ci/release_tag.py --repository "$IMAGE_REPOSITORY" --commit "$commit" --semver "$SEMVER" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --actor "$GITHUB_ACTOR" \
             --out release/release-tags.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Log out
+        if: always()
+        run: docker logout ghcr.io
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: release-tags
+          path: release/
+          retention-days: 90
+          if-no-files-found: error
+
+  release-hub-channel:
+    name: Release tag, move :als-hub-dev to the released als-hub-dev digest (re-tag, no build)
+    needs: [gate, release-tag]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ghcr-publish
+    concurrency:
+      group: publish-image-ghcr
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    env:
+      IMAGE_REPOSITORY: ${{ needs.gate.outputs.image_repository }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: O06 still approved
+        env:
+          O06_APPROVED: ${{ vars.O06_APPROVED }}
+        run: test "$O06_APPROVED" = "true"
+      - name: Download this run's release record
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n release-tags -D release
+      - name: Log in to ghcr.io with the job token
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
       - name: Move :als-hub-dev to the released digest (release tags only; re-tag, no rebuild)
         env:
           SEMVER: ${{ needs.gate.outputs.semver }}
@@ -364,16 +408,10 @@ jobs:
           python3 scripts/ci/promote_channel.py --repository "$IMAGE_REPOSITORY" --variant als-hub-dev \
             --digest "$digest" --rollback false --reason "release $SEMVER" --actor "$GITHUB_ACTOR" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            --out "release/channel-als-hub-dev.json" | tee -a "$GITHUB_STEP_SUMMARY"
+            --out promotion/channel-als-hub-dev.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Log out
         if: always()
         run: docker logout ghcr.io
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
-        with:
-          name: release-tags
-          path: release/
-          retention-days: 90
-          if-no-files-found: error
 
   promote:
     name: Dispatch, move :local, :als-dev or :als-hub-dev to a published digest (promote or rollback)
