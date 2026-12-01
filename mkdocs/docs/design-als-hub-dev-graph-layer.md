@@ -1,5 +1,11 @@
 # Report only: a version-aware Tiled graph layer (0.2.18 and 0.2.21) for `als-hub-dev` (2026-11-30)
 
+> **Superseded 2026-12-01.** The owner decided to target Tiled 0.2.21 only. `PINNED_TILED_VERSION`, the `tiled-server`
+> pixi environment and the Dockerfile assertions are now 0.2.21; there is no 0.2.18 dialect, no `HUB_TILED_VERSIONS`, and the
+> managed server compiles tags into its catalog database. Sections 2 and 4 below describe the dual-version plan and the
+> temporary 0.2.18 hub path and are kept as a record. Section 3 (what changed in 0.2.21) is still accurate. The `*_0218`
+> fact tests were re-checked on 0.2.21 and renamed; P6 reversed (an access-tag change on update now takes effect).
+
 Follows `design-als-hub-dev.md`, section 2. Nothing here is built. No pin constant, `Dockerfile`, `pixi.toml` or lock is
 changed or proposed for change. The probes below ran against Tiled 0.2.21 and 0.2.18 started from the hub's own
 `config/tiled/config.yml`; the free-model rule did not come into play (0 model calls).
