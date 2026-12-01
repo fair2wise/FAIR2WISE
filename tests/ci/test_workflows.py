@@ -654,7 +654,7 @@ def test_full_suite_is_gated_by_compare_known_failures_not_hidden(forge_ci: Dict
     gate = next(s for s in job["steps"] if s.get("name", "").startswith("Compare with the known-failure set"))
     assert names.index(full["name"]) < names.index(gate["name"])
     assert "--junitxml=full.xml" in full["run"]
-    assert '-m "not slow"' in full["run"] and "-p scripts.ci.pytest_shard" in full["run"] and "PYTHONPATH" not in full["run"]
+    assert '-m "not slow and not docling"' in full["run"] and "-p scripts.ci.pytest_shard" in full["run"] and "PYTHONPATH" not in full["run"]
     assert 'test -s full.xml || exit "$status"' in full["run"], "a run that produced no report fails outright"
     assert gate["run"] == (
         "python scripts/ci/compare_known_failures.py full.xml docs/migration/reviews/H0/known_failures.json"
