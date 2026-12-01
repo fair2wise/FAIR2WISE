@@ -1,0 +1,3427 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Architecture, development, API, and operations guide for FAIR2WISE">
+      
+      
+        <meta name="author" content="FAIR2WISE contributors">
+      
+      
+        <link rel="canonical" href="https://matesuu.github.io/FAIRtoWISE-FORUM-AI/design-supporting-passages/">
+      
+      
+        <link rel="prev" href="../design-manual-pdf-flow/">
+      
+      
+        <link rel="next" href="../design-tier3-2026-11/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Design: supporting passages - FAIR2WISE Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="cyan">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#design-supporting-passages-for-every-term-and-relationship" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="FAIR2WISE Documentation" class="md-header__button md-logo" aria-label="FAIR2WISE Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            FAIR2WISE Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Design: supporting passages
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="cyan"  aria-label="Use dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Use dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="blue" data-md-color-accent="cyan"  aria-label="Use light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Use light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/matesuu/FAIRtoWISE-FORUM-AI" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    matesuu/FAIRtoWISE-FORUM-AI
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../getting-started/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Getting started
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../tutorials/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../current-architecture/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Architecture
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../agent-api/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Services
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../contributing/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Development
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../deployment/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Operations
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../about/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  About
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="FAIR2WISE Documentation" class="md-nav__button md-logo" aria-label="FAIR2WISE Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    FAIR2WISE Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/matesuu/FAIRtoWISE-FORUM-AI" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    matesuu/FAIRtoWISE-FORUM-AI
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tutorials/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    End-to-end workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../current-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Current architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    System architecture (legacy stack)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../schemas/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LinkML schemas
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-schema-generation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: schema generation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-manual-pdf-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: manual PDF flow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: supporting passages
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: supporting passages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#where-we-are" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where we are
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-requirement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        a. Requirement
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#b-grounding" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        b. Grounding
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#quality-rules-what-a-passage-is" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quality rules (what a passage is)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-tolerant-locator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The tolerant locator
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#c-merging" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        c. Merging
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#relationship-evidence-located-only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Relationship evidence (located only)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#d-coverage-per-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        d. Coverage per run
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#e-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        e. Tests
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#f-recovery-for-existing-kgs-no-model-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        f. Recovery for existing KGs (no model calls)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#aliases-other-names-a-paper-gives-a-term" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Aliases (other names a paper gives a term)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#per-paper-note-for-older-kgs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Per-paper note for older KGs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#g-privacy-and-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        g. Privacy and limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#h-data-changes-and-deployment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        h. Data changes and deployment
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#effort-and-commit-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Effort and commit order
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#table-heavy-and-scanned-papers-measured-2026-11-25-proposals-not-built" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Table-heavy and scanned papers (measured 2026-11-25, proposals not built)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tiled-property-size-measured-2026-11-26-local-throwaway-tiled-0218" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tiled property size: measured (2026-11-26, local throwaway Tiled 0.2.18)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-verified" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Not verified
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-tier3-2026-11/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: Tier 3 proposals (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-neutral-judge-prompts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: domain-neutral judge prompts (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../core_model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Core data model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../provenance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data provenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agent-workflow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent workflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../term-extraction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Terminology extraction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../knowledge-graph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Knowledge graph
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Retrieval and RAG
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Services
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Services
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agent-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_2" id="__nav_5_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web UI
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Web UI
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../frontend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-user-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-knowledge-graph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Knowledge graph UI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Library and Harvester
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-extraction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extraction tab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operations tab, CLI and SDK
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-approvals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pending Approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UI architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent API integration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development and testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../splash-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Splash Links
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../graphql-cookbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    GraphQL cookbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributor guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scripts and entry points
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ci/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../break-log/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Break log (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../break-report-2026-11/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Break report (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security-review-2026-11/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security review (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../repository-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../legacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Operations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fresh-machine deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../local-image/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The :local image, end to end
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../standalone-install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Standalone install (scoping plan)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cluster-image/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The :cluster image (Kubernetes)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Local and Docker operation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../observability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Observability (OpenTelemetry, Jaeger)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../release/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release and maintenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../nersc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    NERSC and remote extraction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../about/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#where-we-are" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where we are
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-requirement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        a. Requirement
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#b-grounding" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        b. Grounding
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#quality-rules-what-a-passage-is" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quality rules (what a passage is)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-tolerant-locator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The tolerant locator
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#c-merging" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        c. Merging
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#relationship-evidence-located-only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Relationship evidence (located only)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#d-coverage-per-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        d. Coverage per run
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#e-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        e. Tests
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#f-recovery-for-existing-kgs-no-model-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        f. Recovery for existing KGs (no model calls)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#aliases-other-names-a-paper-gives-a-term" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Aliases (other names a paper gives a term)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#per-paper-note-for-older-kgs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Per-paper note for older KGs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#g-privacy-and-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        g. Privacy and limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#h-data-changes-and-deployment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        h. Data changes and deployment
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#effort-and-commit-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Effort and commit order
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#table-heavy-and-scanned-papers-measured-2026-11-25-proposals-not-built" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Table-heavy and scanned papers (measured 2026-11-25, proposals not built)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tiled-property-size-measured-2026-11-26-local-throwaway-tiled-0218" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tiled property size: measured (2026-11-26, local throwaway Tiled 0.2.18)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-verified" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Not verified
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/matesuu/FAIRtoWISE-FORUM-AI/edit/main/mkdocs/docs/design-supporting-passages.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="design-supporting-passages-for-every-term-and-relationship">Design: supporting passages for every term and relationship<a class="headerlink" href="#design-supporting-passages-for-every-term-and-relationship" title="Permanent link">&para;</a></h1>
+<p>Status (2026-11-24): built on branch <code>passages</code>: the locator and quality rules, grounding at extraction time (b), per-run
+coverage counters and the manifest <code>passages</code> block (d), and the recovery job with its route, button, run-view coverage and
+the per-paper note (f), and relationship evidence, located only (the relationship evidence section; owner decision
+2026-11-24: the extraction prompt is NOT changed). Not built: the deterministic 3-paper extraction suite test with
+thresholds (e; the real-path and counters tests cover grounding and coverage) and the optional second model pass for
+relations without evidence. The two fixes
+earlier on <code>forge_merge</code> (page context survives the tool threads, a missing page never discards a passage; the
+extracted-bundle KG build keeps the passages of a node that already existed) stay. Measurements come from the real RSoXS papers in <code>papers/</code> (334 PDFs,
+6,229 pages) and the shipped terms file; items not verified are marked.</p>
+<h2 id="where-we-are">Where we are<a class="headerlink" href="#where-we-are" title="Permanent link">&para;</a></h2>
+<p>Status 2026-11-26: steps 1 to 7 of the plan are on <code>forge_merge</code> (locator and rules, grounding, located-only relation evidence,
+coverage counters and the Extract page block, the recovery job with its button, the deterministic real-extraction suite test
+with the 90/50/80 rules (totals at 90% and 50%, a floor of 80% per paper) in <code>tests/extraction/test_passage_suite_thresholds.py</code>, these docs). Since then: aliases, the
+table_row kind, short factual clauses, OCR-tolerant quotes, pages without a text layer, and the searched-and-empty record of
+the recovery job (<code>recovery_state.json</code> per bundle, keyed by the paper's sha256 and the rules' revision). The measurements
+below are the ones the plan started from.</p>
+<table>
+<thead>
+<tr>
+<th>Fact</th>
+<th>Measurement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Shipped terms with a passage (<code>extracted_terms_rsoxs_v1.json</code>)</td>
+<td>917 of 24,681 (3.7%); the legacy extractor's <code>aug21_*</code> files: 100%</td>
+</tr>
+<tr>
+<td>Model gave a <code>context</code> sentence (tool path, real <code>lbl/cborg-chat</code>, 44 calls)</td>
+<td>37 (84%)</td>
+</tr>
+<tr>
+<td>Existing passages found verbatim on the claimed page (normalised whitespace/case)</td>
+<td>1,221 of 1,636 (74.6%); with the tolerant locator 1,600 (97.8%); not grounded 36 (2.2%)</td>
+</tr>
+<tr>
+<td>Passages that are the <code>text[:500]</code> fallback (exactly 500 chars) / header-like / do not contain the term</td>
+<td>213 (13%) / 139 (8.5%) / 236 (14%)</td>
+</tr>
+<tr>
+<td>Passage length</td>
+<td>median 203 chars; only about 54% inside 120-400</td>
+</tr>
+<tr>
+<td>Relations with evidence (<code>has_evidence</code>)</td>
+<td>0 of 82,195: the prompt never asks for it and the tool has no field</td>
+</tr>
+<tr>
+<td>Term names found in their own source papers (2,000-term sample)</td>
+<td>90.5% exact, 91.9% with abbreviation/hyphen variants</td>
+</tr>
+<tr>
+<td>Terms with a known page</td>
+<td>917 of 24,681; on the pilot the same: recovery cannot rely on pages</td>
+</tr>
+<tr>
+<td>Page text after extraction</td>
+<td>not kept anywhere; re-read from the PDF: 29 ms per page, deterministic, no scanned paper in the corpus</td>
+</tr>
+</tbody>
+</table>
+<h2 id="a-requirement">a. Requirement<a class="headerlink" href="#a-requirement" title="Permanent link">&para;</a></h2>
+<p>Every extracted term and every relationship carries at least one supporting passage from the paper it was extracted
+from, stored with the paper's file name and sha256 (from the bundle manifest) and, where known, the page. A passage is
+one of two kinds: <strong>quoted</strong> (the model's sentence, verified in the source) or <strong>located</strong> (found by searching the
+source for the term's mention). Both kinds are stored the same way; the kind is recorded.</p>
+<h2 id="b-grounding">b. Grounding<a class="headerlink" href="#b-grounding" title="Permanent link">&para;</a></h2>
+<p>A passage is kept only if the tolerant locator (next section) finds it in the extracted text of the named paper:
+exact after whitespace normalisation, else the squash match (case, hyphenation, line breaks, dashes, ligatures,
+Greek letters, sub/superscripts). A model sentence that is not found is rejected, counted (<code>passages_rejected</code>,
+per paper) and never stored. The page is the page where it was found, not the page the model claimed, when they differ.
+If the model gave no sentence, or its sentence was rejected, the term's mention is located in the page it came from
+(then the paper's other pages) and the surrounding sentence is stored as <code>located</code>. If no mention is found, nothing
+is stored and the term is counted as uncovered. The <code>text[:500]</code> fallback and the first-sentence-by-punctuation rule
+of <code>_context_for_term</code> are removed.</p>
+<h2 id="quality-rules-what-a-passage-is">Quality rules (what a passage is)<a class="headerlink" href="#quality-rules-what-a-passage-is" title="Permanent link">&para;</a></h2>
+<p>Candidate sentences are computed once per page (the verdicts are term-independent and cached):</p>
+<ol>
+<li>Sentence boundaries: <code>[.!?]</code> followed by space and a capital, bracket or digit; <code>et al.</code>, <code>Fig.</code>, <code>Eq.</code>, <code>e.g.</code>,
+   <code>i.e.</code> and single initials do not end a sentence; a line break inside a sentence is a space; <code>x-\ny</code> is dehyphenated
+   for display, with offsets kept into the page text.</li>
+<li>Rejected: anything in or after the <code>References</code> heading; header, title, affiliation and boilerplate lines
+   (by shape, not by a bare institution word: e-mail or URL or DOI, author markers, long comma lists, a verbless
+   fragment of institution names or a postal address, copyright/received/accepted/license, journal name lines; a complete
+   sentence with a verb that names a national laboratory or facility is kept); citation entries (year + volume + page range, author-initial lists); equations and fragments (fewer than 5
+   alphabetic words, under 55% letters, more than 6 math symbols); sentences without a capital, bracket or digit at the
+   start or without final punctuation; figure captions (a paragraph starting <code>Fig.</code>/<code>Figure N</code> or with panel letters);
+   page-number-only lines.</li>
+<li>Accepted: a sentence that passes and contains the located mention. Shorter than 120 chars: extended with the next
+   sentence when that one passes and the total stays at or under 400. Longer than 400: a clause window of at most 400
+   chars around the mention (proposed, not prototyped) rather than rejection.</li>
+<li>Ranking when several qualify: 120-300 chars first, then sentences with definition words (<code>is</code>, <code>are</code>, <code>defined</code>,
+   <code>refers</code>, <code>called</code>, <code>known as</code>, <code>used</code>, <code>measured</code>), then the mention nearest the sentence start, then the earlier
+   page. The best passage is stored <strong>first</strong>, because the per-paper disclosure caps cut in stored order.</li>
+</ol>
+<p>Examples from a real 10-page paper (<code>10.1038_s41467-020-14549-w.pdf</code>), text as the extractor sees it:</p>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>organic photovoltaics</td>
+<td>accepted, p2 (181 chars): "Appropriately selected D:A combinations have enabled high performance in organic electronic devices such as organic photovoltaics (OPVs) ..."</td>
+</tr>
+<tr>
+<td>GIWAXS</td>
+<td>accepted, p8 (214 chars)</td>
+</tr>
+<tr>
+<td>RSoXS</td>
+<td>accepted, p8: matched the paper's "R-SoXS"; two sentences joined because the first is 91 chars (280 total)</td>
+</tr>
+<tr>
+<td>polymer-fullerene</td>
+<td>accepted, p6 (262 chars): matched "polymer:fullerene"</td>
+</tr>
+<tr>
+<td>EL measurement / EL measurements</td>
+<td>same passage, p7 (plural tolerated)</td>
+</tr>
+<tr>
+<td>grazing-incidence wide-angle X-ray scattering (GIWAXS)</td>
+<td>rejected: the long form occurs only in two sentences over 400 chars (this is why the clause window is proposed)</td>
+</tr>
+<tr>
+<td>PCBM, nanostructure, polymer blend, thin film</td>
+<td>rejected: found only in the reference list</td>
+</tr>
+<tr>
+<td>Nature Communications</td>
+<td>rejected: 13 header/boilerplate and 7 reference hits</td>
+</tr>
+<tr>
+<td>synchrotron</td>
+<td>accepted, p7: the Methods sentence "GIWAXS measurements were performed at the 11-BM ... beamline of the National Synchrotron Light Source II" (the earlier <code>National</code> word rule rejected it; owner decision 2026-11-24); 2 further hits in the reference list are rejected</td>
+</tr>
+<tr>
+<td>P3HT:PCBM, CH4, denoising diffusion probabilistic model (DDPM)</td>
+<td>not found in this paper (correct: nothing invented)</td>
+</tr>
+</tbody>
+</table>
+<p>Known false accepts of the prototype: figure-caption sentences and Methods boilerplate ("The solid and dashed black
+lines are fits ...", an instrument description). The caption rule above and an optional Methods-section exclusion are
+proposed for the build.</p>
+<h2 id="the-tolerant-locator">The tolerant locator<a class="headerlink" href="#the-tolerant-locator" title="Permanent link">&para;</a></h2>
+<p>One pure function, used at extraction time (to verify or replace the model's sentence) and by the recovery job, so
+both behave the same: <code>locate(page_text, term, *, abbr_defined=None) -&gt; [Span(start, end, sentence_start,
+sentence_end, form)]</code>.</p>
+<ol>
+<li>Squash the page and the term: Greek letters to names (<code>α</code> to <code>alpha</code>), NFKC (ligatures, sub/superscripts, fullwidth),
+   lower case, keep only letters and digits, with a map from squashed index to original offset. Whitespace, line
+   breaks, hyphens, dashes, underscores, soft hyphens and brackets are thereby ignored.</li>
+<li>Substring-find the squashed term; accept only when the original character before the span and after it (after an
+   optional plural tail <code>s</code>, <code>es</code>, <code>'s</code>) is not alphanumeric.</li>
+<li>A term of fewer than 3 alphanumeric characters (<code>D2</code>) needs a case-sensitive whole-token match.</li>
+<li><code>long form (ABBR)</code> is split: the long form is matched; the abbreviation alone counts only where the paper itself
+   defines it (<code>(ABBR)</code> next to a long-form hit on that page, or <code>abbr_defined</code> from paper-level knowledge).</li>
+<li>Sentence spans as in the quality rules.</li>
+</ol>
+<p>Measured on the prototype: squash plus sentences for 10 pages 0.10 s once; locate 2,000 terms over 10 pages 2.0 s
+(0.1 ms per term-page); with the per-page sentence verdicts cached, ranking adds little. Not verified: false-positive
+rate of short acronyms across the whole corpus (33-term probe only).</p>
+<h2 id="c-merging">c. Merging<a class="headerlink" href="#c-merging" title="Permanent link">&para;</a></h2>
+<p>When a term is found again (same paper or another), passages are unioned per paper and de-duplicated by (paper, page,
+text) at every step: the term store (done), the KG build of a bundle (done, <code>merge_existing</code>), continuation and
+re-extraction. Nothing is overwritten; the caps apply when a node is shown, not when it is stored. The same for
+relationships: evidence sentences are unioned by (paper, page, text) on the edge; the edge de-duplication by
+(subject, predicate, object) keeps the union of evidence, not the first edge's.</p>
+<h2 id="relationship-evidence-located-only">Relationship evidence (located only)<a class="headerlink" href="#relationship-evidence-located-only" title="Permanent link">&para;</a></h2>
+<p><strong>Decision (owner, 2026-11-24): evidence is located, never asked of the model; the extraction prompt is not changed.</strong> A
+prompt variant that asked the model for one evidence sentence per relation was measured and rejected.</p>
+<p><em>The measurement</em> (one run, arm A the unchanged prompt run once, arm B the prompt with the extra bullet; free model
+<code>lbl/cborg-chat</code>, two papers of 10 and 17 pages, 55 model calls against a cap of 60): relations passed to <code>register_term</code>
+fell by 31% (612 to 421; 485 to 343 distinct), model requests rose by 27% (189 to 241); 89% of arm B's relations carried an
+evidence sentence that could be located on the page, but only 41% of the evidence named both endpoints, 32% repeated the
+term's own context sentence, and the ceiling (the two endpoints co-occurring in one sentence of any page) was about 58%.
+It costs relations and still mostly returns sentences that do not state the relation, so the prompt stays as it is.</p>
+<p><em>What is built.</em> For each relation (subject, predicate, object) of a term the shared locator (<code>passages.locate</code>: squash
+rules, plural tail, short terms, <code>(ABBR)</code> where the paper defines it) searches the source paper's pages for every sentence
+that names <strong>both</strong> endpoints, or two adjacent sentences of one page that name one each (never when a sentence already
+names both), and the same quality rules as for term passages apply (references, headers by shape, captions, fragments,
+length; a sentence over 400 characters gives a clause window that must hold both mentions). A sentence that names only one
+endpoint is not evidence, and the term's own context sentence counts only when it names both. Ranking: one-sentence
+evidence before two-sentence windows, then 120-300 characters, definition words, mention nearest the sentence start, earlier
+page. Every such sentence is kept, unioned and de-duplicated by (paper, page, text), with <strong>no cap</strong> in storage (caps apply
+only when evidence is displayed). No model call.</p>
+<ul>
+<li><strong>Where.</strong> At extraction time, after a term's relations are validated (<code>ToolState.attach_relation_evidence</code>, and the JSON
+  fallback of the Orchestrator), using the paper's pages the tool already holds; and in the recovery job <code>library_passages</code>
+  for existing KGs (the hook <code>recover_relation_evidence</code> is now real), per paper, pages read once, a relation that already has
+  located evidence from the paper is left alone (idempotent), written atomically and resumable like the term part.</li>
+<li><strong>Storage.</strong> <code>RelationRecord.evidence</code> entries are strings (older files) or mappings <code>{text, source_paper, page, kind:
+  "located", verified: true}</code>. A string reads as <code>{text, kind: "unknown"}</code>: nothing is known about its paper, page or how it
+  was found. A relation without evidence keeps its exact old shape (no <code>evidence</code> key). The store unions the evidence of a
+  repeated relation instead of dropping it.</li>
+<li><strong>Edges.</strong> The KG edge gains <code>evidence</code> (the mappings) beside the unchanged <code>has_evidence</code>, which is the text of the best
+  (first) entry when there are mappings and the <code>"; "</code> join of the strings otherwise. A repeated edge keeps the union in the
+  bundle (opt-in merge) build. <code>kg_to_terms</code> reads <code>evidence</code> first and falls back to splitting <code>has_evidence</code>. The frozen
+  default build is byte-identical for inputs without evidence (<code>docs/migration/json_kg_contract.md</code> 2.6b).</li>
+<li><strong>Display.</strong> The single-node record carries <code>extra_fields.relationship_evidence</code> (per relationship <code>evidence_count</code>,
+  and the bounded sentences only with <code>F2W_DISCLOSE_SNIPPETS=1</code>, same caps and scrub as node passages). There is no edge
+  detail screen, so the node card shows the evidence under each relationship of its relationship list.</li>
+<li><strong>Coverage.</strong> Per paper and in total: <code>relations</code>, <code>relations_with_evidence</code>, <code>evidence_sentences</code>, <code>relations_without</code>
+  (counted once per relation and paper) in the run summary, the terms file metadata, the manifest <code>passages</code> block and the
+  recovery result; one info line per paper and a WARNING below 50% of the paper's relations.</li>
+<li>Coverage for relations is well below that for terms (both ends must be found in one place, and a relation inferred across
+  pages has no sentence). It is reported, not hidden.</li>
+</ul>
+<p><em>Real-data coverage</em> (no model call; <code>relcov.py</code> in the session scratchpad; the logic is the one the job runs):</p>
+<table>
+<thead>
+<tr>
+<th>Set</th>
+<th>Relations</th>
+<th>With a sentence naming both ends</th>
+<th>Sentences stored</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The two measured papers (10 and 17 pages), relations of arm A, distinct per paper</td>
+<td>469</td>
+<td>208 (44.3%)</td>
+<td>531</td>
+<td>0.2 s per paper</td>
+</tr>
+<tr>
+<td>10 papers of <code>papers/</code>, relations of the shipped <code>extracted_terms_rsoxs_v1.json</code> terms that cite them</td>
+<td>69,453</td>
+<td>8,255 (11.9%)</td>
+<td>19,882</td>
+<td>106 s in all, 10.6 s per paper (31 to 110 pages, 3,500 to 11,000 relations each)</td>
+</tr>
+</tbody>
+</table>
+<p>The second set is a lower bound: the shipped terms carry the relations of every paper that mentioned the term, so most of a
+term's relations do not belong to the paper being searched (the object name is absent in 44,049 of the 61,198 without), and
+the first set is the honest one. Why the 261 relations of the first set have no sentence: object name not found 60 and
+subject name not found 42 (alias or paraphrase), neither found 18; both named on one page but never in one or two adjacent
+sentences 67, on different pages 12; two adjacent sentences over 400 characters 17; only in a figure caption 13, a sentence
+rejected for a missing final punctuation 15 or a header shape 8, the reference list 3, one table fragment, 3 sentences over
+400 characters with the endpoints too far apart. Examples (relation, why): <code>J61:m-ITIC bulk heterojunction</code> -&gt; <code>J61</code>
+(subject written another way in the paper); <code>power conversion efficiency</code> -&gt; <code>approached 10% in highly efficient OPV devices</code>
+(the object is a clause, never a name in the text); <code>selective excitation wavelength</code> -&gt; <code>S1 excited state</code> (neither is
+named as such); <code>FRET</code> -&gt; <code>organic solar cells</code> (only in the reference list); <code>electron-only device</code> -&gt; <code>DIO</code> and
+<code>electron-only device</code> -&gt; <code>disorder energy</code> (only in figure captions); <code>WAXS</code> -&gt; <code>coherence length</code> and <code>aggregation</code> -&gt;
+<code>PTB7:PC71BM blend</code> (same page, different sentences); <code>temperature-dependent mobility</code> -&gt; <code>transistor configuration</code> (two
+adjacent sentences, 400 characters exceeded); <code>PTB7:PC71BM blend</code> -&gt; <code>PTB7</code> and <code>DIO</code> -&gt; <code>organic photovoltaics</code> (only in
+a sentence cut by a page break or a line without final punctuation). The <code>tomo_test</code> and <code>scattering_test</code> bundles exist on
+the pilot only and are to be measured there through the recovery job.</p>
+<p><em>Optional second pass (not built).</em> If located coverage turns out too low, a separate model pass can ask for evidence only for
+the relations that have none, so it cannot reduce what the main extraction produces (the measured failure of the prompt
+change). It would reuse the same grounding: a returned sentence is kept only when the locator finds it in the paper and it
+names both endpoints.</p>
+<h2 id="d-coverage-per-run">d. Coverage per run<a class="headerlink" href="#d-coverage-per-run" title="Permanent link">&para;</a></h2>
+<p>Counters added to the run summary (ints ride through the existing <code>counters</code> channel; per-paper figures through the
+per-paper unit result): <code>terms_total</code>, <code>terms_with_passage</code>, <code>relations_total</code>, <code>relations_with_passage</code>,
+<code>passages_quoted</code>, <code>passages_located</code>, <code>passages_rejected_not_found</code>, and per paper the same four counts. Shown on the
+Extract page's run view (next to KG growth) and as one plain log line per paper plus a summary line. <strong>Warning
+rules (built; the owner's 90/50/80, as clarified 2026-11-30):</strong> a warning when fewer than 90% of the run's terms have a
+passage, or fewer than 50% of its relations have a sentence naming both ends, or ANY PAPER has fewer than 80% of its own
+terms with a passage (the per-paper floor). The run totals are judged once at the end of the run; the floor is logged as each
+paper ends; the Extract page shows the three as separate lines. The figures above justify 90% for
+terms (90.5% of names are findable, 84% of model calls carry a sentence, and the located fallback covers most of the
+rest), the relation figure is a first guess to revisit after the first real runs. The same counts are written into the
+bundle manifest (<code>passages</code> block) so a KG's coverage is visible later.</p>
+<h2 id="e-tests">e. Tests<a class="headerlink" href="#e-tests" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Real extraction in the suite: the real <code>Orchestrator</code> and LangGraph tool loop with a scripted model (the seam used by
+  <code>tests/extraction/test_passage_capture_real_path.py</code>) over a generated 3-paper PDF set with known sentences; the test
+  fails when term coverage is below 90% or relation coverage below 50% in total, when any paper is below 80% of its own
+  terms, or when any stored passage is not found in its page (a unit test pins the three rules at their limits).</li>
+<li>Unit tests: locator (every variant above, plus the short-acronym and <code>(ABBR)</code> rules), quality rules on the real-paper
+  examples, grounding (a rejected model sentence is counted and not stored; a located fallback is marked <code>located</code>),
+  merging at store and build (counts before and after, per paper), relation evidence round trip through
+  <code>kg_to_terms</code>.</li>
+</ul>
+<h2 id="f-recovery-for-existing-kgs-no-model-calls">f. Recovery for existing KGs (no model calls)<a class="headerlink" href="#f-recovery-for-existing-kgs-no-model-calls" title="Permanent link">&para;</a></h2>
+<p><strong>Built.</strong> A worker job <code>library_passages</code> (capability <code>library.extract</code>, <code>:local</code> only; module
+<code>app/modules/library/passages_job.py</code>, route <code>POST /v1/library/kgs/{name}/passages</code>, policy V99). For one bundle, under the
+bundle lock (the extraction lock: a running extraction or a second recovery of the bundle refuses the start with a typed
+error), one unit of work per source paper cited by the bundle's terms, so progress, cancel and resume work as for an
+extraction:</p>
+<ol>
+<li>The paper is found in the library by file name. A name two files share is settled by the manifest's sha256 of the
+   extracted bytes; if that does not settle it the paper is reported <code>ambiguous_name</code> and skipped, never guessed. A name
+   not in the library is <code>missing</code>, a PDF with fewer than 20 words of text <code>no_text_layer</code>, one that cannot be opened
+   <code>unreadable</code>; each is reported per paper.</li>
+<li>Every page is read once (<code>passages.page_texts</code>, the extractor's reader) and the locator and quality rules run over the pages
+   for all of the paper's terms (<code>passages.best_passages</code>; never all pages of all papers per term). A term that has no passage
+   from this paper gets up to 2 passages, appended as <code>kind: located</code>, <code>verified: true</code>. Existing passages are never changed
+   or reordered; the union key is (paper, page, text). A term that has passages from another paper but none from this one is
+   searched too, because the per-paper note and the manifest coverage are per paper.</li>
+<li><code>terms.json</code> is rewritten after each paper and <code>kg.json</code> is rebuilt once at the end (also after a cancel), both through a
+   temporary file next to the target and an atomic rename, so a failure leaves the old files; a rebuild that fails leaves
+   the old KG and the next run only has to rebuild. Terms written before a kill are kept; a resumed job skips the papers
+   that were finished.</li>
+<li>The manifest gains a <code>passages[&lt;file name&gt;]</code> entry per processed paper (absolute counts when the KG had no entry, otherwise
+   <code>located</code> and <code>with_passage</code> added and <code>uncovered</code> lowered) and a <code>recovery</code> block (last run, counts). That entry is what
+   removes the per-paper "no supporting text was recorded" note on the node card; a paper skipped for a reason has no entry
+   and keeps the note.</li>
+<li>Idempotent: a second run adds nothing and says so (no file is rewritten when nothing was added).</li>
+</ol>
+<p>The result is the unit results of the job, shown by <code>GET /v1/jobs/{id}/progress</code> as <code>summary.recovery</code> (<code>total</code> and per-paper
+<code>{terms, with_passage_before, located_added, newly_covered, still_uncovered}</code> or <code>{reason, text}</code>), and as the coverage block
+of the Extract page. Relations are processed too (see the relationship evidence section): per paper the result adds
+<code>relations</code>, <code>relations_with_evidence_before</code>, <code>evidence_added</code>, <code>relations_newly_covered</code> and <code>relations_still_without</code>.</p>
+<p><strong>Cost, measured on this machine</strong> (6 real papers of <code>papers/</code>, copied; 2,296 terms of the shipped RSoXS terms file that cite
+them, 2,497 term-paper pairs, 6 to 36 pages each). Terms only (before relation evidence): 8.5 s for the whole job (1.4 s per
+paper). With relation evidence, on the same data (the shipped terms carry tens of thousands of corpus-merged relations,
+so this is a worst case): 40.3 s, 6.7 s per paper, PDF read, locate and rewrite of <code>terms.json</code> included; the second run,
+which adds nothing, 29.4 s (the relations without a sentence are searched again; the terms are not). Located term passages:
+1,912 of the 2,497 term-paper pairs (76.6%; 1,910 with the earlier institution-word rule: 22 candidate sentences of these
+six papers, every one a complete sentence with a verb, such as "A new in-vacuum spectrometer has been installed on beamline
+X1A2 at the NSLS, Brookhaven National Laboratory.", were rejected as affiliations; only 2 term-paper pairs depended on
+them); the rest are terms whose name does not appear in the paper in a sentence that passes the quality rules (the earlier
+estimate of about 90% counted any mention, including headers, references and fragments).</p>
+<p><strong>Why the other 23% are not located</strong> (the same six papers, 2,497 term-paper pairs, measured by running the locator and the
+quality rules on every mention; each pair is counted once under the cause closest to acceptance: length, then fragment,
+caption, header, references; script: <code>causes.py</code> in the session scratchpad, no model call):</p>
+<table>
+<thead>
+<tr>
+<th>Cause</th>
+<th>Old rule (<code>National</code>/institution words)</th>
+<th>Shape rule (now)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Located</td>
+<td>1,910 (76.5%)</td>
+<td>1,912 (76.6%)</td>
+</tr>
+<tr>
+<td>(a) name not found on any page</td>
+<td>122</td>
+<td>122</td>
+</tr>
+<tr>
+<td>(b) found only in the reference list</td>
+<td>232</td>
+<td>232</td>
+</tr>
+<tr>
+<td>(c) found only in header, affiliation or boilerplate lines</td>
+<td>43</td>
+<td>39</td>
+</tr>
+<tr>
+<td>(d) found only in figure captions</td>
+<td>36</td>
+<td>36</td>
+</tr>
+<tr>
+<td>(e) found only in sentences rejected as fragments, equations, table text or mid-sentence cuts (no final punctuation 48, equation or fragment 47, starts mid-sentence 30, citation entry 1)</td>
+<td>125</td>
+<td>126</td>
+</tr>
+<tr>
+<td>(f) found only in sentences that stay under 120 characters even extended</td>
+<td>29</td>
+<td>30</td>
+</tr>
+<tr>
+<td>(g) no text layer or unreadable</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>(h) anything else</td>
+<td>0</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>The <code>National</code> rule is almost no part of it: only 2 pairs became located because of the change (22 candidate sentences of
+these papers, all with a verb, were rejected as affiliations before; most belong to terms that were located elsewhere). The
+largest groups are the reference list (9.3%: terms whose only appearance is in a citation title), names not found (4.9%) and
+fragments (5.0%). The 122 pairs of (a) split, by a rough check of the words of the name against the paper, into 18 where the
+model wrote <code>long form (ABBR)</code> and the paper has only the abbreviation (<code>gate voltage (VGS)</code>, <code>short-circuit current density
+(JSC)</code>, <code>internal charge transfer (ICT)</code>: the locator counts an abbreviation only where the paper defines it, so these would
+need paper-level knowledge), 91 where every word of the name is in the paper but not adjacent or in another form (<code>thermal
+annealing</code>, <code>e-beam evaporation</code>, <code>Ultraviolet-visible (UV-Vis) spectroscopy</code>, <code>fluorine (F)</code>: word order, inflection,
+paraphrase), 6 where only some words are present (<code>threshold voltage</code>, <code>silicon nitride membranes</code>, <code>SmCTB phase</code>,
+<code>glassy posaconazole small molecule films</code>) and 7 where no word of the name is (<code>Curing</code>, <code>passivation</code>, <code>Posaconazole</code>:
+the model's own wording or a name the paper writes another way). Stems of words were compared crudely, so the split is
+indicative; the total of (a) is exact.</p>
+<p><strong>What it cannot recover:</strong> terms the model rewrote (<code>electron-doped high-temperature superconductor</code>, LaTeX names, <code>1/C2-V
+Mott-Schottky plots</code>), scanned PDFs without a text layer (reported as such), papers no longer in the library or whose name is
+ambiguous (reported), terms whose only mentions are in headers, references or figure captions, and relations whose two
+ends never share a sentence or two adjacent sentences (relations). A mention in a sentence over 400 characters is stored as a
+clause window, not the full sentence.</p>
+<p>Started from the Extract page: a <strong>Find supporting text</strong> button on the existing-KG picker, with progress per paper, cancel
+and the coverage block at the end.</p>
+<h2 id="aliases-other-names-a-paper-gives-a-term">Aliases (other names a paper gives a term)<a class="headerlink" href="#aliases-other-names-a-paper-gives-a-term" title="Permanent link">&para;</a></h2>
+<p>No common-name map exists in the app (owner decision 2026-11-25: the <code>pleco -&gt; Loricariidae</code> table was removed). A term's
+other names come from the text, by shape only: <code>term (X)</code> and <code>X (term)</code> (an abbreviation, a common name, a synonym in
+brackets), <code>term, also known as X</code>, <code>X, also called term</code>, <code>term (hereafter X)</code>; a bracketed year, a citation, a figure or
+table reference, a URL and a one- or two-letter token are never aliases (<code>passages.aliases_in_text</code>). The extractor's
+<code>register_term</code> also takes an optional <code>aliases</code> list from the model. Aliases are unioned per term (case-insensitive, never
+the term itself) at extraction and by <strong>Find supporting text</strong> over the whole paper (<code>aliases_added</code> per paper), the KG node
+carries <code>aliases</code> only when it has any (the frozen default output is unchanged), <code>kg_to_terms</code> keeps them, and retrieval
+resolves an alias like a name (exact canonical lookup and the lexical text). When a question still finds nothing, the chat
+asks the model once for up to five other names the subject may appear under (shown the KG's own most frequent words, not a
+word list) and asks the KG again before any paper is offered (<code>retrieval_retry</code> event, <code>alternatives_tried</code> on the verdict).</p>
+<h2 id="per-paper-note-for-older-kgs">Per-paper note for older KGs<a class="headerlink" href="#per-paper-note-for-older-kgs" title="Permanent link">&para;</a></h2>
+<p>A KG extracted before supporting text was recorded would show nothing on its cards. For a registered bundle the node record
+sets <code>passages_recorded: false</code> on each publication (an untyped key; the typed wire model is unchanged) that has no
+passages on the node and no entry in the manifest <code>passages</code> block, and the card says "No supporting text was recorded for
+this paper. Use Find supporting text on the Extract page to add it." It never says to extract again. The key is stripped
+before bookmarks and node edits. Continuing a KG (<code>BundleStore.fork</code>) copies the parent's manifest <code>passages</code> entries into the child (an independent copy, which the child's own extractions sum onto, so a paper the parent covered has no note on the child); the parent's <code>recovery</code> block is not copied, because it describes a run of the parent. A plain KG file has no manifest, so continuing from one starts without a block.</p>
+<h2 id="g-privacy-and-limits">g. Privacy and limits<a class="headerlink" href="#g-privacy-and-limits" title="Permanent link">&para;</a></h2>
+<p>Unchanged: passages are shown only with <code>F2W_DISCLOSE_SNIPPETS=1</code>; the projection caps stay (20 per paper, 1,200 chars
+each, 100 per node, 6,000 chars per paper); the same scrub applies to located passages. Stored-but-not-disclosed
+passages are counted, not shown: <code>snippet_count</code> per paper on the node record and the coverage counts on the run are
+visible without the opt-in; the text is not. Storage keeps no cap (the stored data is evidence); because the caps cut
+in stored order, the best passage is stored first. Publication rules R3-R5 scan every string including passages
+(secret shapes, absolute paths, signed URLs): a verbatim sentence can trip them, which is a refusal to publish, never
+a loss of the KG; R6 (snippet volume) is informational.</p>
+<h2 id="h-data-changes-and-deployment">h. Data changes and deployment<a class="headerlink" href="#h-data-changes-and-deployment" title="Permanent link">&para;</a></h2>
+<p>Additive only: <code>ContextSnippet.page</code> may be <code>null</code> (done); a snippet <code>kind</code> (<code>quoted</code>|<code>located</code>) and a <code>verified</code>
+flag; <code>RelationRecord.evidence</code> entries become mappings; edges gain <code>evidence</code> (list) beside the unchanged
+<code>has_evidence</code> string; the bundle manifest gains <code>passages</code> (coverage) and the run summary gains the counters.
+Existing bundles and shipped KGs load unchanged (absent fields read as empty). No env var, mount, profile or image
+change; the recovery job runs on the existing worker and reads only the library mount. Tiled stores whole node and edge
+dicts as properties, so passages and evidence reach Tiled as they do today; adoption and release validation pass
+through (inference from reading, not a test).</p>
+<h2 id="effort-and-commit-order">Effort and commit order<a class="headerlink" href="#effort-and-commit-order" title="Permanent link">&para;</a></h2>
+<p>About 10 working days. (1) locator and quality rules as one module with the real-paper tests; (2) extraction-time
+grounding: verify the model's sentence, located fallback, rejected counts, remove the old fallback; (3) relationship
+evidence, located only, through tool, store, build, <code>kg_to_terms</code> and the recovery job (built); (4) coverage counters, log lines, warning threshold and
+the Extract page block (built); (5) the recovery job and its button (built); (6) the deterministic real-extraction suite test with the
+rules (built: 90% of the run's terms with a passage, 50% of its relations with a sentence naming both ends, no paper under
+80% of its own terms, every stored passage found in its page); (7) docs (this page). All seven steps are done.</p>
+<h2 id="table-heavy-and-scanned-papers-measured-2026-11-25-proposals-not-built">Table-heavy and scanned papers (measured 2026-11-25, proposals not built)<a class="headerlink" href="#table-heavy-and-scanned-papers-measured-2026-11-25-proposals-not-built" title="Permanent link">&para;</a></h2>
+<p>The plecos run (9 harvested papers, 2,935 terms) had 68% of terms with supporting text overall, six papers at 86 to 93%, the
+1904 Regan monograph at 54% (1,215 sentences rejected) and the 2024 Loricariidae cytogenetics review at 38% (429 rejected);
+relations with a sentence naming both ends were 24% overall, 5% on the monograph and 11% on the review. The two papers were
+fetched again (open access, DOIs 10.1111/j.1096-3642.1904.tb00040.x and 10.1590/1982-0224-2024-0050) and profiled with the
+passage rules, no model. The pilot's own term lists were not available, so the counts below are of the <strong>text</strong>, not of the
+terms; the rejected-sentence sample needs the next run (the extractor now logs it, see the end of this section).</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>1904 monograph</th>
+<th>2024 review</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pages, words</td>
+<td>173 pages, 63,487 words</td>
+<td>36 pages, 20,145 words</td>
+</tr>
+<tr>
+<td>Text layer</td>
+<td>present (OCR); 33 plate pages under 50 words; 74% of 4-letter words are dictionary words, with OCR slips such as <code>afinis</code>, <code>Chretostomvs</code>, <code>vertebrse</code></td>
+<td>born digital, clean</td>
+</tr>
+<tr>
+<td>Where the facts are</td>
+<td>running prose of species descriptions in telegraphic style</td>
+<td>Table 1 on pages 6 to 21: 16 of the 23 body pages, 53% of all words, about 390 rows (species, locality with coordinates, 2n, karyotype formula, citation); references start on page 24</td>
+</tr>
+<tr>
+<td>Sentence spans</td>
+<td>8,520; <strong>6,219 (73%) rejected as fragments</strong>, 6,207 of them for having fewer than 5 words of 3+ letters; 2,215 accepted (26%)</td>
+<td>1,002; 237 accepted (24%); 325 fragments, 281 header or boilerplate (the page header glued into the table), 85 starting mid-sentence</td>
+</tr>
+<tr>
+<td>Samples of what is rejected</td>
+<td><code>Total length 50 mm.</code> <code>32-34 scutes in a longitudinal series.</code> <code>H. acipenserinus Kner.</code> <code>Plecostomus afinis Steind.</code> <code>255 -- auomalus ....</code></td>
+<td><code>"Pão" Xingu River, Belo Monte hydroeletric plant 3°06'12.8"S 51°43'53.9"W 52♀♂ 94 40m/sm + 12st/a Almeida et al. (2023)</code> and <code>8/36 Neotropical Ichthyology, 22(4):e240050, 2024 ... TABLE 1 | (Continued) Subfami...</code></td>
+</tr>
+</tbody>
+</table>
+<p>What this says:</p>
+<ul>
+<li><strong>The review is a table paper.</strong> Its facts are table rows, which the PDF reader flattens into one line per row with the page
+  header glued in. A model asked for a sentence writes one from the row (<code>X has 2n = 54, 40 m/sm + 12 st/a</code>), which is not in
+  the text, so it is rejected; the located fallback looks for a sentence that mentions the term and finds only rows the rules
+  call fragments or headers. Both routes fail for the same reason, which is the honest reason: the evidence is a row.</li>
+<li><strong>The monograph is not a poor text layer so much as telegraphic prose.</strong> The OCR is imperfect but readable. The rule that
+  rejects a sentence with fewer than five words of three letters throws away real measurements (<code>Total length 50 mm.</code>) and
+  keeps only the long prose. Rejected model sentences there are probably near matches that fail on OCR slips; the next run
+  confirms or refutes it.</li>
+<li>Relation coverage follows: a relation needs one sentence (or two adjacent ones) naming both ends, and a row or a telegraphic
+  clause rarely names two terms in a sentence the rules accept.</li>
+</ul>
+<p>What was built (owner approval 2026-11-25, in this order):</p>
+<ol>
+<li><strong>Short factual clauses</strong> (<code>passages.factual_clause</code>): a sentence of fewer than five words stands as a passage when it has
+   at least two words, a number followed by a unit-shaped token (<code>50 mm</code>, <code>2n</code>, <code>150 °C</code>) or a numeric range before a noun
+   (<code>32-34 scutes</code>), at most one comma, no dotted leader or dash run, and is not a citation or header. There is no list of
+   units or nouns, only the shape. <code>Total length 50 mm.</code> and <code>32-34 scutes in a longitudinal series.</code> are accepted;
+   <code>Plecostomus affinis Steind.</code> and <code>255 -- anomalus ....</code> are not. Such a passage is also exempt from the 120-character
+   minimum.</li>
+<li><strong>OCR-tolerant quote matching</strong> (<code>passages.find_sentence_tolerant</code>): when the exact (squash) match of a model sentence
+   fails, the sentence's words of three letters or more must appear in order on one page, at least 90% of them, each within
+   three words of the previous; the stored passage is then the <strong>page's own text</strong> from the first matched word to the last,
+   kind <code>quoted</code>, verified. A sentence with fewer than six such words is never matched this way.</li>
+<li><strong><code>table_row</code> evidence</strong> (<code>passages.table_like_page</code>, <code>table_row_passage</code>): on a page where at least 30% of the lines with
+   three tokens or more are mostly numeric cells, a mention whose sentence the rules reject as a fragment, header or
+   unterminated line yields the physical line of the mention with the running page header cut off, prefixed by the nearest
+   preceding header line (three or more tokens, at most 10% numeric, after the nearest <code>Table n</code> line): <code>header | row</code>, kind
+   <code>table_row</code>, verified. A sentence still ranks above a row. The coverage counts a row as located; the card labels it
+   <strong>table row</strong>. Relation evidence over rows is not built (the relation rules are unchanged).</li>
+<li><strong>Pages with no text layer</strong> are reported per paper by Find supporting text (<code>pages</code>, <code>pages_without_text</code> in the recovery
+   result and the per-paper table) and in the extraction log; a page with fewer than ten words counts. No OCR pass is run
+   (it would need the Docling OCR models in the image, which was not checked; decision deferred to the owner).</li>
+</ol>
+<p>Instrumentation added with this section (diagnostic, changes nothing stored): each rejected model sentence is classified as
+<code>near_match</code> (the words are on a page; paraphrase, OCR slip or reordering), <code>table_row</code>, <code>partial_overlap</code> (words from several
+lines) or <code>not_in_paper</code> (the model's own words), counted per paper, and 20 samples (at most 6 per class, 300 characters) are
+written to the run log at the end of an extraction, with the counts by class. Run the plecos extraction again, or only the
+two papers, to read it.</p>
+<h2 id="tiled-property-size-measured-2026-11-26-local-throwaway-tiled-0218">Tiled property size: measured (2026-11-26, local throwaway Tiled 0.2.18)<a class="headerlink" href="#tiled-property-size-measured-2026-11-26-local-throwaway-tiled-0218" title="Permanent link">&para;</a></h2>
+<p>One node written with a 200 KB <code>context_snippets</code> property: 19 ms. <code>read_state</code> (the complete scan the publication plans
+from) over 101 nodes (one of 200 KB, 100 of 3 KB): 29 ms; after 100 more nodes of 20 KB each: 62 ms; the double read 128 ms.
+No limit was reached and the scan time stays well under a second at these sizes, so evidence is kept whole in storage, as
+decided; the per-page payload of the scan grows with the evidence bytes and is the thing to watch on a KG with tens of
+thousands of nodes (the owner's <code>read_state</code> timing on the pilot before and after step 5 is still the number that counts).</p>
+<h2 id="not-verified">Not verified<a class="headerlink" href="#not-verified" title="Permanent link">&para;</a></h2>
+<p>Clause-window trimming (proposed only); the caption and Methods rules; short-acronym false positives across the corpus;
+R3-R5 hit rate on real passages; Tiled property size limits for larger evidence; that the pilot's pypdfium2 version
+extracts the same text as this machine.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "navigation.indexes", "content.code.copy", "content.action.edit", "search.suggest", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../javascripts/mermaid.mjs" type="module"></script>
+      
+    
+  </body>
+</html>

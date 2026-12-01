@@ -1,0 +1,3219 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Architecture, development, API, and operations guide for FAIR2WISE">
+      
+      
+        <meta name="author" content="FAIR2WISE contributors">
+      
+      
+        <link rel="canonical" href="https://matesuu.github.io/FAIRtoWISE-FORUM-AI/local-image/">
+      
+      
+        <link rel="prev" href="../deployment/">
+      
+      
+        <link rel="next" href="../standalone-install/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>The :local image, end to end - FAIR2WISE Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="cyan">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#the-local-image-end-to-end" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="FAIR2WISE Documentation" class="md-header__button md-logo" aria-label="FAIR2WISE Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            FAIR2WISE Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              The :local image, end to end
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="cyan"  aria-label="Use dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Use dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="blue" data-md-color-accent="cyan"  aria-label="Use light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Use light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/matesuu/FAIRtoWISE-FORUM-AI" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    matesuu/FAIRtoWISE-FORUM-AI
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../getting-started/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Getting started
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../tutorials/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../current-architecture/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Architecture
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../agent-api/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Services
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../contributing/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Development
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../deployment/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Operations
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../about/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  About
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="FAIR2WISE Documentation" class="md-nav__button md-logo" aria-label="FAIR2WISE Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    FAIR2WISE Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/matesuu/FAIRtoWISE-FORUM-AI" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    matesuu/FAIRtoWISE-FORUM-AI
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tutorials/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    End-to-end workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../current-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Current architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    System architecture (legacy stack)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../schemas/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LinkML schemas
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-schema-generation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: schema generation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-manual-pdf-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: manual PDF flow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-supporting-passages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: supporting passages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-tier3-2026-11/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: Tier 3 proposals (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-neutral-judge-prompts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: domain-neutral judge prompts (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../core_model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Core data model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../provenance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data provenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agent-workflow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent workflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../term-extraction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Terminology extraction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../knowledge-graph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Knowledge graph
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Retrieval and RAG
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Services
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Services
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agent-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_2" id="__nav_5_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web UI
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Web UI
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../frontend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-user-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-knowledge-graph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Knowledge graph UI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Library and Harvester
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-extraction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extraction tab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operations tab, CLI and SDK
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-approvals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pending Approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UI architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent API integration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development and testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../splash-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Splash Links
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../graphql-cookbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    GraphQL cookbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributor guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scripts and entry points
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ci/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../break-log/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Break log (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../break-report-2026-11/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Break report (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security-review-2026-11/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security review (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../repository-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../legacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Operations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fresh-machine deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The :local image, end to end
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The :local image, end to end
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-start-the-container" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Start the container
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-harvest-extract-export" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Harvest, extract, export
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-adopt-the-flat-file-as-a-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Adopt the flat file as a release
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-publish-approve-read-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Publish, approve, read back
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-roll-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Roll back
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-rehearsal-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the rehearsal found
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#console-scripts-in-the-image" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Console scripts in the image
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#save-on-local" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Save on :local
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Save on :local">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#json-or-tiled-graph-what-the-choice-means" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        JSON or Tiled Graph: what the choice means
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reconciling-edits-into-a-new-version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reconciling edits into a new version
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#accepted-merge-proposals-route-v81" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Accepted merge proposals (route V81)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-the-kgs-come-from-e3-and-splash-status" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where the KGs come from (E3) and Splash status
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#demo-scripts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Demo scripts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cborg-from-the-container-ipv6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CBORG from the container: IPv6
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../standalone-install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Standalone install (scoping plan)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cluster-image/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The :cluster image (Kubernetes)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Local and Docker operation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../observability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Observability (OpenTelemetry, Jaeger)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../release/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release and maintenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../nersc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    NERSC and remote extraction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../about/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-start-the-container" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Start the container
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-harvest-extract-export" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Harvest, extract, export
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-adopt-the-flat-file-as-a-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Adopt the flat file as a release
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-publish-approve-read-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Publish, approve, read back
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-roll-back" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Roll back
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-rehearsal-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the rehearsal found
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#console-scripts-in-the-image" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Console scripts in the image
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#save-on-local" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Save on :local
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Save on :local">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#json-or-tiled-graph-what-the-choice-means" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        JSON or Tiled Graph: what the choice means
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reconciling-edits-into-a-new-version" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reconciling edits into a new version
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#accepted-merge-proposals-route-v81" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Accepted merge proposals (route V81)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-the-kgs-come-from-e3-and-splash-status" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where the KGs come from (E3) and Splash status
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#demo-scripts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Demo scripts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cborg-from-the-container-ipv6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CBORG from the container: IPv6
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/matesuu/FAIRtoWISE-FORUM-AI/edit/main/mkdocs/docs/local-image.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="the-local-image-end-to-end">The <code>:local</code> image, end to end<a class="headerlink" href="#the-local-image-end-to-end" title="Permanent link">&para;</a></h1>
+<p>This page is the operator walk-through for the <code>:local</code> image on one machine:
+start it, add papers, extract, export a KG, publish it into the container's own
+Tiled, approve the plan, read the result and roll back. Build, check and
+generic <code>docker run</code> commands, mounts and the supervisor are in
+<code>docker/profiles/README.md</code>; this page does not repeat them.</p>
+<p>The whole flow is the one the owner rehearsed on 2026-11-06 (see
+<a href="#what-the-rehearsal-found">What the rehearsal found</a>). Steps 1 to 4 run in the
+browser; the publication steps use <code>docker exec</code> and <code>curl</code> because there is no
+one-click Library-to-publication route (owner decision).</p>
+<h2 id="1-start-the-container">1. Start the container<a class="headerlink" href="#1-start-the-container" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>scripts/run_local_container.sh<span class="w"> </span><span class="o">[</span>image<span class="o">]</span><span class="w"> </span><span class="o">[</span>dotenv-file<span class="o">]</span>
+</code></pre></div>
+<p><code>image</code> defaults to <code>f2w:local</code> (build the <code>local</code> target and tag it that way, or
+pass your own tag); <code>dotenv-file</code> defaults to the repository <code>.env</code>. Only the
+<code>CBORG_API_KEY</code> line is read from that file. It is passed to <code>docker run</code> by
+name (never in argv or printed), but it is stored in the container
+configuration, so <code>docker inspect</code> shows it to anyone who can use your Docker.</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Address</td>
+<td><code>http://127.0.0.1:8080/fair2wise/</code> (health: <code>/fair2wise/api/health</code>); published on <code>127.0.0.1</code> only</td>
+</tr>
+<tr>
+<td>Volumes</td>
+<td><code>f2w-local-state</code> (<code>/var/lib/fair2wise/state</code>: jobs, sessions, approvals, publication state, exported KGs) and <code>f2w-local-tiled</code> (<code>/var/lib/fair2wise/tiled</code>: catalog and writer key)</td>
+</tr>
+<tr>
+<td>Papers</td>
+<td><code>papers/</code> of the repository, mounted read-only at <code>/data/papers</code> and offered as the one folder root (<code>F2W_FOLDER_ROOTS</code>)</td>
+</tr>
+<tr>
+<td>Library</td>
+<td>the same <code>papers/</code> folder, mounted read-write at <code>/var/lib/fair2wise/library</code>: uploads and the Harvester write there and update each category's <code>manifest.json</code></td>
+</tr>
+<tr>
+<td>Restart</td>
+<td>an existing container of the same name is removed and recreated; the volumes survive</td>
+</tr>
+</tbody>
+</table>
+<p>Environment, all optional:</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>F2W_HOST_PORT</code></td>
+<td><code>8080</code></td>
+<td>host port</td>
+</tr>
+<tr>
+<td><code>F2W_CONTAINER_NAME</code></td>
+<td><code>f2w-local</code></td>
+<td>container name</td>
+</tr>
+<tr>
+<td><code>F2W_PAPERS_DIR</code></td>
+<td>repo <code>papers/</code></td>
+<td>the read-only folder root</td>
+</tr>
+<tr>
+<td><code>F2W_LIBRARY_HOST_DIR</code></td>
+<td>same as the papers folder</td>
+<td>the read-write Library folder</td>
+</tr>
+<tr>
+<td><code>F2W_KG_RELEASE_DIR</code></td>
+<td><code>/var/lib/fair2wise/state/kg_releases</code></td>
+<td>directory inside the container where <strong>Export</strong> writes <code>matkg_&lt;name&gt;.json</code></td>
+</tr>
+<tr>
+<td><code>OPENALEX_API_KEY</code></td>
+<td>unset</td>
+<td>passed through only when exported in your shell (never read from the dotenv file); without it the Harvester searches OpenAlex unauthenticated at a reduced rate (about 1 request per second)</td>
+</tr>
+</tbody>
+</table>
+<p>The Library's export needs its release directory to exist and the app never
+creates it; the script creates it with <code>docker exec ... mkdir -p</code> after start.
+Without <code>F2W_KG_RELEASE_DIR</code> the app uses <code>&lt;F2W_WORKDIR&gt;/kg_releases</code> (on the
+writable state volume) and, with no workdir either, its own <code>storage/kg</code>, which
+is read-only in the image. The app creates the directory at start and checks that
+it can write there; if not, it refuses to start with a message naming the
+directory and <code>F2W_KG_RELEASE_DIR</code>. An export that still fails answers a typed
+<code>unavailable</code> error with the same message instead of a 500.</p>
+<p><strong>Model cost.</strong> The Extract tab lists the provider's live model list and shows a
+cost estimate you must confirm before it starts. The owner's rehearsal and
+evaluation runs used LBL-hosted <code>lbl/...</code> models on the free tier
+(<code>lbl/cborg-chat</code>, <code>lbl/cborg-deepthought</code>, <code>lbl/gpt-oss-120b</code>;
+<code>docs/migration/reviews/H3/b4_c4_free_model_run.md</code>); pick one of those if you
+do not want a per-token model.</p>
+<h2 id="2-harvest-extract-export">2. Harvest, extract, export<a class="headerlink" href="#2-harvest-extract-export" title="Permanent link">&para;</a></h2>
+<ol>
+<li><strong>Library &gt; Harvester</strong>: topic, category, sources, max downloads
+   (<a href="../ui-library/">Library tab and Harvester</a>). Paywalled papers wait in a
+   queue for you to drop the PDF.</li>
+<li><strong>Extract</strong>: choose papers, model and schema, <em>Estimate cost</em>, confirm,
+   <em>Start extraction</em> (<a href="../ui-extraction/">Extraction tab</a>).</li>
+<li>When the job succeeds, <strong>Export</strong> writes <code>matkg_&lt;name&gt;.json</code> into
+   <code>F2W_KG_RELEASE_DIR</code>. The route needs <code>{"confirm": true}</code>, never overwrites
+   a file that is not the bundle's own earlier export, and never touches the
+   bundle (<code>app/modules/library/bundles.py</code>, <code>export_bundle</code>).</li>
+</ol>
+<h2 id="3-adopt-the-flat-file-as-a-release">3. Adopt the flat file as a release<a class="headerlink" href="#3-adopt-the-flat-file-as-a-release" title="Permanent link">&para;</a></h2>
+<p>A publication takes a frozen release <code>&lt;corpus&gt;/&lt;vN&gt;</code> under <code>&lt;workdir&gt;/storage_kg</code>
+(<code>/var/lib/fair2wise/state/session/storage_kg</code> on the image). <code>f2w-kg-adopt</code>
+turns a flat <code>matkg_&lt;name&gt;.json</code> into that layout. It checks the file (schema
+validation must pass, the disclosure check must be commit-ready), writes
+<code>&lt;corpus&gt;/&lt;vN&gt;/{graph.json,manifest.json,validation.json}</code> and never overwrites
+an existing frozen directory. It does no Git write, no network and no Tiled
+call. The corpus and version come from the file name: <code>matkg_e2e_demo.json</code>
+becomes <code>e2e_demo/v1</code>; <code>matkg_bl1101_v4.json</code> becomes <code>bl1101/v4</code>.</p>
+<p>After exporting, run inside the container (<code>f2w-kg-adopt</code> is installed as a
+console script in the image, see <a href="#console-scripts-in-the-image">console scripts</a>).
+This is the sequence used in the 2026-11-06 rehearsal: copy the exported file
+from the export folder into the release root, then adopt it.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>f2w-local<span class="w"> </span>cp<span class="w"> </span>/var/lib/fair2wise/state/kg_releases/matkg_&lt;name&gt;.json<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>/var/lib/fair2wise/state/session/storage_kg/
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>f2w-local<span class="w"> </span>f2w-kg-adopt<span class="w"> </span>adopt<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span>--storage-kg<span class="w"> </span>/var/lib/fair2wise/state/session/storage_kg<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span>--code-commit<span class="w"> </span>&lt;<span class="m">40</span>-hex<span class="w"> </span>commit<span class="w"> </span>of<span class="w"> </span>the<span class="w"> </span>code<span class="w"> </span>you<span class="w"> </span>run&gt;<span class="w"> </span>--only<span class="w"> </span>matkg_&lt;name&gt;.json<span class="w"> </span>--dry-run
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="c1"># the JSON report lists &quot;would_adopt&quot; or the exact refusing rule; repeat without --dry-run</span>
+</code></pre></div>
+<p><code>--code-commit</code> is required in the image: the commit is normally read from
+<code>.git</code>, and the image has none. Use the commit the image was built from: it is the
+label <code>org.opencontainers.image.revision</code> (<code>docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' f2w-local</code>;
+CI sets it, a local build sets it with <code>--build-arg GIT_COMMIT=$(git rev-parse HEAD)</code>, and an image built without
+it says <code>unknown</code>).</p>
+<p><strong>One button instead (owner decision 2026-11-10):</strong> the Extract tab's <strong>Publish to Tiled</strong> button does the export of section 2, this adoption and the staging of section 4 in one job
+(<code>POST /v1/library/kgs/&lt;name&gt;/publish</code>), choosing the next free <code>&lt;corpus&gt;/v&lt;N&gt;</code> itself, and leaves the plan on <strong>Pending Approvals</strong> for you to approve; it approves nothing. It needs the
+image's commit: set <code>F2W_CODE_COMMIT=&lt;40-hex&gt;</code> in the container (the image build's <code>GIT_COMMIT</code> argument should set it; without it the button answers <code>no_commit_label</code> and nothing is
+invented). Design: <code>docs/migration/reviews/H6/publish_button.md</code>.</p>
+<p>An alternative layout (not exercised in the rehearsal) is to start the container
+with <code>F2W_KG_RELEASE_DIR=/var/lib/fair2wise/state/session/storage_kg</code> so that
+export and adoption share one folder and the copy step disappears.</p>
+<p><code>f2w-kg-adopt descriptor --commit &lt;sha&gt; --corpus &lt;c&gt; --snapshot v1 --repository
+github.com/&lt;org&gt;/&lt;repo&gt;</code> prints a <code>state=candidate</code> data-release descriptor read
+from Git objects at an existing commit. It needs a Git checkout (not the image)
+and refuses an <code>--out</code> inside the repository.</p>
+<h2 id="4-publish-approve-read-back">4. Publish, approve, read back<a class="headerlink" href="#4-publish-approve-read-back" title="Permanent link">&para;</a></h2>
+<p>The publication API is the same route set as in <code>docs/migration/api/README.md</code>
+(sections 3.1 and 4). On <code>:local</code> exactly one target is allowed: the image's
+own Tiled, <code>http://127.0.0.1:8765</code> (the <code>target</code> field below). Central and ALS
+targets, and every ALS profile, stay refused. Writes need nothing beyond the
+local-operator session; there is no sign-in.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nv">API</span><span class="o">=</span>http://127.0.0.1:8080/fair2wise/api
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="nv">H</span><span class="o">=(</span>-H<span class="w"> </span><span class="s1">&#39;Content-Type: application/json&#39;</span><span class="w"> </span>-H<span class="w"> </span><span class="s1">&#39;Origin: http://127.0.0.1:8080&#39;</span><span class="o">)</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># 1. plan (nothing is written yet)</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>curl<span class="w"> </span>-fsS<span class="w"> </span><span class="s2">&quot;</span><span class="si">${</span><span class="nv">H</span><span class="p">[@]</span><span class="si">}</span><span class="s2">&quot;</span><span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span><span class="nv">$API</span>/v1/publications<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;snapshot_ref&quot;:&quot;e2e_demo/v1&quot;,&quot;target&quot;:&quot;http://127.0.0.1:8765&quot;}&#39;</span><span class="w">     </span><span class="c1"># -&gt; job_id</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="c1"># 2. read the plan you are about to approve; note plan_sha256</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>curl<span class="w"> </span>-fsS<span class="w"> </span><span class="nv">$API</span>/v1/publications/&lt;job_id&gt;/plan
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="c1"># 3. approve exactly that plan</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>curl<span class="w"> </span>-fsS<span class="w"> </span><span class="s2">&quot;</span><span class="si">${</span><span class="nv">H</span><span class="p">[@]</span><span class="si">}</span><span class="s2">&quot;</span><span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span><span class="nv">$API</span>/v1/publications/&lt;job_id&gt;/approval<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;plan_sha256&quot;:&quot;&lt;64 hex from step 2&gt;&quot;}&#39;</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="c1"># 4. wait for ui_state &quot;published&quot;, then read the pointer</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>curl<span class="w"> </span>-fsS<span class="w"> </span><span class="nv">$API</span>/v1/jobs/&lt;job_id&gt;/view
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>curl<span class="w"> </span>-fsS<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$API</span><span class="s2">/v1/publications/pointer?target=http://127.0.0.1:8765&quot;</span>
+</code></pre></div>
+<ul>
+<li><strong><code>Origin</code> header.</strong> The origin gate (<code>app/api/origin_gate.py</code>) refuses
+  cross-site browser requests. A request with no <code>Origin</code> (plain curl) passes;
+  one that carries <code>Origin</code> must name the request's own host or an allowed CORS
+  origin, otherwise it is <code>403 cross_site_request</code>. The rehearsal commands sent
+  <code>Origin: http://127.0.0.1:8080</code>, which is what a same-origin browser sends.</li>
+<li><strong>Plan hash.</strong> The approval names the <code>plan_sha256</code> you read. If the target,
+  schema, vocabulary or the corpus revision moved since, it is
+  <code>409 stale_approval</code> and nothing is approved; fetch the plan again.</li>
+<li><strong><code>:local</code> approvals never expire.</strong> The approval is created by the server for
+  the local operator; you never send an approval record.</li>
+<li>The job moves <code>awaiting_review</code> (<code>staged</code>) to <code>approved</code> to <code>published</code>.
+  Poll <code>GET /v1/jobs/{id}/view</code> for <code>ui_state</code>.</li>
+<li>Read the result in the UI: <strong>Knowledge graph &gt; Source &gt; Tiled</strong>
+  (<a href="../ui-knowledge-graph/#graph-source">Graph source</a>).</li>
+</ul>
+<h2 id="5-roll-back">5. Roll back<a class="headerlink" href="#5-roll-back" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>curl<span class="w"> </span>-fsS<span class="w"> </span><span class="s2">&quot;</span><span class="si">${</span><span class="nv">H</span><span class="p">[@]</span><span class="si">}</span><span class="s2">&quot;</span><span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span><span class="nv">$API</span>/v1/publications/rollback-replacement<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">&#39;{&quot;target&quot;:&quot;http://127.0.0.1:8765&quot;,&quot;reason&quot;:&quot;why&quot;}&#39;</span><span class="w">     </span><span class="c1"># -&gt; a new job; approve its plan as above</span>
+</code></pre></div>
+<ul>
+<li>One pointer exists per target, with history. A rollback is a toggle between
+  the last two pointers (a second rollback is a roll-forward) and is itself a
+  planned, approved job. Candidates, receipts and snapshots are never deleted.</li>
+<li>With several corpora live a rollback must name the corpus (<code>"corpus": "&lt;name&gt;"</code>
+  in the request); without it the server answers <code>409 conflict</code> with reason
+  <code>corpus_required</code> and lists the live corpora. With one live corpus nothing changes.</li>
+<li><strong>A rollback moves the pointer; it never removes a corpus.</strong> Removing a corpus
+  is a separate plan (<code>corpus-retire</code>); when another corpus stays live, that
+  removal moves the pointer (and so the Save target) to the most recently
+  activated remaining corpus instead of clearing it.</li>
+<li>The pointer-only <code>POST /v1/publications/rollback</code> answers
+  <code>409 conflict</code> with reason <code>rollback_replacement_required</code> on this image;
+  use <code>rollback-replacement</code>.</li>
+<li>Re-sending a rollback with the same reason returns the same job, so after a
+  failed attempt submit it again with a different reason.</li>
+</ul>
+<h2 id="what-the-rehearsal-found">What the rehearsal found<a class="headerlink" href="#what-the-rehearsal-found" title="Permanent link">&para;</a></h2>
+<p>Source: the "E2E rehearsal record" in
+<code>docs/migration/reviews/owner_decisions_2026-11-03.md</code> and
+<code>docs/migration/reviews/H5/local_publication.md</code>.</p>
+<ul>
+<li><code>e2e_demo/v1</code> was published (pointer v1), then <code>bl1101/v4</code> (pointer v2), each
+  approved by the owner with curl.</li>
+<li>Rolling back to <code>e2e_demo/v1</code> the first time planned <strong>zero operations</strong>
+  (publishing <code>bl1101</code> retired nothing of <code>e2e_demo</code>) and the job quarantined at
+  <code>verify</code>: the importer returned the older receipt while the step looked up the
+  new plan hash. Tiled was not changed. Fixed in <code>d25a32f</code>: a zero-operation
+  rollback writes a thin <code>noop</code> receipt under its own plan hash that rests on the
+  covering receipt. A second attempt with another reason succeeded: pointer v3
+  was <code>e2e_demo/v1</code> and Tiled held the same entities and links before and after
+  (691 entities, 1063 links). The rollback touched only <code>e2e_demo</code>; <code>bl1101</code>'s
+  records and marker were untouched.</li>
+<li><code>f2w-kg-adopt</code> did not exist in the container: the project is never
+  pip-installed there. Fixed in <code>ee6271b</code> and <code>83bca15</code> (next section).</li>
+<li>Open owner question: whether a no-op rollback should still require approval.</li>
+</ul>
+<h2 id="console-scripts-in-the-image">Console scripts in the image<a class="headerlink" href="#console-scripts-in-the-image" title="Permanent link">&para;</a></h2>
+<p>The image installs every <code>[project.scripts]</code> entry of <code>pyproject.toml</code>
+(<code>f2w-run</code>, <code>f2w-tiled-server</code>, <code>f2w-harvest</code>, <code>f2w-paper-finder</code>,
+<code>f2w-corpus-qa</code>, <code>f2w-download-pdfs</code>, <code>f2w-repair-corpus</code>, <code>f2w-kg-snapshot</code>,
+<code>f2w-kg-release</code>, <code>f2w-kg-adopt</code>, <code>f2w-library-backfill</code>, <code>f2w-doctor</code>) as a launcher in <code>/usr/local/bin</code>. The
+generator is <code>docker/entrypoint/install_console_scripts.py</code>, run by the
+Dockerfile; each launcher runs the image's Python in isolated mode and adds
+<code>/app</code> to the path itself, because <code>-I</code> ignores <code>PYTHONPATH</code>. Check with
+<code>docker exec f2w-local f2w-kg-adopt --help</code>. Tests: <code>tests/images/test_console_scripts.py</code>.</p>
+<h2 id="save-on-local">Save on <code>:local</code><a class="headerlink" href="#save-on-local" title="Permanent link">&para;</a></h2>
+<p>Editing a node and pressing Save works on <code>:local</code> only after a first
+publication:</p>
+<ul>
+<li>The image starts the API in the <strong>editable</strong> KG mode (<code>--kg-mode splash</code> in
+  <code>docker/profiles/local.json</code>; <code>splash</code> is only the legacy wire token of that
+  mode, on the image it is backed by Tiled and the graph view reads JSON, and
+  no Splash service is ever contacted). Nothing needs switching: Save is
+  available as soon as a publication exists. Choosing the <code>json</code> source in
+  <strong>Settings &gt; Knowledge graph source</strong> is the read-only view (Save answers the
+  legacy 400).</li>
+<li>Before a first publication the graph view shows the image's JSON graph, the
+  Edit/Save controls are hidden and a PATCH is the typed 501 (below). After a
+  publication the graph view shows that corpus's effective record (active
+  snapshot plus in-flight edits).</li>
+<li>The Save target is resolved <strong>per request</strong> and edits <strong>the corpus shown in
+  the graph view</strong>: with no graph source selected, the active publication
+  pointer's corpus (the one the last publication activated, which the editable
+  default shows); with a Tiled graph source selected (<strong>Source</strong> control of the
+  KG viewer), that graph's corpus, provided it is live on this image. Nothing is
+  bound at startup (<code>app/api/local_save.py</code>).</li>
+<li>Before the first publication, or when a check fails, <code>PATCH /graph/node/{id}</code>
+  answers <code>501 unsupported_capability</code> ("JSON available, Tiled unavailable: ...")
+  and <code>GET /v1/capabilities</code> reports <code>can_save: false</code>, so the UI hides Save.
+  Nothing is written and Splash is never called.</li>
+<li>A node of another corpus is a 404. A Tiled graph source whose corpus is live
+  is editable (the source listing says <code>read_only: false</code>); JSON sources and
+  Tiled graphs that are not live stay read-only (<code>400 read_only_source</code>).</li>
+<li>Edits are journaled per corpus. A later publication of an edited corpus is
+  refused with <code>CONFLICT</code> until the edit is reconciled or a reviewed resolution
+  is attached (the import-time conflict block).</li>
+</ul>
+<h3 id="json-or-tiled-graph-what-the-choice-means">JSON or Tiled Graph: what the choice means<a class="headerlink" href="#json-or-tiled-graph-what-the-choice-means" title="Permanent link">&para;</a></h3>
+<p><strong>Settings &gt; Knowledge graph source</strong> offers <strong>JSON</strong> (the browser default) and
+<strong>Tiled Graph</strong> (stored as <code>splash_links</code>, the editable mode). The browser
+applies its own choice to the server on load and when the window regains focus
+(see below), so the choice decides all of this:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>JSON</th>
+<th>Tiled Graph</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chat searches</td>
+<td>the JSON graphs ticked in Settings (<code>storage/kg/*.json</code>), reloaded at the start of every turn</td>
+<td>the live corpora published to Tiled (the editable session graph)</td>
+</tr>
+<tr>
+<td>Graph viewer default</td>
+<td>the first selected JSON graph</td>
+<td>the active publication's corpus</td>
+</tr>
+<tr>
+<td>Editing</td>
+<td>read-only (Edit hidden, Save answers <code>400</code>)</td>
+<td>Edit and Save once a first publication exists</td>
+</tr>
+<tr>
+<td>Auto-publication after an extraction</td>
+<td>unchanged: it follows the server's start-up <code>--kg-mode splash</code> (the image default), not the browser choice</td>
+<td>the same</td>
+</tr>
+</tbody>
+</table>
+<p>Newly extracted knowledge and the JSON source (verified in
+<code>tests/api_wiring/test_json_chat_graph_scope.py</code>, which runs the real chat
+routes with the real graph-loading code and a fake extractor). An extraction
+always rebuilds the session graph, and under JSON the chat does <strong>not</strong> search
+it afterwards:</p>
+<ul>
+<li>During the extraction turn the answer is re-checked against the rebuilt
+  session graph alone, so that one reply can use the new terms.</li>
+<li>The next chat turn reloads the selected JSON graphs again and the new terms
+  are gone from the chat's search until they are part of one of the selected
+  graphs (for example after <strong>Export</strong> and adopting the file, below).</li>
+<li>With Tiled Graph selected, the publication that follows the extraction puts
+  them in the live corpus the chat searches.</li>
+</ul>
+<p>How the browser applies its choice:</p>
+<ul>
+<li>The server keeps the graph source in process memory and returns to its
+  start-up mode (<code>splash</code>, the editable mode) on every restart. The browser
+  sends only <code>{"graph_source": ...}</code> (a partial <code>PUT /settings</code>, nothing else
+  changes) when the server differs from its own choice: on load and when the tab
+  becomes visible or focused again, at most once every 15 seconds. A restart is
+  therefore repaired on the next focus or load. If <code>storage/kg</code> holds no JSON
+  file the server refuses (<code>400</code>); the browser ignores that and keeps its choice.</li>
+<li>The chat request does not carry the source; it is the server's current one.</li>
+<li>Two tabs of one browser share one server setting and one stored choice per
+  tab only while they agree. If they differ, the last one to apply wins; a tab
+  that lost restores its own choice the next time it is focused. Another
+  browser on the same <code>:local</code> image behaves the same way.</li>
+<li>On an ALS deployment (<code>GET /v1/capabilities</code> reports a profile other than
+  <code>local</code>, or cannot be read) the browser applies its source only after the
+  user picked it explicitly in Settings; the unchosen default never overrides a
+  saved personal setting.</li>
+</ul>
+<h3 id="reconciling-edits-into-a-new-version">Reconciling edits into a new version<a class="headerlink" href="#reconciling-edits-into-a-new-version" title="Permanent link">&para;</a></h3>
+<p>A reconciled edit becomes part of the corpus's JSON, not just of Tiled. Two explicit steps, run in the container
+(no network, no model, nothing written to Tiled or Git); the journal is the one Save writes,
+<code>&lt;ops-root&gt;/publication-state/&lt;target-slug&gt;/&lt;corpus-slug&gt;/edits.jsonl</code>:</p>
+<ol>
+<li><code>f2w-kg-snapshot --corpus &lt;corpus&gt; --reconcile-edits --parent &lt;live vN&gt; --storage-kg &lt;workdir&gt;/storage_kg
+   --state-dir &lt;ops-root&gt;/publication-state --target &lt;tiled-url&gt;</code> (or <code>--journal &lt;file&gt;</code>). It writes
+   <code>&lt;workdir&gt;/storage_kg/&lt;corpus&gt;/v&lt;N+1&gt;/</code> (graph, manifest with relation <code>edit_reconciliation</code>, validation
+   report) and the flat copy, prints the paths and sha256, and only then, after re-reading and hash-checking the
+   files, marks the edits <code>reconciled</code>.</li>
+<li>Commit the new version with the release tooling (<code>f2w-kg-release prepare</code>, <code>verify-committed</code>, then the printed
+   git commands), then <code>f2w-kg-snapshot --corpus &lt;corpus&gt; --confirm-commit &lt;40-hex&gt; --snapshot-id v&lt;N+1&gt; --repo
+   &lt;repo&gt; --storage-kg &lt;workdir&gt;/storage_kg --journal &lt;file&gt;</code> to record the commit on those edits.</li>
+</ol>
+<p>Publish <code>&lt;corpus&gt;/v&lt;N+1&gt;</code> as usual; the edits are inside its lineage, so the conflict block passes. A mount made by
+<code>f2w-kg-release export</code> carries <code>&lt;vN&gt;.release_commit.json</code>, so the receipt records the data commit.</p>
+<h2 id="accepted-merge-proposals-route-v81">Accepted merge proposals (route V81)<a class="headerlink" href="#accepted-merge-proposals-route-v81" title="Permanent link">&para;</a></h2>
+<p><code>POST /v1/curation/merges/apply</code> plans the accepted canonicalization proposals
+of one corpus. Body: <code>{"corpus", "route": "apply_migration" | "apply_cleanup" |
+"apply_campaign", "dry_run": true, "plan_sha256"}</code>. <code>dry_run</code> defaults to true
+and writes nothing. A real apply must name the <code>plan_sha256</code> a dry run showed,
+and the route's gate is checked first: <strong>every gate is closed</strong> (opening one is
+an owner decision recorded at H3, made in <code>app/modules/canonicalization/gates.py</code>,
+never by environment or request), so a real apply answers
+<code>501 unsupported_capability</code> with reason <code>gate_closed</code> and records nothing.
+On the <code>:local</code> image no governed vocabulary is wired, so even the dry run
+answers <code>501 unsupported_capability</code> ("no governed vocabulary is configured").
+Details: <code>docs/migration/reviews/H4/apply_adapters.md</code>.</p>
+<h2 id="where-the-kgs-come-from-e3-and-splash-status">Where the KGs come from (E3) and Splash status<a class="headerlink" href="#where-the-kgs-come-from-e3-and-splash-status" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>KGs ship in images as flat copies only.</strong> The Dockerfile copies
+  <code>storage/kg/</code> and <code>storage/terminology/</code>: flat <code>matkg_*.json</code> files plus
+  nested manifests and validation reports ship; the nested
+  <code>&lt;corpus&gt;/v&lt;N&gt;/graph.json</code> duplicates do not (<code>.dockerignore</code>, D3.24).
+  Papers, <code>storage/source_index/</code> and secrets stay out. A baked file never
+  selects data or authorizes a publication. The E3 errata were applied on
+  2026-11-06.</li>
+<li><strong>Splash retirement is prepared, not done.</strong> The inventory, compatibility
+  window and deletion list are a proposal in
+  <code>docs/migration/reviews/H8/splash_retirement.md</code>; the cutover and every
+  deletion stay gated at H8 and <code>splash_links/</code> is still in the repository. The
+  legacy editable mode and <code>compose.splash.yaml</code> still work.</li>
+</ul>
+<h2 id="demo-scripts">Demo scripts<a class="headerlink" href="#demo-scripts" title="Permanent link">&para;</a></h2>
+<p>For a demo on another Mac, <code>scripts/demo/</code> holds read-only <code>check_machine.sh</code>, <code>install.sh</code> (checksum, <code>docker load</code>,
+volumes, start), <code>seed.sh</code> (adopts the demo corpora, stages the publication plans and prints the owner's approval
+commands; it approves only with the owner's explicit <code>--i-approve</code>), <code>smoke.sh</code>, <code>reset.sh</code>, <code>backup.sh</code>, <code>restore.sh</code>
+and <code>keepawake.sh</code>. The order of operations is in <code>docs/migration/demo/RUNBOOK_DRAFT.md</code>.</p>
+<h2 id="cborg-from-the-container-ipv6">CBORG from the container: IPv6<a class="headerlink" href="#cborg-from-the-container-ipv6" title="Permanent link">&para;</a></h2>
+<p>CBORG only accepts requests from addresses the owner has authorized (LBLnet, VPN, or an address authorized at
+<code>https://api.cborg.lbl.gov/key/manage</code>). A developer's authorized address is usually the machine's <strong>global IPv6</strong>
+address. The Colima VM and the Docker daemon are set up for IPv6 (<code>network.address: true</code>, daemon <code>"ipv6": true</code>
+with <code>fixed-cidr-v6: fd00:f2::/64</code>), so a container has a private <code>fd00::</code> address and NAT66 out through the host.
+glibc still sorts the IPv4 destination first for a private IPv6 source, and the container then reaches CBORG over
+IPv4, which is not authorized: every call answers HTTP 403 "IP address ... not recognized" (model lists come back
+empty, QA answers fail).</p>
+<p><code>scripts/run_local_container.sh</code> therefore mounts <code>docker/gai.conf</code> read-only at <code>/etc/gai.conf</code> (it gives private
+IPv6 sources the same label as global destinations, so IPv6 wins). Nothing else changes; if the container has no
+IPv6 it falls back to IPv4. <code>F2W_GAI_CONF=none</code> skips the mount. Check from inside a running container:
+<code>docker exec f2w-local python -c "import socket;print(socket.getaddrinfo('api.cborg.lbl.gov',443)[0][0])"</code>
+should print <code>AddressFamily.AF_INET6</code>. On LBLnet or the VPN IPv4 is also authorized and the mount is harmless.</p>
+<p>To test authorization instead of guessing, run <code>docker exec f2w-local f2w-doctor --only cborg</code>: it makes one keyed model-list
+call and prints <code>cborg: ok</code> or <code>cborg: ip_not_authorized</code> (a call without a key cannot tell, so no key prints <code>cborg: no_key</code>).
+See <a href="../standalone-install/#5-f2w-doctor-implemented">Standalone install</a>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "navigation.indexes", "content.code.copy", "content.action.edit", "search.suggest", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../javascripts/mermaid.mjs" type="module"></script>
+      
+    
+  </body>
+</html>

@@ -1,0 +1,3270 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Architecture, development, API, and operations guide for FAIR2WISE">
+      
+      
+        <meta name="author" content="FAIR2WISE contributors">
+      
+      
+        <link rel="canonical" href="https://matesuu.github.io/FAIRtoWISE-FORUM-AI/design-schema-generation/">
+      
+      
+        <link rel="prev" href="../schemas/">
+      
+      
+        <link rel="next" href="../design-manual-pdf-flow/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Design: schema generation - FAIR2WISE Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="cyan">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#design-on-the-fly-linkml-schema-generation" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="FAIR2WISE Documentation" class="md-header__button md-logo" aria-label="FAIR2WISE Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            FAIR2WISE Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Design: schema generation
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="cyan"  aria-label="Use dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Use dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="blue" data-md-color-accent="cyan"  aria-label="Use light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Use light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/matesuu/FAIRtoWISE-FORUM-AI" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    matesuu/FAIRtoWISE-FORUM-AI
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../getting-started/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Getting started
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../tutorials/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../current-architecture/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Architecture
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../agent-api/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Services
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../contributing/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Development
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../deployment/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Operations
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../about/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  About
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="FAIR2WISE Documentation" class="md-nav__button md-logo" aria-label="FAIR2WISE Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    FAIR2WISE Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/matesuu/FAIRtoWISE-FORUM-AI" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    matesuu/FAIRtoWISE-FORUM-AI
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tutorials/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    End-to-end workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../current-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Current architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    System architecture (legacy stack)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../schemas/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LinkML schemas
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: schema generation
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: schema generation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#goal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Goal
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#owner-decisions-2026-11-24" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Owner decisions (2026-11-24)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-code-does-today-after-this-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the code does today (after this work)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="What the code does today (after this work)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-name-of-the-text-and-the-name-it-is-saved-under" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The name of the text and the name it is saved under
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#capability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Capability
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#routes-policies-v89-to-v94-v96-to-v98-and-v101-local-only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Routes (policies V89 to V94, V96 to V98 and V101, :local only)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#caps-proposed-and-used" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Caps proposed and used
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#generating-a-draft" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generating a draft
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#preview-on-one-paper" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Preview on one paper
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-relations-are-read-user-schemas" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How relations are read (user schemas)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#generalisation-check-2026-11-26-tier-2-g" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generalisation check (2026-11-26, Tier 2 G)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#extraction-prompt-bound" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Extraction prompt bound
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-ui-must-state" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the UI must state
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cost-of-the-linkml-package-measured-not-approved" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cost of the linkml package (measured, not approved)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#publication-of-a-kg-built-on-a-user-schema-refused-today-open-owner-decision" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Publication of a KG built on a user schema: refused today (open owner decision)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Publication of a KG built on a user schema: refused today (open owner decision)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-it-would-take-to-enable-publication-not-implemented" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What it would take to enable publication (not implemented)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-verified" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Not verified
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#remaining-owner-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Remaining owner questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-manual-pdf-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: manual PDF flow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-supporting-passages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: supporting passages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-tier3-2026-11/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: Tier 3 proposals (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-neutral-judge-prompts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: domain-neutral judge prompts (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../core_model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Core data model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../provenance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data provenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agent-workflow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent workflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../term-extraction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Terminology extraction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../knowledge-graph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Knowledge graph
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Retrieval and RAG
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Services
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Services
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agent-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_2" id="__nav_5_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web UI
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Web UI
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../frontend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-user-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-knowledge-graph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Knowledge graph UI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-library/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Library and Harvester
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-extraction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extraction tab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operations tab, CLI and SDK
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-approvals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pending Approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UI architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent API integration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development and testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../splash-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Splash Links
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../graphql-cookbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    GraphQL cookbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributor guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scripts and entry points
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ci/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../break-log/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Break log (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../break-report-2026-11/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Break report (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security-review-2026-11/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security review (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../repository-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../legacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Operations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fresh-machine deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../local-image/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The :local image, end to end
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../standalone-install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Standalone install (scoping plan)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cluster-image/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The :cluster image (Kubernetes)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Local and Docker operation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../observability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Observability (OpenTelemetry, Jaeger)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../release/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release and maintenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../nersc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    NERSC and remote extraction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../about/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#goal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Goal
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#owner-decisions-2026-11-24" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Owner decisions (2026-11-24)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-code-does-today-after-this-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the code does today (after this work)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="What the code does today (after this work)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-name-of-the-text-and-the-name-it-is-saved-under" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The name of the text and the name it is saved under
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#capability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Capability
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#routes-policies-v89-to-v94-v96-to-v98-and-v101-local-only" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Routes (policies V89 to V94, V96 to V98 and V101, :local only)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#caps-proposed-and-used" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Caps proposed and used
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#generating-a-draft" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generating a draft
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#preview-on-one-paper" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Preview on one paper
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-relations-are-read-user-schemas" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How relations are read (user schemas)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#generalisation-check-2026-11-26-tier-2-g" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Generalisation check (2026-11-26, Tier 2 G)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#extraction-prompt-bound" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Extraction prompt bound
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-ui-must-state" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the UI must state
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cost-of-the-linkml-package-measured-not-approved" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cost of the linkml package (measured, not approved)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#publication-of-a-kg-built-on-a-user-schema-refused-today-open-owner-decision" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Publication of a KG built on a user schema: refused today (open owner decision)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Publication of a KG built on a user schema: refused today (open owner decision)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-it-would-take-to-enable-publication-not-implemented" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What it would take to enable publication (not implemented)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-verified" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Not verified
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#remaining-owner-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Remaining owner questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/matesuu/FAIRtoWISE-FORUM-AI/edit/main/mkdocs/docs/design-schema-generation.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="design-on-the-fly-linkml-schema-generation">Design: on-the-fly LinkML schema generation<a class="headerlink" href="#design-on-the-fly-linkml-schema-generation" title="Permanent link">&para;</a></h1>
+<p>Status: <strong>backend implemented</strong> on branch <code>schema_gen</code> (steps 1 to 7 below); <strong>UI built</strong> on branch <code>schema_ui</code> (schema panel, editor, error list; see <a href="../ui-extraction/#schema-panel-create-edit-and-try-a-schema">Extraction tab</a>). Extraction now bounds the prompt text of a user schema (see "Extraction prompt bound" below). This page records the owner decisions, the numbers used, what the routes do and what is still open. Items that could not be verified are listed at the end.</p>
+<h2 id="goal">Goal<a class="headerlink" href="#goal" title="Permanent link">&para;</a></h2>
+<p>Let a user create a KG for a domain the repository does not ship a schema for (for example loricariid catfish). When creating a library category or starting an extraction, the user opens "Create schema", describes the domain in a text box and presses send. The model chosen in Settings (free CBORG or Ollama) drafts a LinkML schema, with the shipped schemas as context. The draft lands in an editable monospace box that validates continuously and shows errors with line numbers. A schema that does not validate cannot be saved or used. The user may also paste or hand-write a schema, and can try a schema on one paper before using it.</p>
+<h2 id="owner-decisions-2026-11-24">Owner decisions (2026-11-24)<a class="headerlink" href="#owner-decisions-2026-11-24" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Decision</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Self-contained or <code>imports: matkg_schema</code>?</td>
+<td>Self-contained only: <code>imports</code> is exactly <code>linkml:types</code>.</td>
+</tr>
+<tr>
+<td>Mandatory core?</td>
+<td><code>Thing</code> and <code>related_to</code> are mandatory; the required core is exactly what the validator checks: classes <code>Thing</code> and <code>CodeSnippet</code>, slots <code>name</code>, <code>description</code>, <code>related_to</code> (<code>domain: Thing</code>, <code>range: Thing</code>).</td>
+</tr>
+<tr>
+<td>Schema change?</td>
+<td>A change makes a <strong>new KG</strong>; no in-place migration. A bundle's manifest lock is unchanged: it stays on the version it started with.</td>
+</tr>
+<tr>
+<td>Validator?</td>
+<td>Dependency-free (PyYAML plus <code>linkml_runtime</code>, already installed). The UI must state what was checked (see "What the UI must state"). The full <code>linkml</code> package is not approved.</td>
+</tr>
+<tr>
+<td>Who may create schemas?</td>
+<td>A separate capability, <code>library.author_schema</code> (see "Capability"). No approval step on the local profile beyond that capability.</td>
+</tr>
+<tr>
+<td>Naming?</td>
+<td>Schemas are named independently of any KG: <code>&lt;F2W_WORKDIR&gt;/schemas/&lt;name&gt;/&lt;name&gt;@vN.yaml</code>, id <code>user/&lt;name&gt;@vN</code>, immutable versions, several KGs may use one schema; name pattern <code>^[a-z][a-z0-9_-]{0,63}$</code>.</td>
+</tr>
+<tr>
+<td>Untrusted descriptions?</td>
+<td>Descriptions become extraction prompt text, so a model-written description is untrusted there too: capped (400 characters), control characters stripped, opt-in <code>sanitize_descriptions</code> on <code>SchemaHelper</code> for user schemas only; shipped schemas render byte for byte as before.</td>
+</tr>
+<tr>
+<td>First-class?</td>
+<td>A KG built on a user schema is fully usable on the whole path (selection, bundle creation, extraction, continuation, re-extraction, chat, viewer, Operations) and is marked as built on a user schema wherever its schema is shown. Only <strong>publication</strong> (Tiled, adoption, release binding) is refused, with a typed error; see below.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="what-the-code-does-today-after-this-work">What the code does today (after this work)<a class="headerlink" href="#what-the-code-does-today-after-this-work" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Concern</th>
+<th>Behaviour</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Store</td>
+<td><code>UserSchemaStore</code>: list, get (text, sha256, version, created_at), save (validates, writes a new immutable <code>vN</code> atomically, mode 0600 in 0700 directories), diff, delete (only when no <code>&lt;workdir&gt;/kgs/*/manifest.json</code> names it; an unreadable manifest fails closed)</td>
+<td><code>app/modules/library/user_schemas.py</code></td>
+</tr>
+<tr>
+<td>Validator</td>
+<td><code>validate_schema_text</code> returns a <code>Report</code> with line numbers, <code>checked</code> and <code>note</code>; <code>insert_required_core</code> adds what is missing</td>
+<td><code>app/modules/library/user_schema_validation.py</code></td>
+</tr>
+<tr>
+<td>Choices</td>
+<td><code>list_schemas</code> and <code>resolve_schema</code> merge the store after the registry sets: <code>origin: user</code>, <code>review_status: user_generated</code>, label <code>&lt;title&gt; (user schema, vN)</code>, no host path</td>
+<td><code>app/modules/library/schemas.py</code></td>
+</tr>
+<tr>
+<td>Extraction</td>
+<td><code>LibraryExtractor</code> resolves the id through <code>KgLibrary.resolve</code>; the manifest block is <code>{id, version: "vN", sha256, path: "&lt;name&gt;/&lt;name&gt;@vN.yaml"}</code> (path relative to the schema store); the extractor opens the stored file after proving its hash equals the locked one and passes <code>user_schema=True</code> to the factory, which sets <code>sanitize_schema_descriptions</code> on the <code>Orchestrator</code></td>
+<td><code>extraction.py</code>, <code>term_extractor/orchestrator.py</code>, <code>term_extractor/schema.py</code></td>
+</tr>
+<tr>
+<td>Lock and unit key</td>
+<td><code>ensure_schema_locked</code> and the unit key (schema id plus file hash) are unchanged</td>
+<td><code>bundles.py</code>, <code>extraction.py</code></td>
+</tr>
+<tr>
+<td>Estimate and confirmation</td>
+<td>accept a user id (<code>KgLibrary.resolve</code>)</td>
+<td><code>kg_service.py</code></td>
+</tr>
+<tr>
+<td>Harvester label</td>
+<td>the <code>schema</code> parameter accepts <code>user/&lt;name&gt;@vN</code></td>
+<td><code>harvest.py</code></td>
+</tr>
+<tr>
+<td>Marking</td>
+<td><code>GET /v1/library/kgs</code> summaries add <code>schema_origin</code>, <code>schema_name</code>, <code>schema_version</code>; export metadata <code>schema_info</code> carries the same; the graph source label of a bundle on a user schema is <code>&lt;name&gt; (user schema &lt;schema&gt;, vN)</code></td>
+<td><code>bundles.py</code>, <code>f2w_agent/api.py</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="the-name-of-the-text-and-the-name-it-is-saved-under">The name of the text and the name it is saved under<a class="headerlink" href="#the-name-of-the-text-and-the-name-it-is-saved-under" title="Permanent link">&para;</a></h3>
+<p>The server never rewrites a text: the stored file is byte for byte what was validated, and the top-level <code>name</code> of the text must equal the name the schema is saved under (<code>name_mismatch</code>, with the line, otherwise). The panel makes the two agree before it sends the text (pilot 2026-11-25: a generated schema came back named <code>new_schema</code> with the id <code>https://example.org/user/new_schema</code>). A placeholder name is never suggested, so the person names the schema; on <strong>Accept and save</strong> the panel sets the top-level <code>name:</code> line to that name and, only when <code>id:</code> is an <code>https://example.org/user/...</code> placeholder, sets the id to <code>https://example.org/user/&lt;name&gt;</code>. It touches those two lines and nothing else (no YAML round trip, so comments and layout stay); an <code>id</code> the person wrote, and <code>version</code>, stay as written. The editor shows the text as saved and the notice says the text now carries the name.</p>
+<h2 id="capability">Capability<a class="headerlink" href="#capability" title="Permanent link">&para;</a></h2>
+<p><code>library.author_schema</code> is a new member of <code>LOCAL_ONLY_CAPABILITIES</code> (<code>app/modules/contracts/context.py</code>), next to <code>library.read</code>, <code>library.upload</code>, <code>library.index</code>, <code>library.extract</code> and <code>library.harvest</code>. The local operator holds every library capability, so it is granted on <code>:local</code>. No ALS principal holds it, admin or not (<code>capabilities_for</code> never grants a local-only capability, and <code>RequestContext</code> refuses it in <code>tiled_authenticated</code> mode), so the ALS profiles do not have it by default. The routes are also <code>on_als=False</code>: ALS answers 404. Pins: <code>tests/library/test_library_jobs.py</code> (the closed set), <code>tests/api_v1/test_v1_local.py</code> (82 routes), <code>tests/api_v1/test_v1_als.py</code> (32 local-only routes), <code>tests/api_v1/test_v1_library_schemas.py</code>.</p>
+<h2 id="routes-policies-v89-to-v94-v96-to-v98-and-v101-local-only">Routes (policies V89 to V94, V96 to V98 and V101, <code>:local</code> only)<a class="headerlink" href="#routes-policies-v89-to-v94-v96-to-v98-and-v101-local-only" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Route</th>
+<th>Capability</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>V89</td>
+<td><code>POST /v1/library/schemas/validate</code> <code>{text}</code> returns the report</td>
+<td><code>library.author_schema</code></td>
+</tr>
+<tr>
+<td>V90</td>
+<td><code>POST /v1/library/schemas/insert-core</code> <code>{text}</code> returns <code>{text}</code></td>
+<td><code>library.author_schema</code></td>
+</tr>
+<tr>
+<td>V91</td>
+<td><code>POST /v1/library/schemas</code> <code>{name, text}</code> saves; invalid text is 422 with the report</td>
+<td><code>library.author_schema</code></td>
+</tr>
+<tr>
+<td>V92</td>
+<td><code>GET /v1/library/schemas/user</code></td>
+<td><code>library.read</code></td>
+</tr>
+<tr>
+<td>V93</td>
+<td><code>GET /v1/library/schemas/user/{name}@vN</code></td>
+<td><code>library.read</code></td>
+</tr>
+<tr>
+<td>V94</td>
+<td><code>GET /v1/library/schemas/user/{name}/diff?from=&amp;to=</code></td>
+<td><code>library.read</code></td>
+</tr>
+<tr>
+<td>V98</td>
+<td><code>DELETE /v1/library/schemas/user/{name}@vN</code> (409 <code>schema_in_use</code> while a KG uses it)</td>
+<td><code>library.author_schema</code></td>
+</tr>
+<tr>
+<td>V96</td>
+<td><code>POST /v1/library/schemas/generate</code> <code>{description, backend?, model?}</code></td>
+<td><code>library.author_schema</code></td>
+</tr>
+<tr>
+<td>V101</td>
+<td><code>POST /v1/library/schemas/generate/cancel</code> <code>{request_id}</code>: stop a generation on the server (no further model call after the one in flight)</td>
+<td><code>library.author_schema</code></td>
+</tr>
+<tr>
+<td>V97</td>
+<td><code>POST /v1/library/schemas/preview</code> <code>{schema, paper_id, model?, backend?, confirm?, confirmation?}</code></td>
+<td><code>library.author_schema</code></td>
+</tr>
+</tbody>
+</table>
+<p>Request bodies are capped before they are parsed (256 KiB plus overhead for schema text, 16 KiB for the generate body). Schema text is returned verbatim, not clipped by the 600-character body projector. Details per route are in <code>docs/migration/api/README.md</code>.</p>
+<h2 id="caps-proposed-and-used">Caps proposed and used<a class="headerlink" href="#caps-proposed-and-used" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Cap</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Schema text</td>
+<td>256 KiB</td>
+</tr>
+<tr>
+<td>Classes, slots</td>
+<td>150, 400</td>
+</tr>
+<tr>
+<td>Description length (also the prompt cap)</td>
+<td>400 characters</td>
+</tr>
+<tr>
+<td>Other text values, prefixes, nesting</td>
+<td>200 characters, 20 prefixes, 8 levels</td>
+</tr>
+<tr>
+<td>Generate description</td>
+<td>2,000 characters</td>
+</tr>
+<tr>
+<td>Prompt view budget</td>
+<td>6,000 characters (Ollama), 12,000 (CBORG)</td>
+</tr>
+<tr>
+<td>Model reply</td>
+<td>64 KiB, 6,000 tokens; one call 180 s</td>
+</tr>
+<tr>
+<td>Repair rounds</td>
+<td>2 after the first draft</td>
+</tr>
+<tr>
+<td>Preview</td>
+<td>3 pages, 8,000 characters per page, one call per page (60 s), 120 s overall</td>
+</tr>
+<tr>
+<td>Versions of one schema</td>
+<td>999</td>
+</tr>
+</tbody>
+</table>
+<h2 id="generating-a-draft">Generating a draft<a class="headerlink" href="#generating-a-draft" title="Permanent link">&para;</a></h2>
+<p><code>app/modules/library/schema_prompt.py</code> builds the prompt: instructions, the required core verbatim (<code>required_core_text()</code>), a deterministic condensed view of the shipped schemas (class names with the first sentence of at most 70 characters, slots with <code>domain&gt;range</code> for domain-bearing slots, sorted by name, whole lines only, closed by a fixed <code>... (N more classes omitted)</code> line when cut) and the user's description fenced as data (fence markers and control characters removed). Measured: the condensed view of all offered shipped schemas is about 5,200 characters, so it fits both budgets, while today's full rendering of <code>matkg_schema</code> is about 13,000 characters.</p>
+<p><code>app/modules/library/schema_generate.py</code> makes the call through <code>make_chat_client</code> (the same clients as extraction), under the provider admission and <code>call_with_deadline</code>, with the label <code>schema-generate</code> (added to the closed set <code>LLM_LABELS</code> in <code>app/modules/tracing/runtime.py</code>, now 22 labels, and to <code>observability.md</code>). The backend resolves like extraction (<code>require_backend</code>); a CBORG model must pass <code>require_free_cborg_model</code> before any client is built (the policy default is used when the request names none; Ollama needs a model). The chat clients gained three optional, additive keyword arguments: <code>system</code>, <code>max_tokens</code> and <code>num_ctx</code> (Ollama only); left unset the request is byte for byte the old one. The reply is capped at 64 KiB, fences are stripped and the text is validated; if invalid, the problems go back to the model at most twice (the repair prompt omits the shipped view). Every attempt (text and problems) is returned and nothing is silently replaced. Failures are typed with plain words (501 backend not configured, 403 model not free, 503 <code>ollama_unreachable</code>, <code>model_timeout</code>, <code>response_too_large</code>, <code>model_call_failed</code>, <code>cborg_ip_not_authorized</code>); no message holds a URL, key or provider body.</p>
+<h2 id="preview-on-one-paper">Preview on one paper<a class="headerlink" href="#preview-on-one-paper" title="Permanent link">&para;</a></h2>
+<p><code>app/modules/library/schema_preview.py</code>. Without <code>confirm</code> the route answers only an estimate (pages at most 3, tokens, optional cost, confirmation token from <code>estimate.py</code>); nothing is read or called. With the matching token it reads the first up to 3 pages with text, makes one plain-JSON model call per page and coerces the answers onto the schema with <code>SchemaHelper</code> (the extractor's own matching). It returns the terms (category, truncated definition, relations with <code>verified</code>) and a summary: how many categories fell back to <code>Thing</code>, how many relations became <code>related_to</code> or stayed unverified. Nothing is stored: no bundle, no KG, no term store; a text schema is written under <code>&lt;workdir&gt;/tmp/schema-preview-*</code> and removed. The difference from real extraction (agent with tool calls, merging, snippet passes) is stated in the answer's <code>note</code>.</p>
+<h2 id="how-relations-are-read-user-schemas">How relations are read (user schemas)<a class="headerlink" href="#how-relations-are-read-user-schemas" title="Permanent link">&para;</a></h2>
+<p>The extractor stores a relation from the term it registers (the subject) to the related term. The pilot's plecos run
+(2026-11-25) logged hundreds of <code>relation 'has_measurement' invalid for Measurement-&gt;Species</code> lines: the model registered
+the Measurement and related it to its Species with a slot whose domain is Species, and filed <code>country</code> and <code>water_body</code>
+(string attributes of Locality) as links. What is done, for schemas that are not shipped (a shipped schema keeps its
+behaviour and its pinned prompt):</p>
+<ul>
+<li><strong>Extraction.</strong> A slot whose range is a value type (string, integer, float, boolean, date ...) is an attribute of the term:
+  the value is stored in the term's <code>properties</code> (property, value) and no node or edge is made for it. A relation that is
+  invalid as given but valid with subject and object swapped is stored on the other term, verified (<code>add_relation</code>), and
+  counted. Anything else invalid stays and is marked <code>verified=false</code>. The run log has one line per distinct pattern with
+  its count, and the run result carries <code>relation_checks</code> (totals per outcome and the patterns).</li>
+<li><strong>What the extractor is shown.</strong> The prompt says a relation is read from the term being registered (first class of the
+  Usage line is the term, the second the related term), and lists attribute slots apart under ATTRIBUTES (give the value as
+  <code>related_term</code>, do not register it as a term). <code>name</code> and <code>description</code> are not listed.</li>
+<li><strong>Preview.</strong> The preview applies the same two functions (<code>judge_relations</code>, <code>mark_invalid_relations</code>), so a relation the
+  extraction would store as an attribute, swap or mark unverified is shown that way (summary keys
+  <code>relations_became_attributes</code>, <code>relations_swapped</code>; per term <code>attributes</code> and <code>swapped_relations</code>).</li>
+<li><strong>Generation.</strong> The instructions tell the model the subject is the term being registered, to write predicates that read
+  naturally from it (<code>measurement_of</code>, <code>feature_of</code>, <code>collected_at</code>) or give <code>inverse:</code>, and that a slot with a value type is
+  an attribute, never a link.</li>
+<li><strong>Existing bundles.</strong> <code>library_relations</code> (<code>POST /v1/library/kgs/{name}/relations</code>, V100, Repair relations on the Extract page)
+  applies the same two functions to the stored terms of a bundle on a user schema, with no model: swapped relations move to
+  the right term with their evidence, value-slot relations become properties, counts per pattern go to the log and the run
+  summary, <code>terms.json</code> and <code>kg.json</code> are copied to <code>previous/</code> first (one generation back) and the KG is rebuilt. Idempotent.</li>
+<li><strong>Schema panel.</strong> The validator adds non-blocking <code>warnings</code>: <code>attribute_slot</code> for each value-type slot and
+  <code>relation_direction</code> for a <code>has_...</code> slot between two classes with no <code>inverse</code>. They are listed under the problems with
+  their lines; the schema can still be saved.</li>
+</ul>
+<h2 id="generalisation-check-2026-11-26-tier-2-g">Generalisation check (2026-11-26, Tier 2 G)<a class="headerlink" href="#generalisation-check-2026-11-26-tier-2-g" title="Permanent link">&para;</a></h2>
+<p>Three unrelated domains, the free model <code>lbl/cborg-chat</code> only, 13 model calls in all (cap stated beforehand: 24): for each,
+one description, <code>SchemaGenerator.generate</code> (validated, repaired at most twice), then the preview's own per-page prompt on
+three pages of one open-access paper, the extraction's relation rules, and the locator for passage coverage (no model).</p>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th>Paper</th>
+<th>Generation</th>
+<th>Preview: terms (distinct) / relations</th>
+<th>Swapped / attributes / invalid / object unknown</th>
+<th>Located passages</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Battery electrolytes</td>
+<td>Nature Communications 2023, 10.1038/s41467-023-35857-x</td>
+<td>valid first time; 13 classes, 22 slots; 8 warnings (value-type slots, one <code>has_</code> direction)</td>
+<td>14 (14) / 18</td>
+<td>0 / 9 / 0 / 6</td>
+<td>7 of 14 (50%)</td>
+</tr>
+<tr>
+<td>Zebrafish development</td>
+<td>BMC Developmental Biology 2019, 10.1186/s12861-019-0207-7</td>
+<td>valid first time; 12 classes, 20 slots; 4 warnings</td>
+<td>77 (52) / 100</td>
+<td>0 / 12 / 0 / 36</td>
+<td>55 of 77 (71%)</td>
+</tr>
+<tr>
+<td>Synchrotron beamline instrumentation</td>
+<td>arXiv 2511.12314 (RIXS with a JUNGFRAU detector)</td>
+<td>valid after one repair; 14 classes, 24 slots; 12 warnings</td>
+<td>35 (29) / 72</td>
+<td>0 / 42 / 1 / 5</td>
+<td>23 of 35 (66%)</td>
+</tr>
+</tbody>
+</table>
+<p>What it says: every category the model chose was a class of its own schema (no fallback to <code>Thing</code>, no mapping) and no
+relation had to be swapped, so the generation instructions on how a relation reads held in all three domains; the schemas
+lean on value-type slots (9, 12 and 42 of the relations were attributes, stored as properties), which is what the
+validator's warnings pointed at; "object unknown" is a relation to a term the three-page preview had not registered, not a
+schema fault. Located coverage of 50 to 71% on preview terms is in line with the extraction runs (preview terms include
+figures, abbreviations and instrument names that the locator finds less often than prose terms). No domain word list was
+involved. Script and outputs: the session scratchpad <code>gen_check/</code> (report.json, the three schemas).</p>
+<h2 id="extraction-prompt-bound">Extraction prompt bound<a class="headerlink" href="#extraction-prompt-bound" title="Permanent link">&para;</a></h2>
+<p><strong>CodeSnippet is not offered to the model.</strong> The class (and <code>has_code_snippet</code>, which points at it) is filled by the pipeline from <code>code_snippets</code>; its description in the required core says so. The extraction and preview prompts, full or condensed, leave it out for shipped and user schemas alike (<code>PIPELINE_ONLY_CLASSES</code> in <code>schema.py</code>), because a model that was offered it filed ordinary terms, such as a staining method, under it (pilot 2026-11-25). The schema still holds the class, validation still knows it, and a term that arrives with that category is demoted as before.</p>
+<p>Extraction used to send the full rendering of the schema to the model. For a user schema that can be large (the caps allow about 200 KB of description text), so the extractor now bounds it: a user schema's prompt text is kept within 6,000 characters (Ollama) or 12,000 (CBORG), the same budgets as generation, by the deterministic condensed view of <code>schema_prompt.py</code> (class names with the first sentence, relations with <code>domain&gt;range</code>, whole lines, a fixed <code>... (N more classes omitted)</code> line). A text that already fits is sent byte for byte as before, and a shipped schema is never bounded. When a run is condensed the run log has a warning line and the run summary (<code>GET /v1/jobs/{id}/progress</code>) carries <code>schema_prompt_condensed: {full_chars, used_chars, budget}</code>; <code>POST /v1/library/estimate</code> for a user schema carries <code>schema_prompt: {full_chars, budgets: {ollama, cborg}}</code> so the Extract form says it before the run. Code: <code>SchemaHelper.bounded_schema_context</code>, <code>Orchestrator(schema_prompt_budget=...)</code>, <code>default_orchestrator_factory</code>.</p>
+<h2 id="what-the-ui-must-state">What the UI must state<a class="headerlink" href="#what-the-ui-must-state" title="Permanent link">&para;</a></h2>
+<p>The validator checks: the text parses as YAML (no tags, anchors or duplicate keys), the structural rules (closed set of keys, names, caps, imports exactly <code>linkml:types</code>), the required core, and that it loads in <code>SchemaView</code> and <code>SchemaHelper</code> with every reference resolving. It does <strong>not</strong> check full LinkML conformance (the <code>linkml</code> linter and validator are not used). The report carries <code>checked</code> and <code>note</code> for exactly this wording. The generate and preview results must be shown with their limits (a draft is a draft; a preview is three pages).</p>
+<h2 id="cost-of-the-linkml-package-measured-not-approved">Cost of the <code>linkml</code> package (measured, not approved)<a class="headerlink" href="#cost-of-the-linkml-package-measured-not-approved" title="Permanent link">&para;</a></h2>
+<p>Adding the full <code>linkml</code> package would add about 38 new PyPI distributions (Sphinx, SQLAlchemy, docutils and others), about 66 MB installed and about 10 MB download when every current pin is frozen. A free solve adds 43 and bumps 27 shared pins (pydantic, pyyaml, curies and others). Not approved; the dependency-free validator stays.</p>
+<h2 id="publication-of-a-kg-built-on-a-user-schema-refused-today-open-owner-decision">Publication of a KG built on a user schema: refused today (open owner decision)<a class="headerlink" href="#publication-of-a-kg-built-on-a-user-schema-refused-today-open-owner-decision" title="Permanent link">&para;</a></h2>
+<p>A KG on a user schema works everywhere except publication. Three places refuse it with a typed error whose message says the KG itself is unaffected and only publication is not enabled for user schemas yet:</p>
+<table>
+<thead>
+<tr>
+<th>Place</th>
+<th>Refusal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>app/modules/library/publish.py</code> (<code>LibraryPublisher.preview</code>, <code>_adopt</code>)</td>
+<td>problem and error <code>reason: user_schema_not_publishable</code>, HTTP 501, before any export or job; a queued job fails closed in <code>_adopt</code></td>
+</tr>
+<tr>
+<td><code>app/modules/graph/adoption.py</code> (<code>adopt_legacy_flat_file</code>)</td>
+<td><code>AdoptionRefused</code> rule <code>user-schema</code> when the flat file's <code>metadata.schema</code> is a <code>user/...</code> id (without it the file would silently bind to the default <code>matkg_schema</code> by file name)</td>
+</tr>
+<tr>
+<td><code>app/modules/graph/releases.py</code> (<code>check_schema_binding</code>)</td>
+<td><code>ReleaseRefused</code> code <code>schema_user_unsupported</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="what-it-would-take-to-enable-publication-not-implemented">What it would take to enable publication (not implemented)<a class="headerlink" href="#what-it-would-take-to-enable-publication-not-implemented" title="Permanent link">&para;</a></h3>
+<ol>
+<li><strong>Registry.</strong> <code>SchemaRegistry.discover()</code> reads only <code>storage/schema</code> and the versioned sets, and the selectable purposes come from a hard-coded per-stem table (<code>_SELECTABLE</code>). User schemas would need registration and classification (<code>CLASS_BASE</code> with a new origin, <code>selectable_for</code>), keyed by id and hash, discovered from the store, with a review status. Roughly 1 day plus tests.</li>
+<li><strong>Closure fingerprint.</strong> <code>closure_files</code> assumes one base directory and resolves imports from it; a user schema has no imports besides <code>linkml:types</code>, so the closure is the single stored file. The fingerprint (<code>closure_fingerprint</code>) would be computed over the user store path, and <code>default_supported_schema_fingerprints</code> (the importer's allow-list) would have to include approved user schemas. About 1 day.</li>
+<li><strong>Release binding.</strong> <code>check_schema_binding</code> compares path and hash with the repository's <code>storage/schema</code> and the closure fingerprint, and the manifest <code>SchemaBlock</code> records a repository-relative path. A user schema lives outside the repository checkout and the release is a Git commit of <code>storage/kg</code>, so the schema bytes would have to be copied into the release (or the manifest must carry the text hash and the importer accept a schema outside the repo). This is the largest design change. About 2 to 3 days.</li>
+<li><strong>Validation.</strong> <code>graph/snapshot.py</code> <code>validate_graph(graph, entry, registry=..., helper=...)</code> needs a <code>SchemaEntry</code> and a helper for the user schema, and its classification of domain and range checks against a self-contained schema must be run against real KGs. About 1 day.</li>
+<li><strong>Owner approval.</strong> Registry sets pending owner review bind only on explicit selection. A user schema needs an equivalent review status and an approval route (who approves, where it is recorded). A policy decision plus about 1 day.</li>
+</ol>
+<p>Estimated effort: 6 to 8 working days including tests and a rehearsal on the in-memory Tiled double. Risks: publishing makes a schema that nobody reviewed part of a Git release and of the shared Tiled catalog; model-written descriptions would then sit in published records; two corpora could carry classes of the same name with different meanings; a schema edit after publication needs a rule (new corpus version only). The owner decides whether publication is wanted at all and under what review.</p>
+<h2 id="not-verified">Not verified<a class="headerlink" href="#not-verified" title="Permanent link">&para;</a></h2>
+<ul>
+<li>No live model call was made (tests use fakes); the 6,000 and 12,000 character budgets and the reply caps were not tried against a real small Ollama model, and <code>num_ctx</code> 8192 was not tried against a real server.</li>
+<li>The route shapes are tested through the real <code>create_api_app</code> on <code>:local</code> and <code>:als-dev</code>; the UI is tested against mocked fetch and fixtures pinned to the real route answers, not against a running server in a browser.</li>
+<li>The preview and the extraction share the schema prompt text, but the preview does not run the agent loop, so the number of model calls and the terms differ from a real extraction by design.</li>
+<li>A user schema with a very large number of classes makes a large extraction prompt (the 150-class and 400-slot caps allow about 200 KB of description text); the preview caps the schema text at 30,000 characters, extraction does not.</li>
+<li>Whether every KG node builder works without the base <code>Thing</code> slots was not exercised beyond the required core.</li>
+<li>Nothing was run against the cluster profile or built into an image.</li>
+</ul>
+<h2 id="remaining-owner-questions">Remaining owner questions<a class="headerlink" href="#remaining-owner-questions" title="Permanent link">&para;</a></h2>
+<ol>
+<li>Publication of user-schema KGs: wanted, and under what review (see above)?</li>
+<li>Are the caps (256 KiB, 150 classes, 400 slots, 2 repairs, 3 preview pages) acceptable, or should any change?</li>
+<li>~~Should extraction cap the schema prompt text the way the preview does?~~ Yes: done for user schemas (see "Extraction prompt bound").</li>
+</ol>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "navigation.indexes", "content.code.copy", "content.action.edit", "search.suggest", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../javascripts/mermaid.mjs" type="module"></script>
+      
+    
+  </body>
+</html>

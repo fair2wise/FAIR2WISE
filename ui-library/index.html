@@ -1,0 +1,2908 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Architecture, development, API, and operations guide for FAIR2WISE">
+      
+      
+        <meta name="author" content="FAIR2WISE contributors">
+      
+      
+        <link rel="canonical" href="https://matesuu.github.io/FAIRtoWISE-FORUM-AI/ui-library/">
+      
+      
+        <link rel="prev" href="../ui-knowledge-graph/">
+      
+      
+        <link rel="next" href="../ui-extraction/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Library and Harvester - FAIR2WISE Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="cyan">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#library-tab-and-harvester" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="FAIR2WISE Documentation" class="md-header__button md-logo" aria-label="FAIR2WISE Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            FAIR2WISE Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Library and Harvester
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="cyan"  aria-label="Use dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Use dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="blue" data-md-color-accent="cyan"  aria-label="Use light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Use light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/matesuu/FAIRtoWISE-FORUM-AI" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    matesuu/FAIRtoWISE-FORUM-AI
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../getting-started/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Getting started
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../tutorials/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../current-architecture/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Architecture
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../agent-api/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Services
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../contributing/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Development
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../deployment/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Operations
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../about/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  About
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="FAIR2WISE Documentation" class="md-nav__button md-logo" aria-label="FAIR2WISE Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    FAIR2WISE Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/matesuu/FAIRtoWISE-FORUM-AI" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    matesuu/FAIRtoWISE-FORUM-AI
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tutorials/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    End-to-end workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../current-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Current architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    System architecture (legacy stack)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../schemas/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    LinkML schemas
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-schema-generation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: schema generation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-manual-pdf-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: manual PDF flow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-supporting-passages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: supporting passages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-tier3-2026-11/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: Tier 3 proposals (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-neutral-judge-prompts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: domain-neutral judge prompts (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../core_model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Core data model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../provenance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data provenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agent-workflow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent workflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../term-extraction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Terminology extraction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../knowledge-graph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Knowledge graph
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Retrieval and RAG
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Services
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Services
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../agent-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5_2" id="__nav_5_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web UI
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Web UI
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../frontend/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-user-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-knowledge-graph/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Knowledge graph UI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Library and Harvester
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Library and Harvester
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#papers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Papers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#harvester" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Harvester
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#backfill-authors-and-abstracts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Backfill authors and abstracts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        API
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#finishing-papers-by-hand-the-manual-pdf-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Finishing papers by hand (the manual PDF flow)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-free-links-are-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How free links are found
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-statuses-mean" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the statuses mean
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-used-contentopenalexorg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Not used: content.openalex.org
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#planned-biorxiv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Planned: bioRxiv
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-extraction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extraction tab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operations tab, CLI and SDK
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-approvals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pending Approvals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    UI architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Agent API integration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ui-development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development and testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../splash-links/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Splash Links
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../graphql-cookbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    GraphQL cookbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributor guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Scripts and entry points
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ci/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../break-log/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Break log (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../break-report-2026-11/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Break report (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security-review-2026-11/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security review (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../repository-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Repository reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../legacy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Legacy code
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Operations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fresh-machine deployment
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../local-image/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The :local image, end to end
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../standalone-install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Standalone install (scoping plan)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cluster-image/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The :cluster image (Kubernetes)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Local and Docker operation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../observability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Observability (OpenTelemetry, Jaeger)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../release/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release and maintenance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Performance guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security model
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../nersc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    NERSC and remote extraction
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../about/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#papers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Papers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#harvester" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Harvester
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#backfill-authors-and-abstracts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Backfill authors and abstracts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        API
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#finishing-papers-by-hand-the-manual-pdf-flow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Finishing papers by hand (the manual PDF flow)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-free-links-are-found" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How free links are found
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-the-statuses-mean" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the statuses mean
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-used-contentopenalexorg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Not used: content.openalex.org
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#planned-biorxiv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Planned: bioRxiv
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+    <a href="https://github.com/matesuu/FAIRtoWISE-FORUM-AI/edit/main/mkdocs/docs/ui-library.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20H6V4h7v5h5v3.1l2-2V8l-6-6H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h4zm10.2-7c.1 0 .3.1.4.2l1.3 1.3c.2.2.2.6 0 .8l-1 1-2.1-2.1 1-1c.1-.1.2-.2.4-.2m0 3.9L14.1 23H12v-2.1l6.1-6.1z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="library-tab-and-harvester">Library tab and Harvester<a class="headerlink" href="#library-tab-and-harvester" title="Permanent link">&para;</a></h1>
+<p>The <strong>Library</strong> tab (left sidebar) manages the reference PDFs of the papers folder: what is there, adding to it, checking titles and DOIs, indexing it for question answering, and finding new papers for a topic. It exists only on the <code>:local</code> image. On an ALS image the library routes answer 404 and the tab is hidden.</p>
+<p>The tab has two panels, switched by the <strong>Papers</strong> / <strong>Harvester</strong> tab strip.</p>
+<h2 id="papers">Papers<a class="headerlink" href="#papers" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Categories.</strong> The top-level folders of the papers folder are categories (<code>rsoxs</code>, <code>tomo</code>, ...). Files directly in the root show as <em>Uncategorized</em>. The folder filter above the table (<code>All</code>, then one button per category with its count) narrows the table; the table has a <em>Folder</em> column whose tooltip shows the full path (for example <code>rsoxs/2013/x.pdf</code>).</li>
+<li><strong>Upload.</strong> Drop PDFs on the drop zone (or press Enter on it to browse). The <strong>Upload to</strong> control chooses the destination: the library root, an existing category, or <strong>New category…</strong> (letters, digits, <code>_</code>, <code>-</code>; the category folder is created on first use).</li>
+<li><strong>Filed by year.</strong> Inside a category a paper is stored as <code>&lt;category&gt;/&lt;year&gt;/&lt;file&gt;.pdf</code>. The year is read locally, with no network: a year in the file name (publisher downloads are named <code>Journal - 2016 - Author - Title.pdf</code>), then the received/published/copyright years printed on the first pages, then the PDF creation date. If none is found the paper goes to <code>&lt;category&gt;/unknown/</code>. Papers uploaded to the root are not filed by year.</li>
+<li><strong>Manifest.</strong> Each category keeps a <code>manifest.json</code> (the same file the harvest scripts maintain). An upload into a category appends a row (<code>source: upload</code>, <code>pdf_path: papers/&lt;category&gt;/&lt;year&gt;/&lt;file&gt;.pdf</code>, DOI, title, year, <code>pdf_sha256</code>, <code>ingestion.status: pending</code>). An existing manifest is only appended to; one that cannot be parsed is left untouched and the upload reports why.</li>
+<li><strong>Authors and abstract.</strong> A row also carries <code>authors</code> (display names, at most 100, no e-mail addresses) and <code>abstract</code> (at most 4000 characters) when a source gave them: the Harvester stores what OpenAlex or arXiv returned for the paper, and <strong>Verify</strong> stores them from the OpenAlex work it matched, filling only empty fields. A paper whose row has none shows "not stored" in the list; they are kept in the manifest only (never in logs, traces or job messages). Papers harvested earlier are filled by the <code>f2w-library-backfill</code> command (see below).</li>
+<li><strong>Publication record.</strong> The manifest row (and, for a harvested paper, the library catalog) holds the title, authors, year, DOI and <code>venue</code> (the journal or repository the registry names) the registry gave; for a harvested paper the registry title replaces what the PDF's own Info field said. <strong>The library record is the source of truth for publication metadata:</strong> extraction stores it on the terms (the PDF's fields only fill what it lacks, and a file path, an <code>f2w://</code> URI, a file name, an account or scanner name or a postal address is never used as a title or author), and <strong>Find supporting text</strong> sets it on the terms of an existing KG, per paper, reporting how many terms it corrected. Repair the records already in the library with <code>f2w-library-backfill --apply --repair</code>: a missing or junk title is replaced by the registry's and a missing venue and year are filled; authors and abstracts that exist are never replaced (a dry run asks nothing).</li>
+<li><strong>Duplicates.</strong> A PDF whose sha256 is already in the library writes nothing; the toast names the existing path.</li>
+<li><strong>Verify</strong> checks one paper's title and DOI against OpenAlex (cached by sha256). <strong>Verify all</strong> and <strong>Index for QA</strong> run as background jobs with a status line; indexing makes the papers searchable in Source RAG. Verification never moves a file.</li>
+</ul>
+<h2 id="harvester">Harvester<a class="headerlink" href="#harvester" title="Permanent link">&para;</a></h2>
+<p>The Harvester finds new papers for a topic and files them into a category.</p>
+<ol>
+<li><strong>Form.</strong> <em>Topic</em> (up to 200 characters; quote a phrase to keep it whole), <em>Category</em> (an existing folder or a new one; the root is not offered), <em>Schema to record with the run</em>, <em>Sources</em> (arXiv, OpenAlex), and <em>Max downloads</em> (1 to 200, default 20). The schema is recorded with the run so Extraction can default to it; it does not change the search or the ranking. User schemas are listed under "Your schemas (user schema)", and <strong>Create or edit a schema</strong> opens the <a href="../ui-extraction/#schema-panel-create-edit-and-try-a-schema">schema panel</a> (local server only).</li>
+<li><strong>Search and ranking.</strong> The job searches each chosen source and merges duplicates by DOI or arXiv id. Each paper is scored against the topic words: <strong>A</strong> when every word appears in the title or abstract and at least half in the title, <strong>B</strong> when at least 60 % appear, <strong>C</strong> otherwise. Papers already in the library (same DOI) are skipped.</li>
+<li><strong>Downloads.</strong> Tier A, then B, in score order: the open-access PDF is fetched (every redirect checked against the network policy, size and time limits, <code>%PDF-</code> check) and filed like an upload, with the registry's year, title and DOI. Tier C is never downloaded. The run stops downloading at <em>Max downloads</em>.</li>
+<li><strong>Needs a PDF.</strong> A paper the harvester could not file waits in the <strong>Needs a PDF (N left)</strong> list, best tier and score first: <em>paywalled</em> (not open access), <em>blocked by network policy</em> and <em>failed</em> (open access, the fetch failed). Each has <strong>Open at publisher</strong>, a drop slot and <strong>Dismiss</strong>; see <a href="#finishing-papers-by-hand-the-manual-pdf-flow">Finishing papers by hand</a> below.</li>
+<li><strong>Run view.</strong> Progress, a live log, <strong>Cancel</strong>, and a results table with the status of every candidate: <em>downloaded</em>, <em>in library</em>, <em>paywalled</em>, <em>blocked</em>, <em>filed</em>, <em>failed</em>, <em>skipped</em>, <em>dismissed</em> (the first three that need a PDF by hand are in the Needs a PDF list). Past runs are listed and can be reopened; a run still in progress is re-attached after a page reload. The page follows the run by short polling (the job state and <code>GET /v1/jobs/{id}/logs?after=&lt;seq&gt;</code>, about every 2 s, slower when idle or after errors), not by a long-lived stream, so a proxy that cuts idle connections cannot break it. Polling pauses while the tab or the browser page is hidden and resumes, from the last line seen, when it is shown again. <strong>Refusals by the egress proxy are named, not repeated.</strong> A lookup or download the proxy refuses is logged as <em>blocked</em> with the host (never as a bare <code>JSONFetchError</code>); the first refusal of a host in a run is logged once with the paper it came from and the host is not asked again for the rest of that run (https and plain http are counted separately); the run ends with one line per refused host that says how many later requests were not made, and the job summary carries <code>refused_hosts</code>. When an <code>http://</code> link fails over https and as listed, the log says plainly that both forms were blocked and why each was.</li>
+</ol>
+<p>OpenAlex is searched with <code>OPENALEX_API_KEY</code> when the server environment has one. Without a key it is still searched, unauthenticated and at a reduced rate (about one request per second, one request per search, the contact address sent when one is configured); the Harvester panel shows "running without a key, reduced rate" next to OpenAlex and the job log starts the OpenAlex stage with a line saying so. If OpenAlex answers that the unauthenticated search is rate limited, OpenAlex is skipped for that run with a plain log line ("add OPENALEX_API_KEY") and arXiv results still count. Library metadata verify and backfill still require the key. After the searches the log carries one <code>search summary</code> line in plain words: what each source returned or why it could not be searched, how many results the merge dropped (no title, duplicates) and how many distinct papers remain. A search that found nothing says whether that is an empty answer or a source that never ran.</p>
+<p><strong>A source that fails is an error, never "0 found".</strong> Each source's answer is stored with the run (<code>source_status</code>: <code>ok</code>, <code>error</code> or <code>rate_limited</code>, how many results, a plain-words reason without URLs or keys) and shown under the run in the Runs list ("OpenAlex could not be searched: OpenAlex refused the request (HTTP 401): API key not found. Get a free key at …", the server's own <code>message</code>, one line, at most 300 characters). The log line is an error, and a run that found nothing while a source failed ends as a failed run with the reasons. OpenAlex documents its key only as the <code>api_key</code> query parameter; it answers a key it does not know, also one sent as a bearer header, with HTTP 401 "Invalid or missing API key" (a key that was just created may need the activation link in OpenAlex's e-mail first).</p>
+<p><strong>Where a run's log is.</strong> Choosing a run in the Runs list shows its log under the papers ("Run log", read by cursor from <code>GET /v1/jobs/&lt;run id&gt;/logs</code>; a run in progress shows its live log above the form). The same lines are in the job-log file <code>&lt;workdir&gt;/operations/job-logs/&lt;run id&gt;.log</code> (mode 0600, scrubbed). They are job-store records, not container output, so a search of the pod log for "openalex" or "harvest" finds nothing.</p>
+<p><strong>Contact address.</strong> <code>OPENALEX_EMAIL</code> is read (a placeholder such as <code>you@example.com</code> is dropped) and sent as the OpenAlex <code>mailto</code>, with or without a key; OpenAlex says it does not raise the keyless budget. <code>CORE_API_KEY</code> is used only by the legacy <code>harvest_rsoxs</code> command-line harvester (CORE.ac.uk open-access lookup by DOI); the Harvester page does not use CORE.</p>
+<h2 id="backfill-authors-and-abstracts">Backfill authors and abstracts<a class="headerlink" href="#backfill-authors-and-abstracts" title="Permanent link">&para;</a></h2>
+<p>Papers harvested before the manifest stored authors and abstracts show "not stored" for them. <code>f2w-library-backfill</code> fills them from OpenAlex (rows with a DOI) or arXiv (rows with an arXiv id), changing only empty fields of <code>&lt;category&gt;/manifest.json</code> (never a stored value) and writing each manifest atomically inside the library directory. It never runs at startup. Rows without a DOI or arXiv id are reported as <code>unfillable</code>; nothing is guessed from a title.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>f2w-library-backfill                         # dry run (default): no network, nothing written; counts what --apply would ask
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>f2w-library-backfill --apply --limit 50      # fetch and write at most 50 rows; rerun to continue (filled rows are skipped)
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>f2w-library-backfill --apply --category rsoxs --delay 2
+</code></pre></div>
+<p>In the pilot pod: <code>kubectl -n &lt;namespace&gt; exec deploy/&lt;f2w-deployment&gt; -- f2w-library-backfill --apply --limit 200</code> (a bare <code>exec</code> does not carry what the image supervisor gives the app, so the command reads <code>F2W_LIBRARY_DIR</code> from the image profile <code>/etc/fair2wise/profile.json</code>, as <code>f2w-doctor</code> does, when the process does not have it; <code>OPENALEX_API_KEY</code> comes from the container's own environment; <code>--library-dir</code> overrides the directory; no URL is logged). Run the dry run first.</p>
+<ul>
+<li><strong>Egress (with <code>--apply</code> only):</strong> <code>api.openalex.org</code> (key sent as an <code>Authorization</code> header) and <code>export.arxiv.org</code> (one request per 3 seconds), through the same hardened fetch helpers and <code>F2W_SAFE_FETCH_TRUST_PROXY</code> setting as the Harvester. No other host.</li>
+<li><strong>Output:</strong> a JSON report with counts (<code>updated</code>, <code>not_found</code>, <code>no_data</code>, <code>failed</code>, <code>unfillable</code>, <code>already_filled</code>, <code>deferred</code>, <code>would_fetch</code>), <code>failed_codes</code> (for example <code>openalex_http_500</code>, <code>openalex_unreachable</code>, <code>arxiv_unreachable</code>) and library-relative PDF paths. Authors, abstracts and titles are never printed or logged. Exit status 1 means it stopped early (<code>openalex_no_key</code>, <code>openalex_quota</code>) or the directory is unusable; completed rows are kept.</li>
+<li><strong>After it runs</strong> the Library list shows the new values on the next refresh (the metadata reader notices the changed manifest file).</li>
+</ul>
+<h2 id="api">API<a class="headerlink" href="#api" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /v1/library</code>, <code>GET /v1/library/papers</code></td>
+<td>status and the papers (each with <code>folder</code>, <code>relpath</code>)</td>
+</tr>
+<tr>
+<td><code>POST /v1/library/papers?folder=&lt;category&gt;</code></td>
+<td>upload one PDF (multipart <code>file</code>)</td>
+</tr>
+<tr>
+<td><code>POST /v1/library/papers/{id}/verify</code></td>
+<td>verify one paper</td>
+</tr>
+<tr>
+<td><code>POST /v1/jobs</code> kind <code>library_verify</code>, <code>library_index</code>, <code>library_harvest</code></td>
+<td>background jobs (<code>inputs.params</code>, with a <code>nonce</code> to re-run)</td>
+</tr>
+<tr>
+<td><code>POST /v1/library/kgs/{name}/passages</code> (V99)</td>
+<td>Extract page, Existing KG picker, <strong>Find supporting text</strong>: starts the <code>library_passages</code> job (finds supporting text for a KG's terms from its source papers; no model), answers a job handle; progress and cancel on the ordinary job routes</td>
+</tr>
+<tr>
+<td><code>GET /v1/library/harvest/runs</code>, <code>.../runs/{id}/candidates</code></td>
+<td>Harvester results (a run is named by its job id, <code>job-</code> and 24 hex digits; candidate ids are bare hex)</td>
+</tr>
+<tr>
+<td><code>POST /v1/library/harvest/candidates/{id}/pdf</code> (<code>?confirm=true</code>, <code>?to=&lt;candidate id&gt;</code>), <code>.../undo</code>, <code>.../dismiss</code></td>
+<td>offer a PDF for a paper that needs one by hand (paywalled, blocked or failed), undo a filing, dismiss it</td>
+</tr>
+<tr>
+<td><code>POST /v1/library/harvest/runs/{run_id}/pdf</code></td>
+<td>the multi-file drop: match one PDF to an open paper of the run (one file per request)</td>
+</tr>
+</tbody>
+</table>
+<p>The full route table with capabilities is in <code>docs/migration/api/README.md</code>. All of these need the local-operator <code>library.*</code> capabilities.</p>
+<p>To turn a harvested and extracted KG into a published graph, continue with <a href="../local-image/">The <code>:local</code> image, end to end</a>.</p>
+<h2 id="finishing-papers-by-hand-the-manual-pdf-flow">Finishing papers by hand (the manual PDF flow)<a class="headerlink" href="#finishing-papers-by-hand-the-manual-pdf-flow" title="Permanent link">&para;</a></h2>
+<p>For a paper the server cannot fetch you open it with your own access, save the PDF and drop it on the row. The server files it as if you had uploaded it, after checking that it is the right paper. The design and its decisions are in <a href="../design-manual-pdf-flow/">Design: manual PDF flow</a> (status: implemented).</p>
+<p><strong>Which papers.</strong> Three statuses get the flow: <em>paywalled</em> (OpenAlex lists no open-access copy), <em>blocked by network policy</em> (open access, but this deployment refused the host) and <em>failed</em> (open access, the fetch failed). They are listed under <strong>Needs a PDF (N left)</strong>, ordered tier then score, with one line saying why. After a paper is filed or dismissed, keyboard focus moves to the next one.</p>
+<p><strong>Open at publisher.</strong> A link that opens <code>https://doi.org/&lt;doi&gt;</code> (or the landing page when there is no DOI) in a new tab with <code>rel="noopener noreferrer"</code>. Your browser makes that request, so your login, VPN or campus network applies. The server never fetches paywalled content, and it never sees or stores your credentials, cookies or session: the only thing that reaches it is the file you choose to upload. If the operator set <code>F2W_LIBRARY_PROXY_PREFIX</code> (the institutional library proxy, the <code>login?url=</code> form, for example <code>https://ezproxy.example.edu/login?url=</code>; see <a href="../configuration/">Configuration</a>), the link is that prefix followed by the full target URL. The server only builds this string (<code>open_url</code> on each candidate); it never requests it, and host-rewriting proxies are not supported. An invalid prefix stops the API at startup with <code>config_rejected</code> naming the variable (never its value).</p>
+<p><strong>Dropping one PDF.</strong> Drop it on a row or use <em>Choose or drop PDF</em>. The upload is checked like any upload: the size cap (413 over it), the <code>%PDF-</code> signature (415 otherwise), a safe file name, and a byte-identical file already in the library is reported as such (the paper becomes <em>in library</em>; nothing is written and there is nothing to undo). The PDF is then read by the library's bounded probe (title, first pages, DOIs) and matched to the paper. Each file is its own request, so the size cap applies per file and one failure never fails the others.</p>
+<p><strong>Matching rules and verdicts.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Verdict</th>
+<th>When</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Strong</td>
+<td>the paper's DOI is in the PDF (in its metadata or the top of its first pages, or the titles agree as well), or the paper has no DOI and the titles agree closely (similarity at least 0.9)</td>
+<td>filed at once, with a note <em>Filed <file> against <title> (strong match)</em> and an <strong>Undo</strong> button</td>
+</tr>
+<tr>
+<td>Weak</td>
+<td>only the titles are similar (0.6 to 0.9), the DOI is only buried in the text (it may just be cited), or the PDF has no readable text (scanned, encrypted)</td>
+<td>nothing is stored; a dialog asks, with <strong>File anyway</strong></td>
+</tr>
+<tr>
+<td>Mismatch</td>
+<td>the PDF names a different DOI than the paper</td>
+<td>nothing is stored; the dialog shows both DOIs and both titles side by side with a plain warning (a preprint or repository copy of the same work can carry its own DOI, but it may also be the wrong paper); <strong>File anyway</strong> needs an explicit tick</td>
+</tr>
+</tbody>
+</table>
+<p>When the PDF's DOI belongs to <em>another</em> paper still waiting in the same run, the dialog also offers <strong>File it under <title> instead</strong> (the request repeats with <code>to=&lt;candidate id&gt;</code>) instead of calling it a mismatch. A weak or mismatching answer stores nothing: no file, no manifest row, no change to the paper.</p>
+<p><strong>Provenance.</strong> A filing made this way is recorded on the candidate and on the category manifest row, next to who supplied it (<code>supplied_by</code>: the signed-in user's subject, the operator subject on <code>:local</code>):</p>
+<table>
+<thead>
+<tr>
+<th><code>provenance</code></th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>user_supplied</code></td>
+<td>a strong match</td>
+</tr>
+<tr>
+<td><code>user_supplied_confirmed</code></td>
+<td>a weak match the user confirmed</td>
+</tr>
+<tr>
+<td><code>user_supplied_mismatch_confirmed</code></td>
+<td>a mismatch the user confirmed; the candidate also records <code>match</code> with both DOIs and both titles</td>
+</tr>
+</tbody>
+</table>
+<p>The Library <strong>Papers</strong> table shows a small <em>Supplied by hand</em> badge (the hover text says how it was matched) for these papers; <code>GET /v1/library/papers</code> carries the same <code>provenance</code> field, read from the file's own manifest row.</p>
+<p><strong>Undo.</strong> The <em>Filed ... Undo</em> note reverses the filing cleanly: the file is deleted (only if its sha256 is still the one filed, never a link), its manifest row and catalog row are removed (other rows are untouched), and the paper returns to the status it had (paywalled, blocked or failed), so the run's counts follow. An identical file that was already in the library and a paper the harvester downloaded itself cannot be undone (409).</p>
+<p><strong>Dropping many PDFs.</strong> The area at the top of the list takes at most <strong>20 PDFs per drop</strong> (more are refused whole with a plain message and nothing is sent). Every file is sent as its own <code>POST /v1/library/harvest/runs/{run_id}/pdf</code> request, two at a time, and matched against all open papers of the run. A table lists, per file, the matched paper and the result: a strong match is filed (with Undo), a weak one waits for <strong>Confirm</strong> (the candidate route with <code>confirm=true</code>), a file that matches nothing, or ties between papers, is listed as <em>No match</em> and never stored, and a file that fails (too large, not a PDF) shows its own error without stopping the others.</p>
+<p><strong>Rights.</strong> Text-mining rights for subscription content are the operator's responsibility to confirm; the tool only files what a person with access supplies. The same line is shown on the Needs a PDF list.</p>
+<h2 id="how-free-links-are-found">How free links are found<a class="headerlink" href="#how-free-links-are-found" title="Permanent link">&para;</a></h2>
+<p>OpenAlex lists some open-access PDF links directly; the Harvester uses those first. For an <strong>open-access</strong> paper whose listed links give nothing (or that has none), it then looks for more free links, lazily, only on the paper's <strong>open-access locations</strong> (<code>is_oa</code> true or the best open-access location; a location OpenAlex does not call open access is never followed), and never through a metered route. The rule that found the link that was used is stored on the candidate (<code>link_rule</code>, also in its detail: "found via ..."):</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>arxiv</code>, <code>openalex_selector</code></td>
+<td>the links the source listed (as before)</td>
+</tr>
+<tr>
+<td><code>oa_pdf_url</code></td>
+<td>any <code>pdf_url</code> of an open-access location, whatever its shape (the shared selector kept only URLs that look like PDFs)</td>
+</tr>
+<tr>
+<td><code>zenodo_record</code></td>
+<td>a Zenodo record page: the record's own file list (one request to <code>zenodo.org/api/records/&lt;id&gt;</code>), the first <code>.pdf</code> file</td>
+</tr>
+<tr>
+<td><code>bhl_part</code>, <code>bhl_item</code></td>
+<td>a Biodiversity Heritage Library part or item page: <code>/partpdf/&lt;id&gt;</code> or <code>/itempdf/&lt;id&gt;</code></td>
+</tr>
+<tr>
+<td><code>landing_citation_pdf_url</code></td>
+<td>any other landing page of an open-access location (handles, SciELO, DSpace, OJS, a publisher page of an open-access article): the page's <code>citation_pdf_url</code> meta tag; at most 2 pages per paper, each at most 1 MiB</td>
+</tr>
+</tbody>
+</table>
+<p>Every request goes through the same network check as a download (scheme, port and public-address check on every redirect hop), downloads keep the <code>%PDF-</code> signature and size caps, and a link that is blocked on a redirect hop names that hop's host. Repositories and journals that serve these PDFs from other hosts need those hosts on the deployment's egress allowlist.</p>
+<h2 id="what-the-statuses-mean">What the statuses mean<a class="headerlink" href="#what-the-statuses-mean" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Paywalled</td>
+<td>genuinely not open access: OpenAlex lists no open-access copy (<code>is_oa</code> false, no open-access location). A person completes it: open the paper at the publisher in their own browser, save the PDF, drop it on the row</td>
+</tr>
+<tr>
+<td>Blocked by network policy</td>
+<td>the paper is open access, but this deployment's network policy refused the host (the detail names it, for example <code>blocked by network policy (private_address) at example.org</code>, or <code>proxy_refused</code> when the egress proxy's allowlist said no). Fix the allowlist or supply the PDF by hand; it is never counted as paywalled</td>
+</tr>
+<tr>
+<td>Failed</td>
+<td>open access, but the fetch failed for another reason (timeout, network error, an HTTP 401/403/5xx from the host, a link that is not a PDF, no direct PDF link); the detail gives the reason and the host</td>
+</tr>
+<tr>
+<td>Downloaded / Filed / In library / Skipped / Dismissed</td>
+<td>as before</td>
+</tr>
+</tbody>
+</table>
+<p>The detail never holds a URL path, query or key, only the host and the reason.</p>
+<p>Reasons given for <code>blocked</code>: <code>private_address</code> (the host resolves to a private or otherwise non-public address in this deployment), <code>unresolvable</code> (the host does not resolve from the server), <code>scheme</code> and <code>credentials_in_url</code> (only plain http(s) links without user-info are fetched), <code>proxy_refused</code> (the egress proxy's allowlist said no), <code>too_many_redirects</code>, and <strong><code>port</code></strong>: the link names a port other than 80 or 443 (for example <code>http://host:8080/file.pdf</code>), which the network policy never connects to. Every <code>http://</code> link is tried over <code>https://</code> first (port 443, the explicit port dropped, still through the network check): a deployment whose egress proxy allows CONNECT on 443 only refuses a plain GET on port 80 even though the network check passed it. If the https attempt works the candidate records the rule as <code>&lt;rule&gt;+https_upgrade</code> and its detail says the link was upgraded; if not, the link as listed is tried, and the status reports what that gave.</p>
+<h2 id="not-used-contentopenalexorg">Not used: content.openalex.org<a class="headerlink" href="#not-used-contentopenalexorg" title="Permanent link">&para;</a></h2>
+<p>OpenAlex offers cached full-text PDFs for about 60 million open-access works at <code>https://content.openalex.org/works/&lt;id&gt;.pdf</code>. It is <strong>metered</strong>: a key is required (a keyless request answers HTTP 401) and each download costs about $0.01 (OpenAlex's example-costs page lists the cached PDF at $10 per 1,000 calls; a free key's $1/day budget covers about 100). The PDFs keep their original copyright. <strong>This is deliberately not used</strong> (owner decision 2026-11-24): the Harvester does not request <code>content_urls</code>, does not use it as a candidate URL and has no pay-per-fetch route. Open-access papers are fetched only from the free links OpenAlex lists (repository and publisher open-access locations). Do not propose it again without a new decision.</p>
+<h2 id="planned-biorxiv">Planned: bioRxiv<a class="headerlink" href="#planned-biorxiv" title="Permanent link">&para;</a></h2>
+<p>bioRxiv is not searched yet. The plan is to search it through OpenAlex with <code>filter=primary_location.source.id:&lt;bioRxiv source id&gt;</code>; the source id is to be looked up first with <code>/sources?search=biorxiv</code> (not yet done). Nothing is built for this now. bioRxiv's own API has no keyword search, so it cannot be used as a source directly.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.top", "navigation.indexes", "content.code.copy", "content.action.edit", "search.suggest", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../javascripts/mermaid.mjs" type="module"></script>
+      
+    
+  </body>
+</html>
