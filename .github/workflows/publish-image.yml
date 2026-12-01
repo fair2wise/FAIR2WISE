@@ -34,11 +34,14 @@
 #
 # Safety switch: every run fails in the `gate` job unless the repository variable O06_APPROVED
 # is exactly "true", and every writer job checks it again before it logs in. GitHub environment
-# configuration (not YAML, decided 2026-12-01 by the sole maintainer): ghcr-publish has no required
-# reviewer, so a merge to main publishes and a release tag re-tags without a pause; ghcr-als-prod
-# keeps the owner as its one reviewer, the single click before :als-prod moves. Both environments
-# limit deployment branches/tags to main and v*. The approved D2.2 wording (owner as reviewer of
-# both) is amended in docs/migration/reviews/H6/o06_tag_rules_proposal.md.
+# configuration (not YAML, decided 2026-12-01 by the sole maintainer): neither ghcr-publish nor
+# ghcr-als-prod has a required reviewer. Every merge to main publishes and moves :local, :als-dev
+# and :als-prod with no approval, and a release tag re-tags with no approval. Both environments
+# limit deployment branches/tags to main and v*. What still stops a bad release: the required
+# checks on the pull request, the image checks and the after-load verify inside this run, and
+# O06_APPROVED (anything but "true" stops publishing). :als-prod rolls back by the dispatch below.
+# The approved D2.2 wording (owner as reviewer of both) is amended in
+# docs/migration/reviews/H6/o06_tag_rules_proposal.md.
 #
 # Credentials: only the job's GITHUB_TOKEN with packages: write, for ghcr.io
 # (ghcr.io/<repository owner, lowercased>/fair2wise; D2.4 asked for public, which GitHub only grants

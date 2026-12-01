@@ -13,9 +13,11 @@ decision.
 
 ## Amendment 2026-12-01 (sole maintainer, after release 1)
 
-* **No required reviewer on `ghcr-publish`.** A merge to `main` builds, publishes and moves `:local` and `:als-dev`
-  without a pause; a release tag re-tags without a pause. D2.2 is amended accordingly.
-* **`ghcr-als-prod` keeps the owner as its one reviewer**, the single click before `:als-prod` moves.
+* **No required reviewer on either environment.** Every merge to `main` builds, publishes and moves `:local`,
+  `:als-dev` and `:als-prod` with no approval; a release tag re-tags with no approval. D2.2 is amended accordingly.
+  What still stops a bad release: the required checks on the pull request, the image checks and the after-load verify
+  inside the run, and `O06_APPROVED` (anything but `true` stops publishing). `:als-prod` rolls back by the
+  promote/rollback dispatch to a previous published digest.
 * **Release tags re-tag, they never rebuild (D2.5 clarified).** A `vX.Y.Z` tag names the bytes the merge push
   published: the `release-tag` job requires the tagged commit's `sha-<commit>-<variant>` index and per-platform tags to
   exist and agree, then creates `vX.Y.Z-<variant>` registry-side from each index digest (`scripts/ci/release_tag.py`).
@@ -30,7 +32,7 @@ decision.
 | # | Rule | Decision (2026-10-30, O-O6) |
 | --- | --- | --- |
 | D2.1 | Which events publish | A PR merge (push) to `main` publishes the tested images and moves **all three** channels `:local`, `:als-dev`, `:als-prod` to the new digest. Manual dispatch is no longer the only way to publish; it remains for promotions and rollbacks. |
-| D2.2 | Reviewers | The owner is the sole required reviewer of both publish environments and may approve their own runs. **Amended 2026-12-01:** no reviewer on `ghcr-publish`; the owner stays the one reviewer of `ghcr-als-prod`. |
+| D2.2 | Reviewers | The owner is the sole required reviewer of both publish environments and may approve their own runs. **Amended 2026-12-01:** no required reviewer on either environment; every merge publishes and moves all three channels with no approval. |
 | D2.3 | Production precondition | Any tested digest may reach `:als-prod`. No dev-before-prod rule. |
 | D2.4 | Registry | `ghcr.io/fair2wise/fair2wise`, **public** (the images carry the tracked KG JSON and the terminology snippets, accepted knowing D3.1). |
 | D2.5 | Tag forms | `sha-<40-hex commit>-<variant>`; on a release tag also `v<MAJOR>.<MINOR>.<PATCH>-<variant>`. **Clarified 2026-12-01:** the release tag is a registry re-tag of the published commit's index digest, never a rebuild. |
