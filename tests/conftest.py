@@ -44,3 +44,23 @@ def _arxiv_limiter_never_sleeps_for_real():
         yield
     finally:
         ld.ARXIV_LIMITER = original
+
+
+@pytest.fixture(autouse=True)
+def _url_scrub_does_not_outlive_its_test():
+    """An operator command's ``main()`` calls ``install_url_scrub()``: a filter on the root and ``f2w.output`` handlers that
+    rewrites every URL to ``[url]``, and a raised level on the HTTP client loggers. Both are process-wide, so a test that ran
+    such a command leaked them into later tests of the same xdist worker (``tests/snapshots/test_reconcile_cli.py`` then read
+    ``[url]`` for a target). Undo both after every test. (No ``monkeypatch``, as above.)"""
+    import logging
+
+    from app.modules.url_scrub import HTTP_CLIENT_LOGGERS, UrlScrubFilter
+
+    levels = {name: logging.getLogger(name).level for name in HTTP_CLIENT_LOGGERS}
+    yield
+    for name, level in levels.items():
+        logging.getLogger(name).setLevel(level)
+    for logger in (logging.getLogger(), logging.getLogger("f2w.output")):
+        for handler in logger.handlers:
+            for item in [f for f in handler.filters if isinstance(f, UrlScrubFilter)]:
+                handler.removeFilter(item)
