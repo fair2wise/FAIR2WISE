@@ -287,12 +287,12 @@ def _prepare_secrets(cfg: ManagedTiledConfig) -> None:
 
 
 def _compile_access_tags(cfg: ManagedTiledConfig) -> None:
-    """Compile ``cfg.authn.access_tags`` into the tags DB with the isolated Tiled interpreter."""
+    """Compile ``cfg.authn.access_tags`` into the catalog's tag tables with the isolated Tiled interpreter."""
     cfg.run_dir.mkdir(parents=True, exist_ok=True)
     cfg.access_tags_source.write_text(json.dumps(cast(AuthnSpec, cfg.authn).access_tags, indent=2), encoding="utf-8")
     argv = [str(cfg.tiled_python), "-I", str(ENTRY_SCRIPT), "--expected-version", cfg.expected_version,
             "--instance", "compile-tags", "--compile-tags", str(cfg.access_tags_source),
-            "--tags-db", str(cfg.access_tags_db_path)]
+            "--catalog-db", str(cfg.catalog_path)]
     out = subprocess.run(argv, capture_output=True, text=True, timeout=120, cwd=str(cfg.run_dir),
                          env=_child_env(cfg.run_dir))
     if out.returncode != 0:

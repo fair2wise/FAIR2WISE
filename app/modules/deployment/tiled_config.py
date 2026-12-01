@@ -233,11 +233,6 @@ class ManagedTiledConfig:
         """Tag definitions written at start (no secrets)."""
         return self.run_dir / "access_tags.json"
 
-    @property
-    def access_tags_db_path(self) -> Path:
-        """Compiled tags database read by ``TagBasedAccessPolicy``."""
-        return self.data_dir / "access_tags.db"
-
 
 @dataclass(frozen=True)
 class ExternalTiledConfig:
@@ -593,7 +588,6 @@ def render_server_config(cfg: ManagedTiledConfig, *, port: int, init_catalog: bo
                 "access_policy": "tiled.access_control.access_policies:TagBasedAccessPolicy",
                 "args": {
                     "provider": cfg.authn.provider,
-                    "tags_db": {"uri": f"sqlite:///{cfg.access_tags_db_path}"},
                     "access_tags_parser": "tiled.access_control.access_tags:AccessTagsParser",
                 },
             }

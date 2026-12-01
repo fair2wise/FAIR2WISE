@@ -4,14 +4,15 @@
 with a scrubbed environment. ``-I`` keeps the app's checkout and site-packages off
 ``sys.path``, so the file must use only the standard library and ``tiled``.
 
-Why not ``tiled serve config``: in 0.2.18 that command prints an ``?api_key=...`` URL to
+Why not ``tiled serve config``: that command prints an ``?api_key=...`` URL to
 stderr unless the key is passed as ``--api-key`` on the command line, where any local
 user can read it with ``ps`` (``tiled/commandline/_serve.py:723-729``). This launcher
 reads the key and authentication secrets from files, injects them into the parsed
 configuration, and starts uvicorn without printing them.
 
-``--compile-tags SRC --tags-db DB`` compiles access-tag definitions (JSON) into the SQLite
-database ``TagBasedAccessPolicy`` reads (0.2.18 has no CLI for this), then exits.
+``--compile-tags SRC --catalog-db PATH`` compiles access-tag definitions (JSON) into the catalog database
+``TagBasedAccessPolicy`` reads (Tiled 0.2.21 keeps tags in the catalog and has no CLI for this), then exits. It creates the
+tag tables of a catalog that does not exist yet; the server's own start-up initialisation then completes it.
 
 Exit codes: 3 = installed tiled is not the expected version; 4 = configuration rejected.
 """
@@ -40,7 +41,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--api-key-file")
     parser.add_argument("--authn-secrets-file")
     parser.add_argument("--compile-tags")
-    parser.add_argument("--tags-db")
+    parser.add_argument("--catalog-db")
     args = parser.parse_args(argv)
 
     import tiled
@@ -54,7 +55,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return EXIT_UNSUPPORTED_VERSION
     if args.compile_tags:
-        return _compile_tags(args.compile_tags, args.tags_db)
+        return _compile_tags(args.compile_tags, args.catalog_db)
     if not args.config:
         parser.error("--config is required")
 
@@ -95,18 +96,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-def _compile_tags(source: str | Path, tags_db: str | Path) -> int:
+def _compile_tags(source: str | Path, catalog_db: str | Path) -> int:
+    import asyncio
+
     from tiled.access_control.access_tags import AccessTagsCompiler
     from tiled.access_control.scopes import ALL_SCOPES
+    from tiled.server.settings import DatabaseSettings
 
     def no_groups(name: str) -> NoReturn:
         raise KeyError(name)
 
-    Path(tags_db).unlink(missing_ok=True)
-    compiler = AccessTagsCompiler(ALL_SCOPES, json.loads(_read(source)), {"uri": str(tags_db)}, no_groups)
-    compiler.load_tag_config()
-    compiler.compile()
-    compiler.connection.close()
+    async def compile_() -> None:
+        compiler = AccessTagsCompiler(ALL_SCOPES, json.loads(_read(source)),
+                                      DatabaseSettings(uri=f"sqlite+aiosqlite:///{catalog_db}"), no_groups)
+        compiler.load_tag_config()
+        await compiler.compile()
+
+    asyncio.run(compile_())
     return 0
 
 
