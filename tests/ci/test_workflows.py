@@ -206,12 +206,12 @@ def test_build_runs_for_prs_with_read_only_permissions(build: Dict[str, Any]) ->
 
 def test_main_commits_are_built_once_inside_the_publish_call(build: Dict[str, Any]) -> None:
     """D2.1: a push to main publishes; the images are built by publish-image.yml's workflow_call
-    (publish_candidate=true) and the standalone main run keeps only the legacy test/docs jobs."""
+    (publish_candidate=true); the standalone main run has no job left (S1 removed the duplicate legacy test job)."""
     static = build["jobs"]["image-static-tests"]["if"]
     assert "github.event_name != 'push'" in static and "github.ref != 'refs/heads/main'" in static
     assert "inputs.publish_candidate" in static
     assert "if" not in build["jobs"]["build-candidates"], "inherits the skip through needs"
-    assert "!inputs.publish_candidate" in build["jobs"]["test"]["if"]
+    assert "test" not in build["jobs"], "the unit suite runs once per PR, in forge-merge-ci.yml python-baseline-suite"
 
 
 def test_build_never_logs_in_pushes_or_publishes(build: Dict[str, Any]) -> None:
