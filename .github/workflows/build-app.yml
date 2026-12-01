@@ -74,7 +74,9 @@ jobs:
       - name: Lint with flake8
         run: |
           # stop the build if there are Python syntax errors or undefined names
-          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+          # tests/graph/fixtures holds deliberately broken sources (a syntax error, an undefined name); forge-merge-ci
+          # lists the same two findings in its H0 baseline instead of failing on them.
+          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics --extend-exclude=tests/graph/fixtures
           # exit-zero treats all errors as warnings. Line length comes from .flake8 (115), the same
           # value every other flake8 run uses; the old 127 override made reports disagree (T27).
           flake8 . --count --exit-zero --max-complexity=10 --statistics

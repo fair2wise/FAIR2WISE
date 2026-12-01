@@ -118,6 +118,24 @@ class Harness:
             time.sleep(0.05)
         raise AssertionError(f"condition not met; events={self.kinds()} stderr={self.stderr()[-2000:]}")
 
+    def status_until(self, predicate: Callable[[dict], bool], timeout: float = 20.0) -> dict:
+        """Poll the status file until ``predicate(status)`` holds and return it.
+
+        The supervisor logs an event before it rewrites the status file, so a single read right after a log line can see the
+        previous state (seen on a hosted runner). A half-written or missing file counts as "not yet".
+        """
+        end = time.monotonic() + timeout
+        status: dict = {}
+        while time.monotonic() < end:
+            try:
+                status = json.loads(self.status.read_text(encoding="utf-8"))
+                if predicate(status):
+                    return status
+            except (OSError, ValueError):
+                pass
+            time.sleep(0.05)
+        raise AssertionError(f"status never matched; last={status} events={self.kinds()} stderr={self.stderr()[-2000:]}")
+
     def ready(self) -> bool:
         """Supervisor reported ready AND every child logged its start (its handlers are installed).
 
@@ -158,7 +176,7 @@ def test_starts_in_order_after_health_and_stops_in_reverse_on_sigterm(h):
     h.start(profile)
     h.until(h.ready)
     assert h.kinds() == ["start tiled", "start api", "start worker", "start gateway"]
-    status = json.loads(h.status.read_text(encoding="utf-8"))
+    status = h.status_until(lambda s: s.get("phase") == "ready")
     assert status["phase"] == "ready"
     assert {k: v["state"] for k, v in status["services"].items()} == dict.fromkeys(
         ["tiled", "api", "worker", "gateway"], "running")
@@ -227,7 +245,7 @@ def test_optional_child_is_restarted_with_backoff_then_marked_failed(h):
     h.until(lambda: "service_failed service=tiled" in h.stderr())
     assert h.kinds().count("start tiled") == 3  # first start + 2 restarts
     assert h.proc.poll() is None  # the application keeps running without Tiled
-    status = json.loads(h.status.read_text(encoding="utf-8"))
+    status = h.status_until(lambda s: s["services"]["tiled"]["state"] == "failed" and s["services"]["api"]["state"] == "running")
     assert status["services"]["tiled"]["state"] == "failed"
     assert status["services"]["api"]["state"] == "running"
     h.proc.send_signal(signal.SIGTERM)
