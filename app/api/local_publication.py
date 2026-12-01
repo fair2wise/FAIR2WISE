@@ -64,7 +64,7 @@ from ..modules.security.authorization import (
     worker_context,
 )
 from ..modules.security.tiled_identity import normalize_tiled_target
-from .local_save import LocalSaveProvider, LocalTiled, credential_provider, dialect_of, local_edit_journal
+from .local_save import LocalSaveProvider, LocalTiled, client_options, credential_provider, local_edit_journal
 from .operations import F2WOperations, PublicationGate
 from .post_extraction import PostExtractionPublisher, noop_rollback_auto_approver, snapshot_freezer
 
@@ -145,7 +145,7 @@ def local_graph_scanner(settings: DeploymentSettings, managed: LocalTiled | None
     if target is None or managed is None:
         return None
     return _ReadOnlyScanner(TiledMutationClient(target, profile="local", credential=credential_provider(managed),
-                                                dialect=dialect_of(managed)))
+                                                **client_options(managed)))
 
 
 def local_publication_gate(settings: DeploymentSettings, managed: LocalTiled | None) -> PublicationGate:
@@ -246,7 +246,7 @@ def build_local_publication(jobs: JobService, settings: DeploymentSettings, mana
     now = clock or (lambda: datetime.now(UTC))
     # The writer credential: read lazily per request (never cached or logged).
     client = TiledMutationClient(target, profile="local", credential=credential_provider(managed),
-                                 dialect=dialect_of(managed))
+                                 **client_options(managed))
     access_blob = {"tags": list(access_tags)} if access_tags else {}
 
     def journal_for(scope: str) -> ej.EditJournal:

@@ -43,7 +43,6 @@ from typing import Any
 from ..modules.deployment import tiled_lifecycle
 from ..modules.deployment.tiled_config import ExternalTiledConfig, ManagedTiledConfig, read_secret_file
 from ..modules.graph import edit_journal as ej
-from ..modules.graph.backends.tiled_dialect import GraphDialect, dialect_for
 from ..modules.graph.backends.tiled_mutations import TiledMutationClient
 from ..modules.graph.imports.corpus_scope import JOURNAL_FILENAME, ReleaseState, journal_path, scope_dir
 from ..modules.graph.imports.tiled_json import Clock
@@ -69,9 +68,11 @@ def credential_provider(tiled: LocalTiled) -> Callable[[], str]:
     return lambda: tiled_lifecycle.writer_credential(tiled)
 
 
-def dialect_of(tiled: LocalTiled) -> GraphDialect:
-    """The graph dialect for the Tiled version the deployment expects (``F2W_TILED_EXPECTED_VERSION``)."""
-    return dialect_for(tiled.expected_version)
+def client_options(tiled: LocalTiled) -> dict[str, Any]:
+    """Constructor options of the writer client: the expected server version, and a blind cascade on a policy-enforcing
+    (external) Tiled (see ``graph.backends.tiled_dialect``)."""
+    return {"expected_version": tiled.expected_version, "blind_cascade": isinstance(tiled, ExternalTiledConfig)}
+
 
 
 #: Owner wording (2026-11-03) for the state where Tiled holds no copy the UI could edit (``kg_update``).
@@ -120,7 +121,7 @@ class LocalSaveProvider:
         self.namespace, self.access_blob = namespace, dict(access_blob or {})
         # The writer credential: read lazily on every call (never cached or logged).
         self._client = TiledMutationClient(target, profile="local", credential=credential_provider(managed),
-                                           dialect=dialect_of(managed))
+                                           **client_options(managed))
         self._lock = threading.Lock()
         #: One backend per ``(corpus, snapshot, sha256)`` seen (several corpora may be live and edited in turn).
         self._cached: dict[tuple[str, str, str], TiledSaveBackend] = {}
