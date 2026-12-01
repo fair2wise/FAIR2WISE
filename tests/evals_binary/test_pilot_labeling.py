@@ -442,14 +442,14 @@ def test_parse_pdf_reads_page_text_with_the_injected_parser(tmp_path):
     assert parsed.parser_revision.startswith("docling-") and len(parsed.figures) == 1
 
 
-@F.needs_docling
+@pytest.mark.docling(weights=True)
 def test_parse_pdf_reads_page_text_with_the_f2w_parser(tmp_path):
     parsed = parse_pdf(F.make_pdf(tmp_path / "x.pdf"))
     assert parsed.num_pages == 2 and "21.0 nm" in parsed.page_text(1) and parsed.page_text(3) == ""
     assert parsed.parser_revision.startswith("docling-")
 
 
-@F.needs_docling
+@pytest.mark.docling(weights=True)
 def test_real_docling_figure_boxes_render_to_png_crops(tmp_path):
     from evals.binary.labeling.parse import render_figure_crops
 

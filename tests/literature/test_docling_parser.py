@@ -9,7 +9,6 @@ build time; they are never in the repo).
 from __future__ import annotations
 
 import io
-import os
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +21,8 @@ from reportlab.pdfgen import canvas  # noqa: E402
 
 from app.modules.literature.parsed_document import document_from_dict  # noqa: E402
 from app.modules.literature.parsers import PARSER_DOCLING, DoclingParser  # noqa: E402
+
+pytestmark = pytest.mark.docling   # every test here builds a DoclingDocument or exercises the Docling parser
 
 SOURCE = "sha256:" + "ab" * 32
 PAGE_W, PAGE_H = 600.0, 800.0
@@ -197,7 +198,7 @@ def test_missing_docling_is_an_import_error_for_the_parse_service(monkeypatch, t
         DoclingParser().parse(_pdf_with_figure_text(tmp_path / "p.pdf"), tmp_path / "w", source_ref=SOURCE)
 
 
-@pytest.mark.skipif(not os.environ.get("F2W_DOCLING_ARTIFACTS_PATH"), reason="Docling model weights not available")
+@pytest.mark.docling(weights=True)
 def test_real_conversion_of_a_generated_pdf(tmp_path):
     """Docling's own models read a text PDF: headings, body text and page geometry come through."""
     path = tmp_path / "real.pdf"

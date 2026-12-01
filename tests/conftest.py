@@ -64,3 +64,26 @@ def _url_scrub_does_not_outlive_its_test():
         for handler in logger.handlers:
             for item in [f for f in handler.filters if isinstance(f, UrlScrubFilter)]:
                 handler.removeFilter(item)
+
+
+def pytest_collection_modifyitems(config, items):
+    """The one ``docling`` marker (registered in pytest.ini): ``@pytest.mark.docling`` tags a test that imports Docling;
+    ``@pytest.mark.docling(weights=True)`` also needs the model weights and is skipped without
+    ``F2W_DOCLING_ARTIFACTS_PATH`` (``weights="ocr"`` additionally needs the three OCR checkpoints on disk)."""
+    have_env = bool(os.environ.get("F2W_DOCLING_ARTIFACTS_PATH"))
+    ocr_ok = None
+    for item in items:
+        marker = item.get_closest_marker("docling")
+        want = marker.kwargs.get("weights") if marker else None
+        if not want:
+            continue
+        if want == "ocr":
+            if ocr_ok is None:
+                from app.modules.vision.docling_ocr import weights_available  # imports nothing heavy
+
+                ocr_ok = weights_available()
+            if not ocr_ok:
+                item.add_marker(pytest.mark.skip(reason="Docling OCR model weights not available "
+                                                        "(RapidOcr/ under $F2W_DOCLING_ARTIFACTS_PATH)"))
+        elif not have_env:
+            item.add_marker(pytest.mark.skip(reason="Docling model weights not available"))
