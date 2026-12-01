@@ -148,8 +148,9 @@ jobs:
       # known-failure set is tolerated, any other failure (or a known one now passing)
       # fails the next step. The JUnit file must exist, so a crash before any test ran
       # fails here instead of being compared against nothing (T28B, audit AUD-09).
-      # The tests that need Docling model weights skip here (no model download on a push); the
-      # nightly job python-nightly-full fetches the weights and runs them.
+      # Tests marked "docling" (they import Docling or need its weights) are deselected here: the path-filtered job
+      # python-docling runs them on a push or a PR into forge_merge, python-nightly-full on nightly, dispatch,
+      # "[ci full]" and every PR into main.
       - name: Unit tests, shard ${{ matrix.shard }} of 3, parallel, without the slow full-size scale tests (failures recorded, not hidden)
         env:
           SHARD: ${{ matrix.shard }}/3
@@ -157,13 +158,60 @@ jobs:
           mkdir -p "$RUNNER_TEMP/home"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
             HF_HUB_OFFLINE=1 DEEPEVAL_TELEMETRY_OPT_OUT=YES F2W_SHARD="$SHARD" \
-            python -m pytest -p scripts.ci.pytest_shard -n auto -m "not slow" -q -p no:cacheprovider --junitxml=full.xml; status=$?
+            python -m pytest -p scripts.ci.pytest_shard -n auto -m "not slow and not docling" -q -p no:cacheprovider --junitxml=full.xml; status=$?
           test -s full.xml || exit "$status"
       - name: Compare with the known-failure set (the gate)
         run: python scripts/ci/compare_known_failures.py full.xml docs/migration/reviews/H0/known_failures.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()
         with: { name: "full-junit-${{ matrix.shard }}", path: full.xml }
+
+  python-docling:
+    # Tests marked "docling" (pytest.ini), deselected from the unit shards above. Runs on a push or a pull request into
+    # forge_merge only when a Docling-relevant path changed (filter step below); nightly, dispatch, "[ci full]" and PRs
+    # into main run them in python-nightly-full instead, so every deselected test has a job that runs it.
+    name: Docling tests (path-filtered)
+    needs: guard
+    if: ${{ needs.guard.outputs.python == 'true' && ((github.event_name == 'push' && !contains(github.event.head_commit.message, '[ci full]')) || (github.event_name == 'pull_request' && github.base_ref != 'main')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with: { fetch-depth: 0 }
+      - name: Did a Docling-relevant path change?
+        id: filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          pattern='^(app/modules/literature/|app/modules/vision/|tests/literature/|tests/vision/|tests/evals_binary/|evals/binary/labeling/|tests/conftest\.py$|pixi\.lock$|pytest\.ini$|scripts/fetch_docling_models\.py$|\.github/workflows/forge-merge-ci\.yml$)'
+          run=true   # unknown base or diff failure: run (the filter only skips work)
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != 0000000000000000000000000000000000000000 ] \
+             && files="$(git diff --name-only "$BASE_SHA...$GITHUB_SHA" 2>/dev/null || git diff --name-only "$BASE_SHA..$GITHUB_SHA" 2>/dev/null)"; then
+            if printf '%s\n' "$files" | grep -Eq "$pattern"; then run=true; else run=false; fi
+          fi
+          echo "docling relevant: $run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Install pixi (pinned release, sha256-verified)
+        if: ${{ steps.filter.outputs.run == 'true' }}
+        run: scripts/ci/install_pixi.sh
+      - name: Install the locked dev environment (pixi.lock, --locked)
+        if: ${{ steps.filter.outputs.run == 'true' }}
+        run: |
+          pixi install --locked -e dev
+          echo "$PWD/.pixi/envs/dev/bin" >> "$GITHUB_PATH"
+      - name: Docling model weights (pinned commits, scripts/fetch_docling_models.py)
+        if: ${{ steps.filter.outputs.run == 'true' }}
+        run: python scripts/fetch_docling_models.py --dest "$RUNNER_TEMP/docling"
+      - name: Docling tests (-m docling)
+        if: ${{ steps.filter.outputs.run == 'true' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/home"
+          env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
+            HF_HUB_OFFLINE=1 F2W_DOCLING_ARTIFACTS_PATH="$RUNNER_TEMP/docling" \
+            python -m pytest tests/literature tests/vision tests/evals_binary -m docling -n auto -q -p no:cacheprovider --junitxml=docling.xml
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        if: ${{ always() && steps.filter.outputs.run == 'true' }}
+        with: { name: docling-junit, path: docling.xml }
 
   python-quality:
     # T27 (docs/migration/reviews/H7/sniff_findings.md): measures typing, docstring, pathlib,
