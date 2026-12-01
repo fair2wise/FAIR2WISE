@@ -52,6 +52,8 @@ UNTRUSTED_EXPR = re.compile(
 # moved pin must be added here after review; there are no placeholder pins. Docker build and
 # push use the runner's docker CLI, so no docker/* action is used.
 REVIEWED_ACTIONS = {
+    # S1 (pixi environment cache): v5.0.5 (node24), reviewed 2026-12-01; pixi itself still comes from install_pixi.sh.
+    "actions/cache": ("27d5ce7f107fe9357f9df03efb73ab90386fccae", "v5.0.5"),
     "actions/checkout": ("11d5960a326750d5838078e36cf38b85af677262", "v4"),
     "actions/setup-node": ("49933ea5288caeca8642d1e84afbd3f7d6820020", "v4"),
     "actions/setup-python": ("a26af69be951a213d495a4c3e4e4022e16d87065", "v5"),
