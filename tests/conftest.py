@@ -87,3 +87,21 @@ def pytest_collection_modifyitems(config, items):
                                                         "(RapidOcr/ under $F2W_DOCLING_ARTIFACTS_PATH)"))
         elif not have_env:
             item.add_marker(pytest.mark.skip(reason="Docling model weights not available"))
+
+
+@pytest.fixture(scope="session")
+def docling_parser():
+    """One ``DoclingParser`` per worker: it builds its ``DocumentConverter`` (layout and table models) on first use and
+    keeps it, so the weight-needing tests load the models once instead of once per test. Only requested by tests marked
+    ``docling(weights=True)``, which are skipped (and never build it) without the weights."""
+    from app.modules.literature.parsers import DoclingParser
+
+    return DoclingParser()
+
+
+@pytest.fixture(scope="session")
+def docling_ocr_engine():
+    """One ``DoclingOcrEngine`` per worker (its converter loads the OCR checkpoints once)."""
+    from app.modules.vision.docling_ocr import DoclingOcrEngine
+
+    return DoclingOcrEngine()
