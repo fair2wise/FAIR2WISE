@@ -48,9 +48,6 @@ from tests.literature.lit_fakes import (
     openalex_work,
 )
 
-needs_docling = pytest.mark.skipif(
-    not os.environ.get("F2W_DOCLING_ARTIFACTS_PATH"), reason="Docling model weights not available"
-)
 DOI = "10.1021/acs.macromol.0c01782"
 
 
@@ -234,7 +231,7 @@ def test_corrupt_source_is_refused(store):
         ParseService(store, [FakeParser()]).parse(local_ctx(), ref)
 
 
-@needs_docling
+@pytest.mark.docling(weights=True)
 @pytest.mark.parametrize("page_size", [(612, 792), (595, 842)], ids=["letter", "a4"])
 def test_docling_parser_preserves_sections_figures_tables_geometry(store, tmp_path, page_size):
     # A typeset two-column fixture (embedded serif font, captions in the layout a journal uses): the real layout
