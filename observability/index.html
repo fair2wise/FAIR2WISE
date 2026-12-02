@@ -617,6 +617,14 @@
       
         
       
+        
+      
+        
+      
+        
+      
+        
+      
     
     
     
@@ -845,6 +853,118 @@
     
   
     Design: Tier 3 proposals (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-als-hub-dev/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: als-hub-dev image (2026-11-30)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-als-hub-dev-graph-layer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Report: als-hub-dev graph layer (2026-11-30)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-als-hub-dev-tiled-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Draft: als-hub-dev Tiled setup (2026-11-30)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-als-hub-dev-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Report: als-hub-dev build, library, OTEL (2026-11-30)
   
 
     
@@ -3319,13 +3439,14 @@ imports every target and a drift test checks this page lists each one).</p>
 </tbody>
 </table>
 <h2 id="the-als-computing-hub-developer-compose">The ALS Computing Hub (developer compose)<a class="headerlink" href="#the-als-computing-hub-developer-compose" title="Permanent link">&para;</a></h2>
-<p><code>deploy/hub/compose.f2w.yaml</code> is a compose fragment for the hub's own <code>docker-compose.yml</code>: service <code>f2w</code>
-(image <code>f2w:cluster</code>, hardened: read-only root, no capabilities, uid 10001), routed by the hub's Traefik at
-<code>f2w.localhost</code> with a redirect from <code>/</code> to <code>/fair2wise/</code>, exporting to <code>http://otel-collector:4318</code> on the
-<code>observability</code> network, so traces flow <code>f2w -&gt; otel-collector -&gt; jaeger</code>. <code>deploy/hub/README.md</code> addresses the hub
-maintainer: what to paste, the variables, what to look for in Jaeger, and the optional <code>spanmetrics</code> connector.
-F2W has no sign-in of its own in that image, so it must stay on localhost behind Traefik. Start it with
-<code>F2W_OTEL_ENABLED=true podman-compose --profile f2w --profile observe up -d</code>.</p>
+<p><code>deploy/hub/compose.f2w.yaml</code> is a compose fragment for the hub's own <code>docker-compose.yaml</code>: service <code>f2w</code>
+(image <code>als-hub-dev</code>, hardened: read-only root, no capabilities, uid 10001; no bundled Tiled, it publishes to the
+hub's <code>tiled</code> service under the tag <code>fair2wise-kg</code>), routed by the hub's Traefik at <code>localhost:8000/fair2wise</code>,
+exporting to <code>http://otel-collector:4318</code> on the <code>observability</code> network, so traces flow
+<code>f2w -&gt; otel-collector -&gt; jaeger</code>. The hub's <code>OTEL_ENABLED</code> switches F2W traces and metrics on. <code>deploy/hub/README.md</code>
+addresses the hub maintainer: what to paste, the Tiled setup, the variables, what to look for in Jaeger, and the
+optional <code>spanmetrics</code> connector. F2W has no sign-in of its own in that image, so it must stay on localhost behind
+Traefik. Start it with <code>OTEL_ENABLED=true docker compose --profile f2w --profile observe up -d</code>.</p>
 <h2 id="the-k3s-pilot">The K3s pilot<a class="headerlink" href="#the-k3s-pilot" title="Permanent link">&para;</a></h2>
 <p><code>deploy/k3s/jaeger/</code> holds example manifests for the owner's Flux repository (nothing here applies them):
 namespace <code>observability</code> (Pod Security <code>restricted</code>), Jaeger v2 pinned by image digest as a single-replica

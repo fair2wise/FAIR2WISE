@@ -617,6 +617,14 @@
       
         
       
+        
+      
+        
+      
+        
+      
+        
+      
     
     
     
@@ -845,6 +853,118 @@
     
   
     Design: Tier 3 proposals (2026-11)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-als-hub-dev/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Design: als-hub-dev image (2026-11-30)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-als-hub-dev-graph-layer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Report: als-hub-dev graph layer (2026-11-30)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-als-hub-dev-tiled-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Draft: als-hub-dev Tiled setup (2026-11-30)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../design-als-hub-dev-followup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Report: als-hub-dev build, library, OTEL (2026-11-30)
   
 
     
@@ -2716,7 +2836,7 @@ frozen-UI guard always runs.</p>
 </thead>
 <tbody>
 <tr>
-<td>Tiled-backed suites (<code>python-tiled-suites</code>, about 260 tests, 7.5 min)</td>
+<td>Tiled-backed suites (<code>python-tiled-suites</code>): every test marked <code>tiled</code> (about 470, applied by <code>tests/conftest.py</code>), three shards; the unit shards deselect them</td>
 <td>nightly, dispatch, commit message containing <code>[ci full]</code></td>
 <td><code>pixi run -e dev test</code> with <code>F2W_TILED_PYTHON</code> set, see <a href="../testing/">Testing</a></td>
 </tr>
@@ -2731,13 +2851,13 @@ frozen-UI guard always runs.</p>
 <td><code>ui/node_modules/.bin/playwright test -c tests/e2e/live_backend/library/playwright.library.config.ts</code> with <code>F2W_LIVE_PYTHON</code> and <code>F2W_LIVE_ARTIFACTS</code> set (see Testing)</td>
 </tr>
 <tr>
-<td>Coverage (was serial inside <code>python-quality</code>, 28 min)</td>
-<td><code>python-nightly-full</code>, same triggers</td>
+<td>Coverage (was serial inside <code>python-quality</code>, 28 min; report only)</td>
+<td><code>python-nightly-full</code>: nightly, dispatch, <code>[ci full]</code> (not on pull requests into main, where it was the 17-minute critical path)</td>
 <td><code>pytest -n auto --cov</code></td>
 </tr>
 <tr>
-<td>Docling model download and the tests that need the weights (about 7 tests)</td>
-<td><code>python-nightly-full</code></td>
+<td>Docling model download and the tests that need the weights (<code>-m docling</code>, 15 tests)</td>
+<td><code>python-docling</code> ("Docling tests (path-filtered)") on every pull request into main and, path-filtered, on <code>forge_merge</code> pushes and PRs; <code>python-nightly-full</code> on nightly, dispatch and <code>[ci full]</code></td>
 <td><code>python scripts/fetch_docling_models.py --dest &lt;dir&gt;</code>, then <code>F2W_DOCLING_ARTIFACTS_PATH=&lt;dir&gt; pytest</code></td>
 </tr>
 <tr>
