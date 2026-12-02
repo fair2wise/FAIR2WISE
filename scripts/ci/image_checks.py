@@ -45,6 +45,9 @@ HUB_TILED_URL = "http://tiled:8000"
 TILED_URL = {"als-dev": "https://tiled-staging.als.lbl.gov", "als-prod": "https://tiled.als.lbl.gov"}
 BASE_PATH = "/fair2wise"
 GATEWAY_PORT = "8080"
+# Whether the variant runs the nginx gateway by default. als-hub-dev (like cluster) defaults to F2W_GATEWAY=off: the
+# API itself serves the UI and API on GATEWAY_PORT behind the hub's Traefik, so the plan has no gateway service.
+RUNS_GATEWAY = {"local": True, "als-dev": True, "als-prod": True, "als-hub-dev": False}
 RUNTIME_UID = "10001"
 EXIT_CONFIG = 78
 # A syntactically valid browser origin for the ALS images; nothing listens there and every
@@ -233,9 +236,15 @@ class Checker:
             problems.append(f"F2W_GATEWAY_PORT {env.get('F2W_GATEWAY_PORT')!r}")
         if env.get("F2W_DOTENV") != "off":
             problems.append("children do not get F2W_DOTENV=off")
-        for required in ("api", "worker", "gateway"):
+        for required in ("api", "worker") + (("gateway",) if RUNS_GATEWAY[self.variant] else ()):
             if required not in services:
                 problems.append(f"service {required} missing")
+        if not RUNS_GATEWAY[self.variant]:
+            if "gateway" in services:
+                problems.append("gateway service present (F2W_GATEWAY should default to off)")
+            api_health = [str(s.get("health")) for s in plan.get("services", []) if s.get("name") == "api"]
+            if api_health != [f"http://127.0.0.1:{GATEWAY_PORT}{BASE_PATH}/api/health"]:
+                problems.append(f"api does not serve on {GATEWAY_PORT}{BASE_PATH} itself: {api_health}")
         if (self.variant == "local") != ("tiled" in services):
             problems.append(f"tiled service {'missing' if self.variant == 'local' else 'present'}")
         self.report.add("--check plan", not problems, "; ".join(problems) or ",".join(map(str, services)))

@@ -37,6 +37,10 @@ def _load(name: str):
 
 
 ic = _load("image_checks")
+_spec = importlib.util.spec_from_file_location("f2w_supervisor_for_tests", REPO / "docker" / "entrypoint" / "f2w_supervisor.py")
+sup = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = sup  # dataclasses resolve their module by name
+_spec.loader.exec_module(sup)
 rm = _load("release_manifest")
 pc = _load("publish_candidate")
 pr = _load("promote_channel")
@@ -92,17 +96,29 @@ class FakeImage:
         if entry and entry.endswith("python"):
             return done(out="0.2.21\n")
         if rest == ["--check"]:
-            services = [{"name": n} for n in (["tiled"] if self.variant == "local" else []) + ["api", "worker", "gateway"]]
-            services += [{"name": "tiled"}] if self.o.get("als_tiled") else []
-            return done(out=json.dumps({"profile": self.variant, "tiled_mode": ic.TILED_MODE[self.variant],
-                                        "env": {"F2W_GATEWAY_PORT": "8080", "F2W_DOTENV": "off"},
-                                        "services": services}))
+            return done(out=json.dumps(self.plan(args)))
         # A refusal: the profile refuses everything the checks try.
         code = self.o.get("refusal_code", 78)
         text = "preflight: F2W_CORS_ORIGINS is required" if "--tmpfs" in args else "refused: not a mount point"
         if self.variant == "als-hub-dev":  # the real messages of validate_external_url
             text += "; must not target an ALS Tiled host; targets a non-public Tiled only"
         return done(code, err=text)
+
+    def plan(self, args: List[str]) -> Dict[str, Any]:
+        """The supervisor's real ``--check`` resolution of the variant's own profile file (docker/profiles), with the
+        image's port and the ``-e`` values the check passes, so a profile/check mismatch fails here, not on a runner."""
+        deployed = dict(args[i + 1].split("=", 1) for i, a in enumerate(args) if a == "-e")
+        profile = sup.load_profile(REPO / "docker" / "profiles" / f"{self.variant}.json")
+        env, _ = sup.resolve_environment({"F2W_GATEWAY_PORT": "8080", **deployed}, profile)
+        units = sup.Supervisor(profile, env).units
+        services = [{"name": u.service.name, "health": u.health_url or f"alive_for={u.service.health.alive_for}"}
+                    for u in units]
+        services += [{"name": "tiled"}] if self.o.get("als_tiled") else []
+        if "gateway_service" in self.o:
+            services = [x for x in services if x["name"] != "gateway"] + ([{"name": "gateway"}] if self.o["gateway_service"] else [])
+        shown = sorted(set(profile.locked_env) | set(profile.env) | {sup.DOTENV_VAR})
+        return {"profile": profile.profile, "tiled_mode": profile.tiled_mode,
+                "env": {k: env[k] for k in shown if k in env}, "services": services}
 
     def preflight(self, args: List[str]) -> subprocess.CompletedProcess:
         """The image preflight run directly: passes only with every mount and, on ALS, CORS."""
@@ -148,6 +164,17 @@ def test_image_checks_pass_for_a_correct_image(variant: str) -> None:
         passed = [call[i + 1].split("=", 1)[0] for i, a in enumerate(call) if a == "-e"]
         assert not [n for n in passed if ic.SECRET_NAME.search(n)], passed
     assert report.identity["image_id"] == digest("1")
+
+
+def test_als_hub_dev_runs_without_the_gateway_and_the_central_variants_with_it() -> None:
+    """als-hub-dev defaults to F2W_GATEWAY=off (the API serves 8080 itself); a plan with a gateway fails it, and a
+    central plan without one fails too."""
+    hub = FakeImage("als-hub-dev")
+    assert "gateway" not in [s["name"] for s in hub.plan(["run", "img:als-hub-dev", "--check"])["services"]]
+    for variant, override in (("als-hub-dev", {"gateway_service": True}), ("als-dev", {"gateway_service": False})):
+        fake = FakeImage(variant, **override)
+        report = ic.Checker(variant, f"img:{variant}", commit=COMMIT, tiled_version="0.2.21", runner=fake).run_all()
+        assert "--check plan" in {r.name for r in report.results if not r.ok}, variant
 
 
 @pytest.mark.parametrize("override,failed", [
