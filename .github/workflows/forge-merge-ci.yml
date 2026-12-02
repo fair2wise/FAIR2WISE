@@ -149,8 +149,8 @@ jobs:
       # fails the next step. The JUnit file must exist, so a crash before any test ran
       # fails here instead of being compared against nothing (T28B, audit AUD-09).
       # Tests marked "docling" (they import Docling or need its weights) are deselected here: the path-filtered job
-      # python-docling runs them on a push or a PR into forge_merge, python-nightly-full on nightly, dispatch,
-      # "[ci full]" and every PR into main.
+      # python-docling runs them on every PR into main and on a push or a PR into forge_merge (path-filtered),
+      # python-nightly-full on nightly, dispatch and "[ci full]".
       - name: Unit tests, shard ${{ matrix.shard }} of 3, parallel, without the slow full-size scale tests (failures recorded, not hidden)
         env:
           SHARD: ${{ matrix.shard }}/3
@@ -167,12 +167,13 @@ jobs:
         with: { name: "full-junit-${{ matrix.shard }}", path: full.xml }
 
   python-docling:
-    # Tests marked "docling" (pytest.ini), deselected from the unit shards above. Runs on a push or a pull request into
-    # forge_merge only when a Docling-relevant path changed (filter step below); nightly, dispatch, "[ci full]" and PRs
-    # into main run them in python-nightly-full instead, so every deselected test has a job that runs it.
+    # Tests marked "docling" (pytest.ini), deselected from the unit shards above. On a pull request into main it always
+    # runs (a gate before merge); on a push or a pull request into forge_merge only when a Docling-relevant path changed
+    # (filter step below). Nightly, dispatch and "[ci full]" run them in python-nightly-full, so every deselected test
+    # has a job that runs it.
     name: Docling tests (path-filtered)
     needs: guard
-    if: ${{ needs.guard.outputs.python == 'true' && ((github.event_name == 'push' && !contains(github.event.head_commit.message, '[ci full]')) || (github.event_name == 'pull_request' && github.base_ref != 'main')) }}
+    if: ${{ needs.guard.outputs.python == 'true' && ((github.event_name == 'push' && !contains(github.event.head_commit.message, '[ci full]')) || (github.event_name == 'pull_request')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -182,10 +183,13 @@ jobs:
         id: filter
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           pattern='^(app/modules/literature/|app/modules/vision/|tests/literature/|tests/vision/|tests/evals_binary/|evals/|tests/conftest\.py$|pixi\.lock$|pytest\.ini$|scripts/fetch_docling_models\.py$|\.github/workflows/forge-merge-ci\.yml$)'
           run=true   # unknown base or diff failure: run (the filter only skips work)
-          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != 0000000000000000000000000000000000000000 ] \
+          if [ "$BASE_REF" = main ]; then
+            echo "pull request into main: always run"
+          elif [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != 0000000000000000000000000000000000000000 ] \
              && files="$(git diff --name-only "$BASE_SHA...$GITHUB_SHA" 2>/dev/null || git diff --name-only "$BASE_SHA..$GITHUB_SHA" 2>/dev/null)"; then
             if printf '%s\n' "$files" | grep -Eq "$pattern"; then run=true; else run=false; fi
           fi
@@ -372,9 +376,11 @@ jobs:
   python-nightly-full:
     # Moved off the push path: the real Docling conversions (model weights downloaded from pinned commits)
     # and the coverage run (report only; serial before, now xdist). Nightly, dispatch or "[ci full]".
+    # Not on pull requests into main: the coverage run is report only (`|| true`) and was their 17-minute critical
+    # path; the Docling tests it carried gate in python-docling there instead.
     name: Docling-backed tests and coverage (nightly)
     needs: guard
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci full]') || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci full]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
