@@ -1,5 +1,7 @@
-"""The two write shapes of Tiled's graph API: ``accessTags`` (0.2.21) and ``accessBlob`` (0.2.18 and the custom
-``inherited_access`` build the ALS dev server runs).
+"""The two write shapes of Tiled's graph API: ``accessTags`` and ``accessBlob``.
+
+``accessTags`` is Tiled 0.2.21's; ``accessBlob`` is 0.2.18's and that of the custom ``inherited_access`` build the
+ALS dev server runs.
 
 Every caller passes the opaque ``access`` mapping (``{}`` or ``{"tags": [...]}``); :class:`GraphShape` turns it into
 what the server accepts. The shape is not read from a version string: it is taken from the server's introspected schema

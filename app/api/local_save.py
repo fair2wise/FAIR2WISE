@@ -41,7 +41,12 @@ import threading
 from typing import Any
 
 from ..modules.deployment import tiled_lifecycle
-from ..modules.deployment.tiled_config import ExternalTiledConfig, ManagedTiledConfig, profile_build, read_secret_file
+from ..modules.deployment.tiled_config import (
+    ExternalTiledConfig,
+    ManagedTiledConfig,
+    profile_build,
+    read_secret_file,
+)
 from ..modules.graph import edit_journal as ej
 from ..modules.graph.backends.tiled_mutations import TiledMutationClient
 from ..modules.graph.imports.corpus_scope import JOURNAL_FILENAME, ReleaseState, journal_path, scope_dir
@@ -55,11 +60,12 @@ from ..modules.security.authorization import DeploymentSettings
 LocalTiled = ManagedTiledConfig | ExternalTiledConfig
 
 
-def credential_provider(tiled: LocalTiled) -> Callable[[], str]:
+def credential_provider(tiled: LocalTiled) -> Callable[[], str | None]:
     """The lazy, per-request reader of the writer credential of ``tiled`` (never cached or logged).
 
     Managed: the lifecycle's own reader of the generated key. External: the private secret file named by
-    ``F2W_TILED_WRITER_SECRET_FILE`` (mode 0600 or 0400, owned by the running uid).
+    ``F2W_TILED_WRITER_SECRET_FILE`` (mode 0600 or 0400, owned by the running uid). ``None`` from the managed
+    reader means a multi-user managed instance (no single writer key).
     """
     if isinstance(tiled, ExternalTiledConfig):
         if tiled.writer_secret_file is None:
@@ -69,10 +75,12 @@ def credential_provider(tiled: LocalTiled) -> Callable[[], str]:
 
 
 def client_options(tiled: LocalTiled) -> dict[str, Any]:
-    """Constructor options of the writer client: the profile's Tiled build (version guard and schema shape, confirmed
-    once), and a blind cascade on a policy-enforcing (external) Tiled (see ``graph.backends.tiled_dialect``)."""
-    return {"build": profile_build(tiled.profile), "blind_cascade": isinstance(tiled, ExternalTiledConfig)}
+    """Constructor options of the writer client.
 
+    The profile's Tiled build (version guard and schema shape, confirmed once), and a blind cascade on a
+    policy-enforcing (external) Tiled (see ``graph.backends.tiled_dialect``).
+    """
+    return {"build": profile_build(tiled.profile), "blind_cascade": isinstance(tiled, ExternalTiledConfig)}
 
 
 #: Owner wording (2026-11-03) for the state where Tiled holds no copy the UI could edit (``kg_update``).

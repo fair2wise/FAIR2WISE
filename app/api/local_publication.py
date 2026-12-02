@@ -40,11 +40,11 @@ from pathlib import Path
 import time
 
 from ..modules.contracts.context import DeploymentProfile, RequestContext
+from ..modules.contracts.errors import ContractError
 from ..modules.contracts.json_types import JsonObject
 from ..modules.deployment.tiled_config import ExternalTiledConfig, TiledConfigError, load_tiled_settings
 from ..modules.f2w_agent.graph_sources import GraphScanner
 from ..modules.graph import edit_journal as ej
-from ..modules.contracts.errors import ContractError
 from ..modules.graph.backends.tiled_dialect import validate_tags
 from ..modules.graph.backends.tiled_mutations import TiledMutationClient
 from ..modules.graph.imports import tiled_json as tj

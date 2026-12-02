@@ -23,11 +23,11 @@ from typing import Any, cast
 
 import requests
 
+from ...deployment.tiled_config import TiledBuild, profile_build
 from ...metrics import counted
 from ..identity_adapter import GRAPH_KEY, LITERATURE_OWNER, OWNER_KEY
 from ..ports import ContractError, ErrorCode, TruncatedGraphRead
 from .tiled_client import TiledCredentialRejected, TiledGraphClient
-from ...deployment.tiled_config import TiledBuild, profile_build
 from .tiled_dialect import POLICY_REJECTION, TAGS, GraphShape, shape_from_fields
 
 logger = logging.getLogger(__name__)
@@ -65,7 +65,7 @@ class TiledMutationClient(TiledGraphClient):
     """
 
     def __init__(self, *args: Any, build: TiledBuild | None = None, blind_cascade: bool = False,  # noqa: ANN401  # Any: forwards the base constructor
-                 **kwargs: Any) -> None:
+                 **kwargs: Any) -> None:  # noqa: ANN401  # Any: forwards the base constructor
         super().__init__(*args, **kwargs)
         self.blind_cascade = blind_cascade
         #: The deployment profile's Tiled build (:data:`PROFILE_TILED_BUILD`): its version guard and required schema
@@ -124,18 +124,22 @@ class TiledMutationClient(TiledGraphClient):
 
     @classmethod
     def from_external(cls, cfg: Any, *, session: object = None) -> TiledMutationClient:  # noqa: ANN401  # Any: ExternalTiledConfig
+        """Client for an external (connect-only) Tiled: the profile's build is confirmed on first use; blind cascade."""
         client = super().from_external(cfg, session=session)
-        client._build = profile_build(cfg.profile)  # type: ignore[attr-defined]
-        client._verified = False  # type: ignore[attr-defined]
-        client.blind_cascade = True  # type: ignore[attr-defined]
-        return client  # type: ignore[no-any-return]
+        assert isinstance(client, TiledMutationClient)  # the base constructs with cls(...)
+        client._build = profile_build(cfg.profile)
+        client._verified = False
+        client.blind_cascade = True
+        return client
 
     @classmethod
     def from_managed(cls, server: Any, *, session: Any = None) -> TiledMutationClient:  # noqa: ANN401  # Any: managed server handle
+        """Client for a running managed server: the profile's build is confirmed on first use."""
         client = super().from_managed(server, session=session)
-        client._build = profile_build(server.config.profile)  # type: ignore[attr-defined]
-        client._verified = False  # type: ignore[attr-defined]
-        return client  # type: ignore[no-any-return]
+        assert isinstance(client, TiledMutationClient)  # the base constructs with cls(...)
+        client._build = profile_build(server.config.profile)
+        client._verified = False
+        return client
 
     @counted("tiled", "write")
     def mutate(self, document: str, variables: Mapping[str, Any]) -> dict[str, Any]:

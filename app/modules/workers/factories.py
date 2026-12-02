@@ -63,7 +63,12 @@ def library_service(db_path: str, environ: Mapping[str, str] | None = None) -> J
     # Owner decision 2026-11-04: ``:local`` publishes into the image's own Tiled, so this worker must run the
     # publication kind the API process registers (same stores, same gate; a no-op without a matching managed Tiled).
     # Built before the library kinds: the library_publish job (owner decision 2026-11-10) stages through it.
-    from ...api.local_publication import SNAPSHOTS_DIRNAME, access_tags_from, build_local_publication, managed_tiled_from
+    from ...api.local_publication import (
+        SNAPSHOTS_DIRNAME,
+        access_tags_from,
+        build_local_publication,
+        managed_tiled_from,
+    )
 
     wired = None
     managed = managed_tiled_from(env)
