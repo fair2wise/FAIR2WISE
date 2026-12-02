@@ -6,7 +6,7 @@
  * T18B helpers in ../live.ts work unchanged.
  *
  * Inputs (env): F2W_LIVE_PYTHON (app venv python), F2W_TILED_PYTHON (isolated
- * tiled[server]==0.2.18 python), F2W_LIVE_ARTIFACTS (run dir outside the repo),
+ * tiled[server]==0.2.21 python), F2W_LIVE_ARTIFACTS (run dir outside the repo),
  * optional F2W_RUNTIME, optional F2W_LIVE_UI_PORT (default 5175, a default CORS origin).
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';

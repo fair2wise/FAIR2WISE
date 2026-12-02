@@ -1,6 +1,6 @@
 /**
  * T18C UI01/UI27: settings and live-Tiled exploration from the frozen UI against a
- * real disposable Tiled 0.2.18 (the legacy GraphQL lookup is not faked).
+ * real disposable Tiled 0.2.21 (the legacy GraphQL lookup is not faked).
  */
 import { expect, test } from '@playwright/test';
 import {

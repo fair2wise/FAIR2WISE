@@ -962,7 +962,7 @@ def test_t26c_09_second_production_profile_target_on_a_real_disposable_tiled_ser
     from tiled_server import tiled_python
 
     if tiled_python() is None:
-        pytest.skip("F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+        pytest.skip("F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
     rel = shared_release
     c1, c2 = rel.commits["c1"], rel.commits["c2"]
     g1, g2 = graph_in_git(rel, c1, CORPUS, "v1"), graph_in_git(rel, c2, CORPUS, "v2")

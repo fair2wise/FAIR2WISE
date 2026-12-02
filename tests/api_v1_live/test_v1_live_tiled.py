@@ -25,7 +25,7 @@ from app.modules.contracts.jobs import JobState
 from app.modules.security.authorization import (
     DeploymentSettings, WorkerAuthority, resolve_context, worker_context)
 
-pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
 
 
 def _build_live(monkeypatch, tmp_path, inst):

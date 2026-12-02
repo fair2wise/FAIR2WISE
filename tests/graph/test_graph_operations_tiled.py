@@ -1,6 +1,6 @@
 """T19C: graph operations on a disposable Tiled 0.2.18 server agree with the JSON backend.
 
-Skips unless ``F2W_TILED_PYTHON`` names an isolated tiled[server]==0.2.18 interpreter. The
+Skips unless ``F2W_TILED_PYTHON`` names an isolated tiled[server]==0.2.21 interpreter. The
 seed includes a FORGE sentinel, a FORGE link from a literature entity and a forged
 literature URI without the owner marker; none may be counted.
 """
@@ -29,7 +29,7 @@ from app.modules.operations.graph import (
 from app.modules.operations.reports import ScanControl
 from app.modules.tools.bootstrap import build_registry
 
-pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
 
 
 def _without_dangling(payload):

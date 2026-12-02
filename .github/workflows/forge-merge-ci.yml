@@ -148,6 +148,7 @@ jobs:
       # known-failure set is tolerated, any other failure (or a known one now passing)
       # fails the next step. The JUnit file must exist, so a crash before any test ran
       # fails here instead of being compared against nothing (T28B, audit AUD-09).
+      # Tests marked "tiled" (they need a disposable Tiled server) are deselected here and run in python-tiled-suites.
       # Tests marked "docling" (they import Docling or need its weights) are deselected here: the path-filtered job
       # python-docling runs them on every PR into main and on a push or a PR into forge_merge (path-filtered),
       # python-nightly-full on nightly, dispatch and "[ci full]".
@@ -158,7 +159,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/home"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
             HF_HUB_OFFLINE=1 DEEPEVAL_TELEMETRY_OPT_OUT=YES F2W_SHARD="$SHARD" \
-            python -m pytest -p scripts.ci.pytest_shard -n auto -m "not slow and not docling" -q -p no:cacheprovider --junitxml=full.xml; status=$?
+            python -m pytest -p scripts.ci.pytest_shard -n auto -m "not slow and not docling and not tiled" -q -p no:cacheprovider --junitxml=full.xml; status=$?
           test -s full.xml || exit "$status"
       - name: Compare with the known-failure set (the gate)
         run: python scripts/ci/compare_known_failures.py full.xml docs/migration/reviews/H0/known_failures.json
@@ -283,18 +284,24 @@ jobs:
         with: { name: quality-report, path: quality }
 
   python-tiled-suites:
-    # The ~260 tests behind tests/fixtures/tiled_server.py skip without F2W_TILED_PYTHON.
+    # Every test marked "tiled" (applied by tests/conftest.py: a skip mark, the test or one of its fixtures names
+    # F2W_TILED_PYTHON; a test skipped for it without the marker fails), wherever it lives, in three shards
+    # (scripts/ci/pytest_shard.py). The unit shards deselect them, so each runs exactly once.
     # This job gives them the same isolated tiled[server]==0.2.21 environment as the
     # :local image (Dockerfile tiled-server-build): the locked pixi `tiled-server` environment,
     # whose pixi.lock entry carries the owner-pinned wheel hash (O-T1, PINNED_TILED_WHEEL_SHA256
     # in app/modules/deployment/tiled_config.py), installed with --locked. Never into the app
     # environment. Servers are disposable 127.0.0.1 instances on ephemeral ports; no central
     # Tiled, no credentials (T28B, AUD-09).
-    name: Tiled-backed suites (disposable servers)
+    name: Tiled-backed suites (disposable servers), shard ${{ matrix.shard }} of 3
     needs: guard
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci full]') || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - name: Install pixi (pinned release, sha256-verified)
@@ -322,16 +329,18 @@ jobs:
           pixi install --locked -e tiled-server
           "$PWD/.pixi/envs/tiled-server/bin/python" -I -c "import sys, tiled; sys.exit(tiled.__version__ != '0.2.21')"
       - name: Tiled-backed suites
+        env:
+          SHARD: ${{ matrix.shard }}/3
         run: |
           mkdir -p "$RUNNER_TEMP/home"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
-            HF_HUB_OFFLINE=1 F2W_TILED_PYTHON="$PWD/.pixi/envs/tiled-server/bin/python" \
-            python -m pytest tests/tiled tests/graph tests/graph_import tests/security_live tests/api_v1_live \
-              tests/images tests/contracts/legacy_ui/closure \
-              -n auto -m "not slow" -q -p no:cacheprovider --junitxml=tiled.xml
+            HF_HUB_OFFLINE=1 DEEPEVAL_TELEMETRY_OPT_OUT=YES F2W_TILED_PYTHON="$PWD/.pixi/envs/tiled-server/bin/python" \
+            F2W_SHARD="$SHARD" \
+            python -m pytest -p scripts.ci.pytest_shard --ignore=tests/deepeval \
+              -n auto -m "tiled and not slow" -q -p no:cacheprovider --junitxml=tiled.xml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()
-        with: { name: tiled-junit, path: tiled.xml }
+        with: { name: "tiled-junit-${{ matrix.shard }}", path: tiled.xml }
 
   python-slow-suite:
     # The full-size variants of the scale tests (pytest.mark.slow: 60k-entity populations, a 15k-entity

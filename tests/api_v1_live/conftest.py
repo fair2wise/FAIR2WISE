@@ -29,7 +29,7 @@ def _loopback_network_only(monkeypatch):
 @pytest.fixture(scope="session")
 def live_v1(tiled_base):  # noqa: F811
     if tiled_python() is None:
-        pytest.skip("F2W_TILED_PYTHON is not set (live tests need tiled 0.2.18)")
+        pytest.skip("F2W_TILED_PYTHON is not set (live tests need tiled 0.2.21)")
     inst = start_tiled_instance(tiled_base, auth=True, seed=False)
     try:
         inst.writer = create_service_account(inst)

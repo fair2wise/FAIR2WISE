@@ -304,7 +304,7 @@ def test_forge_sentinels_and_links_survive_and_t08a_reader_sees_the_import(env, 
 def test_stopped_real_server_is_unavailable_not_empty(tmp_path, clock, fingerprints, snap, tiled_base):
     from tiled_server import start_tiled_instance, tiled_python
     if tiled_python() is None:
-        pytest.skip("F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+        pytest.skip("F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
     inst = start_tiled_instance(tiled_base, seed=False)
     try:
         client = CountingClient.from_managed(inst.server)
@@ -389,7 +389,7 @@ def test_wrong_writer_key_on_real_server_is_writer_unauthorized(snap, fingerprin
     """C1 on the disposable Tiled: a key it never issued fails planning with ``writer_unauthorized``."""
     from tiled_server import start_tiled_instance, tiled_python
     if tiled_python() is None:
-        pytest.skip("F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+        pytest.skip("F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
     inst = start_tiled_instance(tiled_base, seed=False)
     try:
         client = CountingClient(inst.url, profile="test", credential="f2w-not-the-writer-key")

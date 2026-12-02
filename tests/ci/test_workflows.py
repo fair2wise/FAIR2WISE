@@ -564,8 +564,6 @@ def test_o06_rules_are_approved_and_the_workflow_says_so() -> None:
 # owner-pinned 0.2.21 wheel in an isolated venv, and the full suite is gated by
 # compare_known_failures instead of hiding failures behind ``|| true``.
 FORGE_CI = WORKFLOWS / "forge-merge-ci.yml"
-TILED_SUITES = ("tests/tiled", "tests/graph", "tests/graph_import", "tests/security_live", "tests/api_v1_live",
-                "tests/images", "tests/contracts/legacy_ui/closure")
 
 
 @pytest.fixture(scope="module")
@@ -633,17 +631,32 @@ def test_tiled_job_and_dockerfile_install_the_same_lock(forge_ci: Dict[str, Any]
     assert f"tiled-{PINNED_TILED_VERSION}-py3-none-any.whl" in text and PINNED_TILED_WHEEL_SHA256 in text
 
 
-def test_tiled_job_runs_every_tiled_backed_suite_with_the_isolated_interpreter(forge_ci: Dict[str, Any]) -> None:
+def test_tiled_job_runs_every_tiled_marked_test_with_the_isolated_interpreter(forge_ci: Dict[str, Any]) -> None:
+    """S2: the Tiled job selects by the ``tiled`` marker (tests/conftest.py), not by directory, in three shards; the
+    unit shards deselect the same marker, so every Tiled-backed test runs exactly once wherever it lives."""
     job = forge_ci["jobs"]["python-tiled-suites"]
-    run = next(s["run"] for s in job["steps"] if s.get("name") == "Tiled-backed suites")
+    assert job["strategy"]["matrix"]["shard"] == [1, 2, 3] and job["strategy"]["fail-fast"] is False
+    step = next(s for s in job["steps"] if s.get("name") == "Tiled-backed suites")
+    run = step["run"]
+    assert step["env"] == {"SHARD": "${{ matrix.shard }}/3"} and 'F2W_SHARD="$SHARD"' in run
+    assert "-p scripts.ci.pytest_shard" in run
     assert "env -i" in run, "no ambient environment reaches the servers"
     assert 'F2W_TILED_PYTHON="$PWD/.pixi/envs/tiled-server/bin/python"' in run
-    for suite in TILED_SUITES:
-        assert f" {suite}" in run, suite
+    assert '-m "tiled and not slow"' in run
     assert "|| true" not in run and "continue-on-error" not in job
     assert "--junitxml=tiled.xml" in run
     upload = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@"))
-    assert upload["with"] == {"name": "tiled-junit", "path": "tiled.xml"} and upload["if"] == "always()"
+    assert upload["with"] == {"name": "tiled-junit-${{ matrix.shard }}", "path": "tiled.xml"} and upload["if"] == "always()"
+    unit = next(s["run"] for s in forge_ci["jobs"]["python-baseline-suite"]["steps"]
+                if s.get("name", "").startswith("Unit tests, shard"))
+    assert '-m "not slow and not docling and not tiled"' in unit
+
+
+def test_the_tiled_marker_is_applied_and_guarded_in_the_root_conftest() -> None:
+    conftest = (REPO / "tests" / "conftest.py").read_text(encoding="utf-8")
+    assert "item.add_marker(pytest.mark.tiled)" in conftest and "def pytest_runtest_makereport" in conftest
+    assert "tiled:" in (REPO / "pytest.ini").read_text(encoding="utf-8")
+    assert "F2W_TILED_PYTHON" not in conftest, "the root conftest must not match its own needles"
 
 
 def test_forge_ci_never_names_a_central_tiled_or_a_credential(forge_ci: Dict[str, Any]) -> None:
@@ -664,7 +677,7 @@ def test_full_suite_is_gated_by_compare_known_failures_not_hidden(forge_ci: Dict
     gate = next(s for s in job["steps"] if s.get("name", "").startswith("Compare with the known-failure set"))
     assert names.index(full["name"]) < names.index(gate["name"])
     assert "--junitxml=full.xml" in full["run"]
-    assert '-m "not slow and not docling"' in full["run"] and "-p scripts.ci.pytest_shard" in full["run"] and "PYTHONPATH" not in full["run"]
+    assert '-m "not slow and not docling and not tiled"' in full["run"] and "-p scripts.ci.pytest_shard" in full["run"] and "PYTHONPATH" not in full["run"]
     assert 'test -s full.xml || exit "$status"' in full["run"], "a run that produced no report fails outright"
     assert gate["run"] == (
         "python scripts/ci/compare_known_failures.py full.xml docs/migration/reviews/H0/known_failures.json"

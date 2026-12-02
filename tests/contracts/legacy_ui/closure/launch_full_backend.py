@@ -6,7 +6,7 @@ What runs (everything else is real application code):
   access guard on ``:local``, the disclosure projection, ``/v1`` jobs/review/publication),
   built from the T18A harness configuration. Fakes only for models, paper providers and
   the retrieval agent's answer text (``_legacy_ui_harness`` + the T18B launcher markers).
-* **Tiled:** a disposable ``tiled[server]==0.2.18`` started by
+* **Tiled:** a disposable ``tiled[server]==0.2.21`` started by
   ``tests/fixtures/tiled_server.start_tiled_instance`` (``F2W_TILED_PYTHON``; ephemeral
   127.0.0.1 port, owned root, writer key) and seeded with beamline-identity entities. The
   legacy live-Tiled lookup (``app.modules.tiled_graph``) is **not** faked: settings probes,
@@ -322,7 +322,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     from tiled_server import start_tiled_instance, tiled_python
 
     if tiled_python() is None:
-        print("F2W_TILED_PYTHON must name the isolated tiled[server]==0.2.18 interpreter", file=sys.stderr)
+        print("F2W_TILED_PYTHON must name the isolated tiled[server]==0.2.21 interpreter", file=sys.stderr)
         return 2
 
     state_dir: Path = args.state_dir.resolve()

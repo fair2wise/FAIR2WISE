@@ -86,7 +86,7 @@ class World:
             loopback = "http://127.0.0.1:59999"
             self.mem = MemoryTiled(loopback)   # an in-memory double: no socket is ever opened
             self.mem.add_forge_sentinel()
-        else:                                  # a real disposable Tiled 0.2.18 on an ephemeral 127.0.0.1 port
+        else:                                  # a real disposable Tiled 0.2.21 on an ephemeral 127.0.0.1 port
             loopback_guard(monkeypatch)        # 127.0.0.1 only, never the developer's servers
             loopback = instance.url
             self.mem = CountingClient.from_managed(instance.server)
@@ -163,7 +163,7 @@ def w(request, monkeypatch, tmp_path, template):
         yield build_local(monkeypatch, tmp_path, template)
         return
     if tiled_python() is None:
-        pytest.skip("F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+        pytest.skip("F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
     inst = request.getfixturevalue("tiled_seeded_pool").acquire()  # one server per worker, reset to the seed
     yield build_local(monkeypatch, tmp_path, template, instance=inst)
 

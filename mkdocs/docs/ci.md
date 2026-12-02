@@ -53,7 +53,7 @@ frozen-UI guard always runs.
 
 | Moved out of the push path | Runs now | Local command |
 |---|---|---|
-| Tiled-backed suites (`python-tiled-suites`, about 260 tests, 7.5 min) | nightly, dispatch, commit message containing `[ci full]` | `pixi run -e dev test` with `F2W_TILED_PYTHON` set, see [Testing](testing.md) |
+| Tiled-backed suites (`python-tiled-suites`): every test marked `tiled` (about 470, applied by `tests/conftest.py`), three shards; the unit shards deselect them | nightly, dispatch, commit message containing `[ci full]` | `pixi run -e dev test` with `F2W_TILED_PYTHON` set, see [Testing](testing.md) |
 | Playwright mocked-backend suite (`playwright-mocked`) | same | `cd ui && npx playwright test` |
 | Real-backend browser smoke over a generated library (`playwright-library-live`) | same | `ui/node_modules/.bin/playwright test -c tests/e2e/live_backend/library/playwright.library.config.ts` with `F2W_LIVE_PYTHON` and `F2W_LIVE_ARTIFACTS` set (see Testing) |
 | Coverage (was serial inside `python-quality`, 28 min; report only) | `python-nightly-full`: nightly, dispatch, `[ci full]` (not on pull requests into main, where it was the 17-minute critical path) | `pytest -n auto --cov` |

@@ -32,7 +32,7 @@ def _loopback_network_only(monkeypatch):
 
 def _start(base, **kwargs):
     if tiled_python() is None:
-        pytest.skip("F2W_TILED_PYTHON is not set (live identity tests need tiled 0.2.18)")
+        pytest.skip("F2W_TILED_PYTHON is not set (live identity tests need tiled 0.2.21)")
     return start_tiled_instance(base, **kwargs)
 
 

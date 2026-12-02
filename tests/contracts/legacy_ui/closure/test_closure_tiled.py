@@ -1,4 +1,4 @@
-"""T18C closure on real disposable Tiled 0.2.18 (skipped without ``F2W_TILED_PYTHON``).
+"""T18C closure on real disposable Tiled 0.2.21 (skipped without ``F2W_TILED_PYTHON``).
 
 * Versioned JSON -> separate Tiled import (T08B adapter) in **both Tiled modes through the
   same adapter**: a managed instance (``from_managed``) and a connect-only external target
@@ -40,7 +40,7 @@ from app.modules.schema.registry import SchemaRegistry
 from app.modules.security.authorization import DeploymentSettings, create_approval, local_operator_context
 from tests.snapshots.snapshot_fakes import COMMIT, INPUTS
 
-pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
 
 WRITER = "f2w-closure-writer"
 

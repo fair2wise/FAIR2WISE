@@ -1,6 +1,6 @@
 """T19E: statistics and recent entities on a disposable Tiled 0.2.18 server through every surface.
 
-Skips unless ``F2W_TILED_PYTHON`` names an isolated tiled[server]==0.2.18 interpreter. One
+Skips unless ``F2W_TILED_PYTHON`` names an isolated tiled[server]==0.2.21 interpreter. One
 application-owned loopback server is seeded (with FORGE records that must never count); the
 same ``KnowledgeOperations`` over its ``TiledGraphBackend`` serves the agent Tool, the
 supervisor route, ``/v1/operations``, the SDK and the job runner. Every surface returns the
@@ -47,7 +47,7 @@ from live_support import loopback_only  # noqa: E402
 
 from app import public  # noqa: E402
 
-pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
 
 
 @pytest.fixture(scope="module")
