@@ -508,7 +508,12 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
         with: { node-version: "${{ env.NODE_VERSION }}", cache: npm, cache-dependency-path: ui/package-lock.json }
       - run: npm ci
-      - run: npx playwright install --with-deps chrome
+      - name: Google Chrome for Playwright (channel "chrome"; the runner image ships it, else install it)
+        # ubuntu-latest has google-chrome-stable at /opt/google/chrome; `playwright install --with-deps chrome`
+        # re-ran the apt install of it and its libraries (about 6 minutes).
+        run: |
+          if [ -x /opt/google/chrome/chrome ]; then /opt/google/chrome/chrome --version
+          else npx playwright install --with-deps chrome; fi
       # `github` adds an annotation per failure (file, line, message) readable without the logs; `html` feeds the artifact.
       - run: npx playwright test --reporter=line,github,html
         env: { CI: "1" }
@@ -540,7 +545,12 @@ jobs:
         with: { node-version: "${{ env.NODE_VERSION }}", cache: npm, cache-dependency-path: ui/package-lock.json }
       - run: npm ci
         working-directory: ui
-      - run: npx playwright install --with-deps chrome
+      - name: Google Chrome for Playwright (channel "chrome"; the runner image ships it, else install it)
+        # ubuntu-latest has google-chrome-stable at /opt/google/chrome; `playwright install --with-deps chrome`
+        # re-ran the apt install of it and its libraries (about 6 minutes).
+        run: |
+          if [ -x /opt/google/chrome/chrome ]; then /opt/google/chrome/chrome --version
+          else npx playwright install --with-deps chrome; fi
         working-directory: ui
       - name: Library live-backend suite (serial, one Chrome)
         env:
