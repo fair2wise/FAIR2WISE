@@ -24,7 +24,7 @@ def entry():
     return module
 
 
-def _install_fake_tiled(monkeypatch, *, version="0.2.18", parse_result=None, valid=True, record=None):
+def _install_fake_tiled(monkeypatch, *, version="0.2.21", parse_result=None, valid=True, record=None):
     record = record if record is not None else {}
     tiled = types.ModuleType("tiled")
     tiled.__version__ = version
@@ -63,15 +63,15 @@ def _install_fake_tiled(monkeypatch, *, version="0.2.18", parse_result=None, val
 
 def test_entry_rejects_version_mismatch(entry, monkeypatch, capsys):
     _install_fake_tiled(monkeypatch, version="0.2.19")
-    rc = entry.main(["--expected-version", "0.2.18", "--instance", "n1", "--config", "x.yml"])
+    rc = entry.main(["--expected-version", "0.2.21", "--instance", "n1", "--config", "x.yml"])
     assert rc == entry.EXIT_UNSUPPORTED_VERSION
-    assert "installed=0.2.19 expected=0.2.18" in capsys.readouterr().err
+    assert "installed=0.2.19 expected=0.2.21" in capsys.readouterr().err
 
 
 def test_entry_requires_config_unless_compiling(entry, monkeypatch):
     _install_fake_tiled(monkeypatch)
     with pytest.raises(SystemExit):
-        entry.main(["--expected-version", "0.2.18", "--instance", "n1"])
+        entry.main(["--expected-version", "0.2.21", "--instance", "n1"])
 
 
 def test_entry_injects_secrets_from_files_and_never_prints_them(entry, monkeypatch, tmp_path, capsys):
@@ -88,7 +88,7 @@ def test_entry_injects_secrets_from_files_and_never_prints_them(entry, monkeypat
     record = _install_fake_tiled(monkeypatch, parse_result=conf)
     rc = entry.main(
         [
-            "--expected-version", "0.2.18", "--instance", "nonce", "--config", str(tmp_path / "c.yml"),
+            "--expected-version", "0.2.21", "--instance", "nonce", "--config", str(tmp_path / "c.yml"),
             "--api-key-file", str(key), "--authn-secrets-file", str(secrets),
         ]
     )
@@ -101,36 +101,35 @@ def test_entry_injects_secrets_from_files_and_never_prints_them(entry, monkeypat
     app, kwargs = record["run"]
     assert kwargs["host"] == "0.0.0.0" and kwargs["port"] == 9001
     err = capsys.readouterr().err
-    assert "F2W_TILED_LAUNCH version=0.2.18 host=0.0.0.0 port=9001 instance=nonce" in err
+    assert "F2W_TILED_LAUNCH version=0.2.21 host=0.0.0.0 port=9001 instance=nonce" in err
     assert "API-KEY-VALUE" not in err and "pw" not in err.replace("F2W_TILED_LAUNCH", "")
 
 
 def test_entry_defaults_host_port_and_reports_invalid_config_by_type_only(entry, monkeypatch, tmp_path, capsys):
     record = _install_fake_tiled(monkeypatch, parse_result={})
-    assert entry.main(["--expected-version", "0.2.18", "--instance", "n", "--config", "c"]) == 0
+    assert entry.main(["--expected-version", "0.2.21", "--instance", "n", "--config", "c"]) == 0
     assert record["run"][1]["host"] == "127.0.0.1" and record["run"][1]["port"] == 8765
     _install_fake_tiled(monkeypatch, parse_result={}, valid=False)
-    rc = entry.main(["--expected-version", "0.2.18", "--instance", "n", "--config", "c"])
+    rc = entry.main(["--expected-version", "0.2.21", "--instance", "n", "--config", "c"])
     err = capsys.readouterr().err
     assert rc == entry.EXIT_CONFIG
     assert "F2W_TILED_ERROR config_invalid ValueError" in err and "SECRET-VALUE" not in err
 
 
-def test_entry_compile_tags_branch_recreates_db(entry, monkeypatch, tmp_path):
+def test_entry_compile_tags_branch_compiles_into_the_catalog(entry, monkeypatch, tmp_path):
     _install_fake_tiled(monkeypatch)
     calls = []
 
     class Compiler:
         def __init__(self, scopes, tags, db, groups):
-            calls.append((scopes, tags, db, db["uri"]))
-            self.connection = types.SimpleNamespace(close=lambda: calls.append("closed"))
+            calls.append((scopes, tags, db.uri))
             with pytest.raises(KeyError):
                 groups("g")
 
         def load_tag_config(self):
             calls.append("load")
 
-        def compile(self):
+        async def compile(self):
             calls.append("compile")
 
     pkg = types.ModuleType("tiled.access_control")
@@ -138,19 +137,21 @@ def test_entry_compile_tags_branch_recreates_db(entry, monkeypatch, tmp_path):
     tags.AccessTagsCompiler = Compiler
     scopes = types.ModuleType("tiled.access_control.scopes")
     scopes.ALL_SCOPES = {"read"}
+    settings = types.ModuleType("tiled.server.settings")
+    settings.DatabaseSettings = lambda uri: types.SimpleNamespace(uri=uri)
     for n, m in {"tiled.access_control": pkg, "tiled.access_control.access_tags": tags,
-                 "tiled.access_control.scopes": scopes}.items():
+                 "tiled.access_control.scopes": scopes, "tiled.server.settings": settings}.items():
         monkeypatch.setitem(sys.modules, n, m)
     src = tmp_path / "tags.json"
     src.write_text('{"tag": 1}')
-    db = tmp_path / "tags.sqlite"
-    db.write_text("stale")
-    rc = entry.main(["--expected-version", "0.2.18", "--instance", "n", "--compile-tags", str(src),
-                     "--tags-db", str(db)])
+    db = tmp_path / "catalog.db"
+    db.write_text("existing catalog is kept")
+    rc = entry.main(["--expected-version", "0.2.21", "--instance", "n", "--compile-tags", str(src),
+                     "--catalog-db", str(db)])
     assert rc == 0
-    assert not db.exists()
-    assert calls[0] == ({"read"}, {"tag": 1}, {"uri": str(db)}, str(db))
-    assert calls[1:] == ["load", "compile", "closed"]
+    assert db.read_text() == "existing catalog is kept", "the catalog is never recreated"
+    assert calls[0] == ({"read"}, {"tag": 1}, f"sqlite+aiosqlite:///{db}")
+    assert calls[1:] == ["load", "compile"]
 
 
 def test_load_factory_validates_spec_and_imports():

@@ -1,8 +1,8 @@
 """Version and capability checks against a running Tiled server, and external-mode connect.
 
 Implements checks C1-C4 and C6 of ``docs/adr/tiled-deployment.md`` section 3.4 against the
-pinned ``tiled==0.2.18`` surface (observed in T20B, ``docs/adr/evidence/tiled/
-capabilities_0.2.18.md``):
+pinned ``tiled==0.2.21`` surface (0.2.18 observed in T20B, ``docs/adr/evidence/tiled/
+capabilities_0.2.18.md``; re-checked on 0.2.21 where noted below):
 
 * C1 ``GET /api/v1/`` -> ``library_version`` must equal the pin exactly.
 * C2 ``POST /api/graphql {__typename}`` -> ``Query`` (the graph router is mounted only for
@@ -24,18 +24,23 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 import hashlib
 import json
+import logging
 from typing import TYPE_CHECKING, Any, cast
 
 from .tiled_config import (
     PINNED_TILED_VERSION,
     ExternalTiledConfig,
+    TiledBuild,
     TiledDeploymentError,
     normalize_base_url,
+    profile_build,
     read_secret_file,
 )
 
 if TYPE_CHECKING:
     import requests
+
+logger = logging.getLogger(__name__)
 
 GRAPHQL_PATH = "/api/graphql"
 ABOUT_PATH = "/api/v1/"
@@ -47,9 +52,22 @@ METADATA_ROOT_PATH = "/api/v1/metadata/"
 REQUIRED_MUTATIONS = ("createEntity", "createLink", "updateEntity", "deleteEntity", "deleteLink")
 REQUIRED_QUERIES = ("entity", "entities", "link", "links")
 
-#: Behaviour of the pinned build that introspection cannot reveal (observed in T20B).
+#: Behaviour of a server's schema shape that introspection cannot reveal (observed in T20B on 0.2.18; re-checked on 0.2.21).
+#: Keyed by the shape taken from the introspected schema (``tags``: ``accessTags``; ``blob``: ``accessBlob``), not by a
+#: version string, so a custom build in the same family gets the same facts.
 KNOWN_QUIRKS: dict[str, tuple[str, ...]] = {
-    "0.2.18": (
+    "tags": (
+        # Entities carry no readable access field (links do: ``accessTags``); an entity's tags can only be inferred
+        # from who can see it. (0.2.18 had the same limit for ``accessBlob``.)
+        "entity-accessTags-not-readable",
+        # No uniqueness on entity uri: two createEntity calls with one uri both succeed.
+        "entity-uri-not-unique",
+        # T20C P1/P2, re-checked on 0.2.21 with a second principal: links reference entities with ondelete=CASCADE on
+        # both ends, so deleteEntity deletes every attached link, including links of other owners and links the
+        # caller cannot read under TagBasedAccessPolicy (F2W's external client therefore refuses delete_entity).
+        "deleteEntity-cascades-foreign-links",
+    ),
+    "blob": (
         # schema.py passes strawberry's UNSET to the store, which checks its own sentinel:
         # updateEntity/updateLink without accessBlob fail with "Type is not JSON
         # serializable: UnsetType". Pass accessBlob explicitly (e.g. {} with no policy).
@@ -68,13 +86,20 @@ KNOWN_QUIRKS: dict[str, tuple[str, ...]] = {
     ),
 }
 
-#: Edit-relevant behaviour of the pinned build that introspection cannot reveal (T20C, probes P1-P9 in
-#: ``tests/tiled/test_tiled_edit_facts_0218.py``). Keyed by ``library_version``; an unknown version gets
-#: the fail-closed defaults in :func:`known_behaviour` (cascade assumed, blob updates assumed ineffective).
+#: Edit-relevant behaviour of a schema shape that introspection cannot reveal (T20C, probes P1-P9 in
+#: ``tests/tiled/test_tiled_edit_facts.py``). Keyed by shape; an unknown shape gets the fail-closed defaults in
+#: :func:`known_behaviour` (cascade assumed, tag updates assumed ineffective).
 KNOWN_BEHAVIOUR: dict[str, dict[str, bool]] = {
-    "0.2.18": {
+    "tags": {
         # P1/P2: deleteEntity deletes attached links of every owner (database cascade). The T08D purge
         # therefore reads an entity's links immediately before each delete and refuses on any foreign link.
+        "delete_cascades_foreign_links": True,
+        # P6, reversed on 0.2.21: an ``accessTags`` change in an update takes effect without an access policy (it
+        # was silently ignored on 0.2.18); the tags must still be defined. F2W sets tags once at creation and never
+        # relies on changing them (editing plan 1.2.4).
+        "blob_update_effective": True,
+    },
+    "blob": {
         "delete_cascades_foreign_links": True,
         # P6: without an access policy a new accessBlob is silently ignored; with a policy, the policy
         # decides. F2W sets tags once at creation and never relies on changing them (editing plan 1.2.4).
@@ -84,9 +109,19 @@ KNOWN_BEHAVIOUR: dict[str, dict[str, bool]] = {
 FAIL_CLOSED_BEHAVIOUR: dict[str, bool] = {"delete_cascades_foreign_links": True, "blob_update_effective": False}
 
 
-def known_behaviour(version: str) -> dict[str, bool]:
-    """Return :data:`KNOWN_BEHAVIOUR` for ``version``, or the fail-closed defaults for an unknown build."""
-    return dict(KNOWN_BEHAVIOUR.get(version, FAIL_CLOSED_BEHAVIOUR))
+def known_behaviour(shape: str) -> dict[str, bool]:
+    """Return :data:`KNOWN_BEHAVIOUR` for ``shape``, or the fail-closed defaults for an unknown one."""
+    return dict(KNOWN_BEHAVIOUR.get(shape, FAIL_CLOSED_BEHAVIOUR))
+
+
+def schema_shape(update_link_fields: tuple[str, ...]) -> str:
+    """``tags`` (``accessTags``), ``blob`` (``accessBlob``) or ``""`` from the ``UpdateLinkInput`` fields."""
+    fields = set(update_link_fields)
+    if "accessTags" in fields and "accessBlob" not in fields:
+        return "tags"
+    if "accessBlob" in fields and "accessTags" not in fields:
+        return "blob"
+    return ""
 
 
 class TiledTargetUnavailable(TiledDeploymentError):
@@ -136,10 +171,11 @@ class CapabilityReport:
         writer_principal: Principal id (uuid) or ``single-user-api-key``; never a token.
         writer_roles: Role names from ``whoami``.
         read_probe: ``ok``, ``empty`` or ``unsigned`` (C6).
-        quirks: :data:`KNOWN_QUIRKS` for this version.
+        access_shape: ``tags``, ``blob`` or ``""`` (unrecognised), taken from the introspected schema.
+        quirks: :data:`KNOWN_QUIRKS` for this schema shape.
         delete_cascades_foreign_links: ``deleteEntity`` deletes attached links of other owners too
             (T20C P1/P2; ``True`` on 0.2.18 and for unknown builds).
-        blob_update_effective: an ``accessBlob`` change in an update takes effect without an access
+        blob_update_effective: an ``accessTags`` change in an update takes effect without an access
             policy (T20C P6; ``False`` on 0.2.18 and for unknown builds).
         capability_hash: SHA-256 over version and schema surface.
     """
@@ -159,6 +195,7 @@ class CapabilityReport:
     writer_principal: str | None = None
     writer_roles: tuple[str, ...] = ()
     read_probe: str = "unsigned"
+    access_shape: str = ""
     quirks: tuple[str, ...] = ()
     delete_cascades_foreign_links: bool = True
     blob_update_effective: bool = False
@@ -252,6 +289,7 @@ def check_capabilities(
     base_url: str,
     *,
     expected_version: str = PINNED_TILED_VERSION,
+    build: TiledBuild | None = None,
     credential: str | None = None,
     scheme: str = "Apikey",
     require_writer_role: str | None = None,
@@ -263,7 +301,9 @@ def check_capabilities(
 
     Args:
         base_url: Tiled base URL.
-        expected_version: Exact required ``library_version``.
+        expected_version: Exact required ``library_version`` (used when ``build`` is not given).
+        build: The profile's :class:`~.tiled_config.TiledBuild`: its version guard (exact or family prefix; ``None`` version
+            refuses) and required schema shape replace ``expected_version``.
         credential: Writer API key or bearer token; ``None`` skips C4 and probes unsigned.
         scheme: ``Apikey`` or ``Bearer``.
         require_writer_role: Role the writer principal must hold (multi-user servers).
@@ -295,7 +335,21 @@ def check_capabilities(
             detail={"url": base, "status": resp.status_code},
         )
     version = str(about.get("library_version"))
-    if version != expected_version:
+    if build is not None:
+        if build.version is None:
+            raise TiledUnsupportedVersion(
+                f"Tiled at {base} runs {version}; this profile's Tiled build has not been measured, refusing",
+                detail={"url": base, "found": version, "expected": None},
+            )
+        if not build.accepts(version):
+            raise TiledUnsupportedVersion(
+                f"Tiled at {base} runs {version}; F2W requires {build.version}{'*' if build.family else ''}",
+                detail={"url": base, "found": version, "expected": build.version},
+            )
+        if build.family and version != build.measured:
+            logger.warning("Tiled at %s reports %s, in the accepted family %s* (measured %s)", base, version,
+                           build.version, build.measured)
+    elif version != expected_version:
         raise TiledUnsupportedVersion(
             f"Tiled at {base} runs {version}; F2W requires exactly {expected_version}",
             detail={"url": base, "found": version, "expected": expected_version},
@@ -341,7 +395,13 @@ def check_capabilities(
         "update_link": update_link,
     }
     digest = hashlib.sha256(json.dumps(surface, sort_keys=True).encode()).hexdigest()
-    behaviour = known_behaviour(version)
+    shape = schema_shape(update_link)
+    if build is not None and build.shape and shape != build.shape:
+        raise TiledCapabilityMissing(
+            f"Tiled at {base} has graph schema shape {shape or 'unrecognised'!r}; this profile requires {build.shape!r}",
+            detail={"url": base, "found": shape, "expected": build.shape, "update_link_fields": list(update_link)},
+        )
+    behaviour = known_behaviour(shape)
     return CapabilityReport(
         url=base,
         library_version=version,
@@ -358,7 +418,8 @@ def check_capabilities(
         writer_principal=writer_principal,
         writer_roles=writer_roles,
         read_probe=read_probe,
-        quirks=KNOWN_QUIRKS.get(version, ()),
+        access_shape=shape,
+        quirks=KNOWN_QUIRKS.get(shape, ()),
         delete_cascades_foreign_links=behaviour["delete_cascades_foreign_links"],
         blob_update_effective=behaviour["blob_update_effective"],
         capability_hash=digest,
@@ -407,6 +468,7 @@ def connect_external(cfg: ExternalTiledConfig, *, session: requests.Session | No
     return check_capabilities(
         cfg.url,
         expected_version=cfg.expected_version,
+        build=profile_build(cfg.profile),
         credential=credential,
         scheme=cfg.writer_scheme,
         require_writer_role=cfg.require_writer_role,

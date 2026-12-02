@@ -66,6 +66,7 @@ def test_top_left_origin_is_kept_and_page_size_scales_to_image_pixels():
     assert det.box_px == pytest.approx((20.0, 40.0, 60.0, 60.0))
 
 
+@pytest.mark.docling
 def test_real_docling_core_rectangles_map_the_same_way():
     page = pytest.importorskip("docling_core.types.doc.page")
     from docling_core.types.doc import CoordOrigin
@@ -227,9 +228,8 @@ def test_fetch_script_verifies_checkpoints_against_the_registry(tmp_path):
 
 # --- real Docling OCR (needs the weights fetched at image build) ----------------------------------------------
 
-@pytest.mark.skipif(not weights_available(), reason="Docling OCR model weights not available "
-                                                    f"(RapidOcr/ under ${DOCLING_ARTIFACTS_ENV})")
-def test_real_docling_ocr_reads_axis_labels_of_a_synthetic_figure():
+@pytest.mark.docling(weights="ocr")
+def test_real_docling_ocr_reads_axis_labels_of_a_synthetic_figure(docling_ocr_engine):
     try:
         font = ImageFont.load_default(size=22)
     except TypeError:   # pragma: no cover - very old Pillow
@@ -240,7 +240,7 @@ def test_real_docling_ocr_reads_axis_labels_of_a_synthetic_figure():
     for text, xy in labels.items():
         draw.text(xy, text, fill=0, font=font)
     draw.text((200, 20), "q (nm-1)", fill=0, font=font)
-    found = DoclingOcrEngine().detect(np.asarray(img))
+    found = docling_ocr_engine.detect(np.asarray(img))
     by_text = {d.text.strip(): d for d in found}
     for text, (x, y) in labels.items():
         assert text in by_text, (text, sorted(by_text))

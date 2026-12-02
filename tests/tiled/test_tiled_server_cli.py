@@ -36,7 +36,7 @@ def test_cli_status_absent(tmp_path):
     assert code == 0 and json.loads(out)["state"] == "absent"
 
 
-@pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+@pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
 def test_cli_start_check_stop_keeps_data(tiled_base):
     root = tiled_base / "cli-instance"
     root.mkdir()
@@ -46,7 +46,7 @@ def test_cli_start_check_stop_keeps_data(tiled_base):
     assert code == 0, err
     started = json.loads(out)
     try:
-        assert started["capabilities"]["library_version"] == "0.2.18"
+        assert started["capabilities"]["library_version"] == "0.2.21"
         assert json.loads(_cli("status", env=env)[1])["state"] == "running"
         code, out, err = _cli("check", env=env)
         assert code == 0, err

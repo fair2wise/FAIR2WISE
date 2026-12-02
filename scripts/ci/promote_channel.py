@@ -34,7 +34,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Sequence
 
-VARIANTS = ("local", "als-dev", "als-prod")
+VARIANTS = ("local", "als-dev", "als-prod", "als-hub-dev")
 DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 INDEX_TYPES = ("application/vnd.oci.image.index.v1+json",

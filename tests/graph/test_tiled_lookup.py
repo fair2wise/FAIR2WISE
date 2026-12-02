@@ -225,7 +225,7 @@ def test_default_transport_routes_through_the_module_function(monkeypatch):
 # ---------------------------------------------------------------- against a disposable Tiled 0.2.18
 
 
-@pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+@pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
 def test_lookup_and_probe_against_a_disposable_tiled_server(tiled_base, monkeypatch):
     monkeypatch.setattr(requests, "post", requests.Session().post)  # re-enable loopback HTTP for this test
     inst = start_tiled_instance(tiled_base, seed=False)

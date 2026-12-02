@@ -102,7 +102,7 @@ def test_without_an_approval_the_retire_job_stays_awaiting_review_and_the_pointe
 
 def test_corpus_retire_against_a_real_loopback_tiled(monkeypatch, tmp_path, template, request):
     if tiled_python() is None:
-        pytest.skip("F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+        pytest.skip("F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
     inst = request.getfixturevalue("tiled_seeded_pool").acquire()
     world = World(monkeypatch, tmp_path, template, instance=inst)
     two_corpora(world)

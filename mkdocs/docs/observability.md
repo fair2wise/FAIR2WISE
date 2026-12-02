@@ -269,13 +269,14 @@ Model calls are not on the list: they come from `record_llm_call` (above). The j
 
 ## The ALS Computing Hub (developer compose)
 
-`deploy/hub/compose.f2w.yaml` is a compose fragment for the hub's own `docker-compose.yml`: service `f2w`
-(image `f2w:cluster`, hardened: read-only root, no capabilities, uid 10001), routed by the hub's Traefik at
-`f2w.localhost` with a redirect from `/` to `/fair2wise/`, exporting to `http://otel-collector:4318` on the
-`observability` network, so traces flow `f2w -> otel-collector -> jaeger`. `deploy/hub/README.md` addresses the hub
-maintainer: what to paste, the variables, what to look for in Jaeger, and the optional `spanmetrics` connector.
-F2W has no sign-in of its own in that image, so it must stay on localhost behind Traefik. Start it with
-`F2W_OTEL_ENABLED=true podman-compose --profile f2w --profile observe up -d`.
+`deploy/hub/compose.f2w.yaml` is a compose fragment for the hub's own `docker-compose.yaml`: service `f2w`
+(image `als-hub-dev`, hardened: read-only root, no capabilities, uid 10001; no bundled Tiled, it publishes to the
+hub's `tiled` service under the tag `fair2wise-kg`), routed by the hub's Traefik at `localhost:8000/fair2wise`,
+exporting to `http://otel-collector:4318` on the `observability` network, so traces flow
+`f2w -> otel-collector -> jaeger`. The hub's `OTEL_ENABLED` switches F2W traces and metrics on. `deploy/hub/README.md`
+addresses the hub maintainer: what to paste, the Tiled setup, the variables, what to look for in Jaeger, and the
+optional `spanmetrics` connector. F2W has no sign-in of its own in that image, so it must stay on localhost behind
+Traefik. Start it with `OTEL_ENABLED=true docker compose --profile f2w --profile observe up -d`.
 
 ## The K3s pilot
 

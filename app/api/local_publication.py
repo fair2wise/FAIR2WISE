@@ -19,6 +19,11 @@ The writer credential is read the way the managed lifecycle already reads it
 (:func:`~app.modules.deployment.tiled_lifecycle.writer_credential`, lazily, per request, from the
 private secret file under the Tiled data directory). No new secret path exists and nothing is logged.
 
+External variant (``als-hub-dev`` image, owner decision 2026-11-30): the deployment profile is still ``:local`` but
+``F2W_TILED_MODE=external`` names one non-public Tiled service (``F2W_TILED_URL``). It becomes the one gate target
+on the same condition (its URL equals ``DeploymentSettings.tiled_target``) and only with a writer secret file
+(``F2W_TILED_WRITER_SECRET_FILE``, read lazily per request like the managed key). Nothing else changes.
+
 The UI Save (T18D) is wired lazily on the same condition (owner decision 2026-11-04, tenth set): the
 :class:`~.local_save.LocalSaveProvider` built here resolves its target per request from the active
 publication pointer, so Save becomes available after the first publication without a restart.
@@ -26,7 +31,7 @@ publication pointer, so Save becomes available after the first publication witho
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import hashlib
@@ -35,11 +40,12 @@ from pathlib import Path
 import time
 
 from ..modules.contracts.context import DeploymentProfile, RequestContext
+from ..modules.contracts.errors import ContractError
 from ..modules.contracts.json_types import JsonObject
-from ..modules.deployment import tiled_lifecycle
-from ..modules.deployment.tiled_config import ManagedTiledConfig, TiledConfigError, load_tiled_settings
+from ..modules.deployment.tiled_config import ExternalTiledConfig, TiledConfigError, load_tiled_settings
 from ..modules.f2w_agent.graph_sources import GraphScanner
 from ..modules.graph import edit_journal as ej
+from ..modules.graph.backends.tiled_dialect import validate_tags
 from ..modules.graph.backends.tiled_mutations import TiledMutationClient
 from ..modules.graph.imports import tiled_json as tj
 from ..modules.graph.snapshot_manifest import SNAPSHOT_ID_RE
@@ -58,7 +64,7 @@ from ..modules.security.authorization import (
     worker_context,
 )
 from ..modules.security.tiled_identity import normalize_tiled_target
-from .local_save import LocalSaveProvider, local_edit_journal
+from .local_save import LocalSaveProvider, LocalTiled, client_options, credential_provider, local_edit_journal
 from .operations import F2WOperations, PublicationGate
 from .post_extraction import PostExtractionPublisher, noop_rollback_auto_approver, snapshot_freezer
 
@@ -69,17 +75,40 @@ SNAPSHOTS_DIRNAME = "storage_kg"
 #: Directory (under the operations root) of importer receipts, leases, release state and persisted plans.
 STATE_DIRNAME = "publication-state"
 VOCABULARY_REVISION = "local-unversioned"
+#: Trusted startup setting: comma-separated Tiled access tags applied to everything F2W publishes (empty: none, so
+#: nodes stay private to the writer). The tag must be defined on the server and owned by the writer principal.
+ACCESS_TAGS_ENV = "F2W_TILED_ACCESS_TAGS"
 
 
-def local_tiled_target(settings: DeploymentSettings, managed: ManagedTiledConfig | None) -> str | None:
+def access_tags_from(environ: Mapping[str, str]) -> tuple[str, ...]:
+    """The access tags named by ``F2W_TILED_ACCESS_TAGS``.
+
+    Raises:
+        TiledConfigError: A tag is malformed, ``public``, or a ``user:``/``service:`` tag.
+    """
+    raw = str(environ.get(ACCESS_TAGS_ENV) or "")
+    names = [part.strip() for part in raw.split(",") if part.strip()]
+    try:
+        return tuple(validate_tags(names))
+    except ContractError as exc:
+        raise TiledConfigError(f"{ACCESS_TAGS_ENV}: {exc}") from None
+
+
+def local_tiled_target(settings: DeploymentSettings, managed: LocalTiled | None) -> str | None:
     """The one target the ``:local`` gate may allow, or ``None`` (nothing is allowed).
 
-    ``None`` unless the profile is exactly ``:local``, a managed Tiled is configured, and its loopback
-    base URL equals ``settings.tiled_target``.
+    ``None`` unless the profile is exactly ``:local``, a Tiled is configured, and its base URL equals
+    ``settings.tiled_target``: the managed server's loopback URL, or, for an external Tiled (the
+    ``als-hub-dev`` image), its ``F2W_TILED_URL`` provided a writer secret file is configured.
     """
     if settings.profile is not DeploymentProfile.LOCAL or managed is None or managed.profile != "local":
         return None
-    own = f"http://{managed.host}:{managed.port}"
+    if isinstance(managed, ExternalTiledConfig):
+        if managed.writer_secret_file is None:
+            return None
+        own = managed.url
+    else:
+        own = f"http://{managed.host}:{managed.port}"
     try:
         own = normalize_tiled_target(own)
     except ValueError:
@@ -105,7 +134,7 @@ class _ReadOnlyScanner:
         return self._client.scan_links()
 
 
-def local_graph_scanner(settings: DeploymentSettings, managed: ManagedTiledConfig | None) -> GraphScanner | None:
+def local_graph_scanner(settings: DeploymentSettings, managed: LocalTiled | None) -> GraphScanner | None:
     """Read-only scanner of the ``:local`` image's own Tiled for the UI graph sources, or ``None``.
 
     Same condition as the publication gate (:func:`local_tiled_target`): only the managed loopback Tiled that is
@@ -115,11 +144,11 @@ def local_graph_scanner(settings: DeploymentSettings, managed: ManagedTiledConfi
     target = local_tiled_target(settings, managed)
     if target is None or managed is None:
         return None
-    return _ReadOnlyScanner(TiledMutationClient(
-        target, profile="local", credential=lambda: tiled_lifecycle.writer_credential(managed)))
+    return _ReadOnlyScanner(TiledMutationClient(target, profile="local", credential=credential_provider(managed),
+                                                **client_options(managed)))
 
 
-def local_publication_gate(settings: DeploymentSettings, managed: ManagedTiledConfig | None) -> PublicationGate:
+def local_publication_gate(settings: DeploymentSettings, managed: LocalTiled | None) -> PublicationGate:
     """The H5 gate for this deployment: the image's own Tiled on ``:local``, otherwise empty."""
     target = local_tiled_target(settings, managed)
     return PublicationGate(frozenset({target})) if target else PublicationGate()
@@ -182,11 +211,12 @@ class LocalPublication:
     save_provider: LocalSaveProvider
 
 
-def build_local_publication(jobs: JobService, settings: DeploymentSettings, managed: ManagedTiledConfig, *,
+def build_local_publication(jobs: JobService, settings: DeploymentSettings, managed: LocalTiled, *,
                             workdir: Path, ops_root: Path, audit: AuditRecorder | None = None,
                             clock: Callable[[], datetime] | None = None,
                             epoch: Callable[[], float] = time.time,
-                            registry: SchemaRegistry | None = None) -> LocalPublication | None:
+                            registry: SchemaRegistry | None = None,
+                            access_tags: Sequence[str] = ()) -> LocalPublication | None:
     """Register the real publication job on ``jobs`` for the image's own Tiled; ``None`` if not applicable.
 
     Used by the API process (``create_api_app``) and by the worker that runs the jobs
@@ -195,13 +225,14 @@ def build_local_publication(jobs: JobService, settings: DeploymentSettings, mana
     Args:
         jobs: The job service of this process (its job database is the one the API and worker share).
         settings: Startup deployment settings.
-        managed: The managed Tiled configuration of the image.
+        managed: The managed or external Tiled configuration of the image.
         workdir: Session workdir; frozen snapshots live under ``<workdir>/storage_kg``.
         ops_root: Operations directory (job, audit and curation stores); importer state goes beside it.
         audit: Audit recorder; default one over ``<ops_root>/audit.sqlite3``.
         clock: Timezone-aware time source of the importer.
         epoch: Epoch-seconds source of the publication stores.
         registry: Schema registry (default: discovered).
+        access_tags: Tiled access tags written on every record (see :data:`ACCESS_TAGS_ENV`); none by default.
     """
     target = local_tiled_target(settings, managed)
     if target is None:
@@ -213,15 +244,18 @@ def build_local_publication(jobs: JobService, settings: DeploymentSettings, mana
     state_dir = Path(ops_root) / STATE_DIRNAME
     state_dir.mkdir(parents=True, exist_ok=True)
     now = clock or (lambda: datetime.now(UTC))
-    # The writer credential: the managed lifecycle's own reader, called lazily per request (never cached or logged).
-    client = TiledMutationClient(target, profile="local", credential=lambda: tiled_lifecycle.writer_credential(managed))
+    # The writer credential: read lazily per request (never cached or logged).
+    client = TiledMutationClient(target, profile="local", credential=credential_provider(managed),
+                                 **client_options(managed))
+    access_blob = {"tags": list(access_tags)} if access_tags else {}
 
     def journal_for(scope: str) -> ej.EditJournal:
         # The per-corpus Save journal: the import-time conflict block reads the very file Save writes.
         return local_edit_journal(state_dir, target, scope)
 
     step = ReplacementPublishStep(client=client, settings=settings, supported_schema_fingerprints=fingerprints,
-                                  storage_kg=storage_kg, state_dir=state_dir, clock=now, edit_journals=journal_for)
+                                  storage_kg=storage_kg, state_dir=state_dir, clock=now, edit_journals=journal_for,
+                                  access_blob=access_blob)
     recorder = audit or AuditRecorder(AuditLog(Path(ops_root) / "audit.sqlite3", clock=epoch))
     operator = local_operator_context(settings, request_id="local-publication")
     store = PublishStore(jobs.store.db, clock=epoch)
@@ -238,10 +272,14 @@ def build_local_publication(jobs: JobService, settings: DeploymentSettings, mana
                             save_provider)
 
 
-def managed_tiled_from(environ: Mapping[str, str]) -> ManagedTiledConfig | None:
-    """The managed Tiled configuration in the startup environment, or ``None`` (logged, never raised)."""
+def managed_tiled_from(environ: Mapping[str, str]) -> LocalTiled | None:
+    """The Tiled configuration of the startup environment (managed, or external on ``als-hub-dev``), or ``None``.
+
+    A configuration error is logged, never raised.
+    """
     try:
-        return load_tiled_settings(environ).managed
+        settings = load_tiled_settings(environ)
+        return settings.managed or settings.external
     except TiledConfigError as exc:
         logger.warning("local publication not wired: %s", exc)
         return None
@@ -261,8 +299,13 @@ def install_local_publication(operations: F2WOperations, *, environ: Mapping[str
     managed = managed_tiled_from(environ)
     if managed is None:
         return None
+    try:
+        tags = access_tags_from(environ)
+    except TiledConfigError as exc:
+        logger.warning("local publication not wired: %s", exc)
+        return None
     wired = build_local_publication(operations.jobs, settings, managed, workdir=workdir, ops_root=ops_root,
-                                    audit=operations.audit, clock=clock, registry=registry)
+                                    audit=operations.audit, clock=clock, registry=registry, access_tags=tags)
     if wired is None:
         logger.warning("local publication not wired: the managed Tiled is not this deployment's Tiled target")
         return None
@@ -295,6 +338,6 @@ def post_extraction_publisher(operations: F2WOperations, wired: LocalPublication
         is_safe=wired.step.plan_is_safe, target=wired.target)
 
 
-__all__ = ("LocalIndexBuilder", "LocalPublication", "LocalRevisionProbe", "SNAPSHOTS_DIRNAME", "STATE_DIRNAME",
-           "build_local_publication", "install_local_publication", "local_graph_scanner", "local_publication_gate",
+__all__ = ("ACCESS_TAGS_ENV", "LocalIndexBuilder", "LocalPublication", "LocalRevisionProbe", "SNAPSHOTS_DIRNAME", "STATE_DIRNAME",
+           "access_tags_from", "build_local_publication", "install_local_publication", "local_graph_scanner", "local_publication_gate",
            "local_tiled_target", "managed_tiled_from", "post_extraction_publisher")

@@ -14,9 +14,9 @@ def _env(**kw):
     return {k: str(v) for k, v in kw.items()}
 
 
-def test_pin_is_exactly_0218():
-    assert tc.PINNED_TILED_VERSION == "0.2.18"
-    assert tc.PINNED_TILED_WHEEL_SHA256 == "416079d4b5c9acc5498197d48c05a951ee8f7c699ac3b07920ae907a8da7fa06"
+def test_pin_is_exactly_0221():
+    assert tc.PINNED_TILED_VERSION == "0.2.21"
+    assert tc.PINNED_TILED_WHEEL_SHA256 == "de34646b0d3463cad4849decdec71bb86b3fbb4679be6bd26da9d4665bdc21b5"
 
 
 @pytest.mark.parametrize("profile,url", [("als-dev", "https://tiled-staging.als.lbl.gov"),
@@ -46,10 +46,35 @@ def test_local_profile_is_managed_on_loopback_8765():
     assert settings.mode == "managed" and settings.external is None
     assert (m.host, m.port, str(m.data_dir)) == ("127.0.0.1", 8765, "/var/lib/fair2wise/tiled")
     assert m.owner == tc.OWNER_LOCAL
-    with pytest.raises(tc.TiledConfigError, match="does not allow"):
+    with pytest.raises(tc.TiledConfigError, match="F2W_TILED_URL is required"):
         tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="local", F2W_TILED_MODE="external"))
     with pytest.raises(tc.TiledConfigError, match="always loopback"):
         tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="local", F2W_TILED_URL="http://127.0.0.1:1"))
+
+
+@pytest.mark.parametrize("url", ["http://tiled:8000", "http://tiled:8000/api/graphql", "http://10.1.2.3:8000",
+                                 "http://tiled.hub.svc.cluster.local", "http://127.0.0.1:8001"])
+def test_local_external_accepts_a_non_public_tiled(url, tmp_path):
+    secret = tmp_path / "key"
+    secret.write_text("abc123\n")
+    secret.chmod(0o600)
+    settings = tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="local", F2W_TILED_MODE="external",
+                                           F2W_TILED_URL=url, F2W_TILED_WRITER_SECRET_FILE=secret))
+    assert settings.mode == "external" and settings.managed is None
+    assert settings.external.require_writer_role is None and settings.external.writer_secret_file == secret
+
+
+@pytest.mark.parametrize("url", ["https://tiled.als.lbl.gov", "http://tiled-staging.als.lbl.gov:8000",
+                                 "https://tiled.example.org", "http://8.8.8.8:8000"])
+def test_local_external_refuses_als_and_public_hosts(url):
+    with pytest.raises(tc.TiledConfigError):
+        tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="local", F2W_TILED_MODE="external", F2W_TILED_URL=url))
+
+
+def test_local_external_refuses_managed_server_settings():
+    with pytest.raises(tc.TiledConfigError, match="must not configure a managed server"):
+        tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="local", F2W_TILED_MODE="external",
+                                    F2W_TILED_URL="http://tiled:8000", F2W_TILED_PORT="8765"))
 
 
 @pytest.mark.parametrize("url", ["https://tiled.als.lbl.gov", "http://tiled-staging.als.lbl.gov:8000",
@@ -182,7 +207,7 @@ def test_access_tags_render_tag_based_policy(tmp_path):
     rendered = tc.render_server_config(cfg, port=1, init_catalog=True)
     policy = rendered["access_control"]
     assert policy["access_policy"].endswith(":TagBasedAccessPolicy")
-    assert policy["args"]["tags_db"] == {"uri": f"sqlite:///{tmp_path / 'access_tags.db'}"}
+    assert "tags_db" not in policy["args"], "0.2.21 keeps tags in the catalog database"
     plain = tc.ManagedTiledConfig(profile="test", data_dir=tmp_path, tiled_python=Path("/x"), port=0,
                                   owner=tc.OWNER_TEST, authn=tc.AuthnSpec())
     assert "access_control" not in tc.render_server_config(plain, port=1, init_catalog=True)
@@ -215,3 +240,39 @@ def test_exclusive_private_file_never_truncates_an_existing_key(tmp_path):
         tc.write_private_file(path, "second\n", exclusive=True)
     assert path.read_text(encoding="utf-8") == "first\n"
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_the_local_external_tiled_is_the_pinned_version_only(tmp_path):
+    secret = tmp_path / "k"
+    secret.write_text("abc123\n")
+    secret.chmod(0o600)
+    local = _env(F2W_DEPLOYMENT_PROFILE="local", F2W_TILED_MODE="external", F2W_TILED_URL="http://tiled:8000",
+                 F2W_TILED_WRITER_SECRET_FILE=secret)
+    assert tc.load_tiled_settings({**local, "F2W_TILED_EXPECTED_VERSION": "0.2.21"}).external.expected_version == "0.2.21"
+    assert tc.load_tiled_settings(local).external.expected_version == "0.2.21", "the pin is the default"
+    for other in ("0.2.18", "0.2.19"):
+        with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.21"):
+            tc.load_tiled_settings({**local, "F2W_TILED_EXPECTED_VERSION": other})
+    with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.11.dev"):
+        tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="als-dev", F2W_TILED_EXPECTED_VERSION="0.2.18"))
+
+
+def test_each_profile_has_its_own_tiled_build():
+    assert tc.profile_build("local").version == tc.profile_build("test").version == "0.2.21"
+    dev = tc.profile_build("als-dev")
+    assert dev.family and dev.version == "0.2.11.dev" and dev.shape == "blob"
+    assert dev.accepts("0.2.11.dev104+gb190747be") and dev.accepts("0.2.11.dev107+gother")
+    assert not dev.accepts("0.2.11") and not dev.accepts("0.2.21") and not dev.accepts("0.2.18")
+    assert tc.profile_build("als-prod").version is None and not tc.profile_build("als-prod").accepts("0.2.21")
+    assert tc.profile_build("nope").version is None
+
+
+def test_central_profiles_load_with_their_own_expectation(tmp_path):
+    """als-prod must still load (the image starts); its refusal happens at connect."""
+    for profile, expected in (("als-dev", "0.2.11.dev"), ("als-prod", "")):
+        settings = tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE=profile))
+        assert settings.external.expected_version == expected
+    with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.11.dev"):
+        tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="als-dev", F2W_TILED_EXPECTED_VERSION="0.2.21"))
+    with pytest.raises(tc.TiledConfigError, match="not measured"):
+        tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="als-prod", F2W_TILED_EXPECTED_VERSION="0.2.21"))

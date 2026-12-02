@@ -34,13 +34,19 @@ file; it is never cached here, never logged and never part of a ``repr``.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from functools import partial
 from pathlib import Path
 import threading
 from typing import Any
 
 from ..modules.deployment import tiled_lifecycle
-from ..modules.deployment.tiled_config import ManagedTiledConfig
+from ..modules.deployment.tiled_config import (
+    ExternalTiledConfig,
+    ManagedTiledConfig,
+    profile_build,
+    read_secret_file,
+)
 from ..modules.graph import edit_journal as ej
 from ..modules.graph.backends.tiled_mutations import TiledMutationClient
 from ..modules.graph.imports.corpus_scope import JOURNAL_FILENAME, ReleaseState, journal_path, scope_dir
@@ -49,6 +55,33 @@ from ..modules.graph.legacy_save import SaveTarget, TiledSaveBackend
 from ..modules.graph.ports import ContractError, ErrorCode
 from ..modules.jobs.publish_store import Pointer, PublishStore, corpus_of
 from ..modules.security.authorization import DeploymentSettings
+
+#: The Tiled the ``:local`` image publishes to: its own managed server, or (``als-hub-dev``) one external service.
+LocalTiled = ManagedTiledConfig | ExternalTiledConfig
+
+
+def credential_provider(tiled: LocalTiled) -> Callable[[], str | None]:
+    """The lazy, per-request reader of the writer credential of ``tiled`` (never cached or logged).
+
+    Managed: the lifecycle's own reader of the generated key. External: the private secret file named by
+    ``F2W_TILED_WRITER_SECRET_FILE`` (mode 0600 or 0400, owned by the running uid). ``None`` from the managed
+    reader means a multi-user managed instance (no single writer key).
+    """
+    if isinstance(tiled, ExternalTiledConfig):
+        if tiled.writer_secret_file is None:
+            raise ValueError("external Tiled without a writer secret file")
+        return partial(read_secret_file, tiled.writer_secret_file)
+    return lambda: tiled_lifecycle.writer_credential(tiled)
+
+
+def client_options(tiled: LocalTiled) -> dict[str, Any]:
+    """Constructor options of the writer client.
+
+    The profile's Tiled build (version guard and schema shape, confirmed once), and a blind cascade on a
+    policy-enforcing (external) Tiled (see ``graph.backends.tiled_dialect``).
+    """
+    return {"build": profile_build(tiled.profile), "blind_cascade": isinstance(tiled, ExternalTiledConfig)}
+
 
 #: Owner wording (2026-11-03) for the state where Tiled holds no copy the UI could edit (``kg_update``).
 UNAVAILABLE_INDICATOR = "JSON available, Tiled unavailable"
@@ -77,8 +110,9 @@ class LocalSaveProvider:
 
     Args:
         settings: Startup deployment settings (``:local``).
-        managed: The managed Tiled of the image (its writer credential is read lazily per request).
-        target: The normalized target the publication gate allows (the managed Tiled's loopback URL).
+        managed: The Tiled of the image, managed or external (its writer credential is read lazily per request).
+        target: The normalized target the publication gate allows (the managed Tiled's loopback URL, or the
+            external Tiled's URL).
         storage_kg: Root of the frozen snapshots (``<corpus>/<vN>/graph.json``).
         state_dir: Importer state directory (release records, leases, the per-corpus journals).
         store: The publication store of the deployment (the active pointer).
@@ -86,16 +120,16 @@ class LocalSaveProvider:
         namespace / access_blob: As the publication step writes them.
     """
 
-    def __init__(self, *, settings: DeploymentSettings, managed: ManagedTiledConfig, target: str, storage_kg: Path,
+    def __init__(self, *, settings: DeploymentSettings, managed: LocalTiled, target: str, storage_kg: Path,
                  state_dir: Path, store: PublishStore, clock: Clock, namespace: str | None = None,
                  access_blob: Mapping[str, Any] | None = None) -> None:
         self.settings, self.target = settings, target
         self.storage_kg, self.state_dir = Path(storage_kg), Path(state_dir)
         self.store, self.clock = store, clock
         self.namespace, self.access_blob = namespace, dict(access_blob or {})
-        # The writer credential: read by the managed lifecycle lazily on every call (never cached or logged).
-        self._client = TiledMutationClient(target, profile="local",
-                                           credential=lambda: tiled_lifecycle.writer_credential(managed))
+        # The writer credential: read lazily on every call (never cached or logged).
+        self._client = TiledMutationClient(target, profile="local", credential=credential_provider(managed),
+                                           **client_options(managed))
         self._lock = threading.Lock()
         #: One backend per ``(corpus, snapshot, sha256)`` seen (several corpora may be live and edited in turn).
         self._cached: dict[tuple[str, str, str], TiledSaveBackend] = {}

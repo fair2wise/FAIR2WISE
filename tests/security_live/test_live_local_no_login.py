@@ -40,7 +40,7 @@ from app.modules.security.authorization import (
 from app.modules.security.tiled_identity import TiledCredential, TiledWhoamiAdapter
 from tests.snapshots.snapshot_fakes import COMMIT, INPUTS
 
-pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
 
 REPO = Path(__file__).resolve().parents[2]
 WRITER = "f2w-local-writer"

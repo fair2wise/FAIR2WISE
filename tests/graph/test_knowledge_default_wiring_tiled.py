@@ -1,6 +1,6 @@
 """D3.17: ``create_api_app`` serves the deployment's Tiled graphs by default (managed server).
 
-Skips unless ``F2W_TILED_PYTHON`` names an isolated tiled[server]==0.2.18 interpreter. A
+Skips unless ``F2W_TILED_PYTHON`` names an isolated tiled[server]==0.2.21 interpreter. A
 disposable managed server is seeded and the trusted startup environment points the ``:local``
 profile at its data dir; nothing else is passed, so the default
 ``KnowledgeOperations.from_deployment`` wiring locates the server by its manifest and serves
@@ -31,7 +31,7 @@ import _legacy_ui_harness as H  # noqa: E402
 from _v1_support import build_local  # noqa: E402
 from live_support import loopback_only  # noqa: E402
 
-pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
 
 from app.modules.graph.snapshots import graph_id_for_snapshot  # noqa: E402
 

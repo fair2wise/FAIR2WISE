@@ -55,31 +55,43 @@ def test_hub_compose_fragment_has_the_promised_shape() -> None:
     raw = (REPO / "deploy" / "hub" / "compose.f2w.yaml").read_text(encoding="utf-8")
     doc = yaml.safe_load(raw)
     svc = doc["services"]["f2w"]
-    assert svc["image"] == "f2w:cluster" and svc["profiles"] == ["f2w"]
+    assert svc["image"] == "${F2W_IMAGE:-f2w:als-hub-dev}" and svc["profiles"] == ["f2w"]
+    assert svc["build"]["target"] == "als-hub-dev"
     assert svc["read_only"] is True and svc["cap_drop"] == ["ALL"] and svc["user"] == "10001:10001"
     assert svc["security_opt"] == ["no-new-privileges:true"]
     assert "ports" not in svc  # F2W has no sign-in: reachable only through Traefik
-    assert set(svc["networks"]) == {"observability", "web"} and doc["networks"]["web"] == {"name": "web"}
+    assert set(svc["networks"]) == {"tiled", "observability", "web"}
+    # No literal network name: the hub's Traefik watches the project-prefixed network (als_computing_hub_web).
+    assert all(not (spec or {}).get("name") for spec in doc["networks"].values())
     assert {t.split(":")[0] for t in svc["tmpfs"]} == {"/tmp", "/run/fair2wise", "/var/lib/fair2wise/cache"}
-    assert {v.split(":")[1] for v in svc["volumes"]} == {"/var/lib/fair2wise/state", "/var/lib/fair2wise/tiled"}
-    assert set(doc["volumes"]) == {"f2w-state", "f2w-tiled"}
+    assert {v.split(":")[1] for v in svc["volumes"]} == {
+        "/var/lib/fair2wise/state", "/var/lib/fair2wise/library", "/run/f2w-secrets"}
+    assert [v for v in svc["volumes"] if v.startswith("f2w-secrets:")] == ["f2w-secrets:/run/f2w-secrets:ro"]
+    assert set(doc["volumes"]) == {"f2w-state", "f2w-library", "f2w-secrets"}
     env = svc["environment"]
-    assert env["F2W_GATEWAY"] == "off" and env["OTEL_SERVICE_NAME"] == "f2w"
-    assert env["F2W_OTEL_ENABLED"] == "${F2W_OTEL_ENABLED:-false}"
-    assert env["OTEL_EXPORTER_OTLP_ENDPOINT"] == "${F2W_OTEL_ENDPOINT:-http://otel-collector:4318}"
+    assert env["F2W_GATEWAY"] == "off"
+    assert env["F2W_TILED_URL"] == "http://tiled:8000" and env["F2W_TILED_ACCESS_TAGS"] == "fair2wise-kg"
+    assert env["F2W_TILED_WRITER_SECRET_FILE"] == "/run/f2w-secrets/tiled_writer"
+    assert env["F2W_OTEL_ENABLED"] == "${F2W_OTEL_ENABLED:-${OTEL_ENABLED:-false}}"
+    assert env["OTEL_SERVICE_NAME"] == "${F2W_OTEL_SERVICE_NAME:-f2w}"
+    assert env["OTEL_EXPORTER_OTLP_ENDPOINT"] == "${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}"
     assert env["CBORG_API_KEY"] is None  # taken from the host environment, never a literal
     assert "/fair2wise/api/readyz" in " ".join(svc["healthcheck"]["test"])
     labels = "\n".join(svc["labels"])
-    assert "Host(`f2w.localhost`)" in labels and "entrypoints=web" in labels
-    assert "loadbalancer.server.port=8080" in labels and "redirectregex" in labels and "/fair2wise/" in labels
+    assert "PathPrefix(`/fair2wise`)" in labels and "Host(`localhost`)" in labels and "entrypoints=web" in labels
+    assert "loadbalancer.server.port=8080" in labels and "priority=200" in labels
+    assert "traefik.docker.network" not in labels and "stripprefix" not in labels and "buffering" not in labels
+    init = doc["services"]["f2w-secret-init"]
+    assert init["network_mode"] == "none" and init["profiles"] == ["f2w-setup"] and "f2w-secrets:/out" in init["volumes"]
     assert not re.search(r"sk-[A-Za-z0-9]{8,}", raw)
 
 
 def test_hub_readme_covers_what_the_maintainer_needs() -> None:
     text = (REPO / "deploy" / "hub" / "README.md").read_text(encoding="utf-8")
     for needle in ("otel-collector:4318", "jaeger", "service **`f2w`**", "spanmetrics", "config/otel/collector.yaml",
-                   "F2W_OTEL_ENABLED", "no sign-in", "docker build --platform linux/arm64 --target cluster",
-                   "--profile f2w --profile observe", "f2w.localhost", "/fair2wise/"):
+                   "F2W_OTEL_ENABLED", "no sign-in", "docker build --platform linux/arm64 --target als-hub-dev",
+                   "--profile f2w --profile observe", "localhost:8000/fair2wise", "/fair2wise/", "fair2wise-kg",
+                   "f2w_tiled_setup.sh", "tiled-data:/storage"):
         assert needle in text, needle
 
 

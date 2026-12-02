@@ -8,7 +8,7 @@
 #       gate -> candidate (build-app.yml called with publish_candidate=true: the three images
 #       are built, checked and saved in this same run) -> publish (environment ghcr-publish:
 #       push the tested bytes as immutable sha-<40-hex commit>-<variant> tags, then move :local
-#       and :als-dev to the new digests) -> publish-als-prod (environment ghcr-als-prod: move
+#       and :als-dev to the new digests; :als-hub-dev moves only on a release tag, in release-hub-channel) -> publish-als-prod (environment ghcr-als-prod: move
 #       :als-prod to the same run's als-prod digest). All three channels follow every merge to
 #       main; there is no dev-before-prod rule and no manual production promotion step (D2.1,
 #       D2.3). This is the only path that builds or pushes image layers.
@@ -60,7 +60,7 @@ on:
         description: "promote/rollback: channel to move"
         type: choice
         required: true
-        options: [ local, als-dev, als-prod ]
+        options: [ local, als-dev, als-prod, als-hub-dev ]
       digest:
         description: "sha256:... of an already published image of that variant"
         type: string
@@ -139,7 +139,7 @@ jobs:
             push)
               [ -z "$VARIANT" ] && [ -z "$DIGEST" ] || fail "a push publishes the build; it takes no variant or digest" ;;
             workflow_dispatch)
-              case "$VARIANT" in local|als-dev|als-prod) ;; *) fail "promote needs a variant" ;; esac
+              case "$VARIANT" in local|als-dev|als-prod|als-hub-dev) ;; *) fail "promote needs a variant" ;; esac
               printf '%s' "$DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$' || fail "digest must be sha256:<64 hex>"
               if [ "$ROLLBACK" = "true" ] && [ -z "$REASON" ]; then fail "a rollback needs a reason"; fi ;;
             *) fail "unsupported event $EVENT" ;;
@@ -196,11 +196,11 @@ jobs:
               --manifest "candidate/$arch/manifest/release-manifest.json" --commit "$GITHUB_SHA" --platform "linux/$arch"
             (cd "candidate/$arch/images" && sha256sum -c images.tar.gz.sha256)
             gunzip -c "candidate/$arch/images/images.tar.gz" | docker load
-            docker image inspect "f2w-candidate:local-$arch" "f2w-candidate:als-dev-$arch" "f2w-candidate:als-prod-$arch" > "candidate/$arch/loaded.json"
+            docker image inspect "f2w-candidate:local-$arch" "f2w-candidate:als-dev-$arch" "f2w-candidate:als-prod-$arch" "f2w-candidate:als-hub-dev-$arch" > "candidate/$arch/loaded.json"
             python3 scripts/ci/release_manifest.py verify \
               --manifest "candidate/$arch/manifest/release-manifest.json" --commit "$GITHUB_SHA" --platform "linux/$arch" \
               --inspect "candidate/$arch/loaded.json" \
-              --ref "local=f2w-candidate:local-$arch" --ref "als-dev=f2w-candidate:als-dev-$arch" --ref "als-prod=f2w-candidate:als-prod-$arch"
+              --ref "local=f2w-candidate:local-$arch" --ref "als-dev=f2w-candidate:als-dev-$arch" --ref "als-prod=f2w-candidate:als-prod-$arch" --ref "als-hub-dev=f2w-candidate:als-hub-dev-$arch"
           done
       - name: Diagnostics on a refusal (what the daemon loaded, what each manifest recorded, the daemon's store)
         if: failure()
@@ -364,10 +364,59 @@ jobs:
           retention-days: 90
           if-no-files-found: error
 
+  release-hub-channel:
+    name: Release tag, move :als-hub-dev to the released als-hub-dev digest (re-tag, no build)
+    needs: [gate, release-tag]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ghcr-publish
+    concurrency:
+      group: publish-image-ghcr
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    env:
+      IMAGE_REPOSITORY: ${{ needs.gate.outputs.image_repository }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: O06 still approved
+        env:
+          O06_APPROVED: ${{ vars.O06_APPROVED }}
+        run: test "$O06_APPROVED" = "true"
+      - name: Download this run's release record
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" -n release-tags -D release
+      - name: Log in to ghcr.io with the job token
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - name: Move :als-hub-dev to the released digest (release tags only; re-tag, no rebuild)
+        env:
+          SEMVER: ${{ needs.gate.outputs.semver }}
+        run: |
+          set -euo pipefail
+          digest="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["variants"]["als-hub-dev"]["digest"])' \
+            release/release-tags.json)"
+          python3 scripts/ci/promote_channel.py --repository "$IMAGE_REPOSITORY" --variant als-hub-dev \
+            --digest "$digest" --rollback false --reason "release $SEMVER" --actor "$GITHUB_ACTOR" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --out promotion/channel-als-hub-dev.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Log out
+        if: always()
+        run: docker logout ghcr.io
+
   promote:
-    name: Dispatch, move :local or :als-dev to a published digest (promote or rollback)
+    name: Dispatch, move :local, :als-dev or :als-hub-dev to a published digest (promote or rollback)
     needs: gate
-    if: github.event_name == 'workflow_dispatch' && (inputs.variant == 'local' || inputs.variant == 'als-dev')
+    if: github.event_name == 'workflow_dispatch' && (inputs.variant == 'local' || inputs.variant == 'als-dev' || inputs.variant == 'als-hub-dev')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: ghcr-publish

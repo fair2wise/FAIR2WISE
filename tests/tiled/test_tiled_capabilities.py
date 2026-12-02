@@ -1,6 +1,8 @@
-"""T20B: the observed tiled 0.2.18 graph/auth contract (re-check of the rc2-based T20A ADR).
+"""T20B: the observed tiled graph/auth contract, re-checked on 0.2.21 (2026-12-01; the 0.2.18 observations are
+recorded in ``docs/adr/evidence/tiled/capabilities_0.2.18.md``).
 
-Each test pins one observation recorded in ``docs/adr/evidence/tiled/capabilities_0.2.18.md``.
+Each test pins one observation. Moved from 0.2.18: ``accessBlob`` became ``accessTags``, ``nodeId`` became
+``isNodeBound``/``nodePathParts``, ``catalogNodeId`` is gone, and updates no longer need an access field.
 If the pin changes, failures here show exactly which assumption moved.
 Skips with a reason unless ``F2W_TILED_PYTHON`` is set.
 """
@@ -10,10 +12,10 @@ from tiled_server import GraphQLFailed, tiled_python
 
 from app.modules.deployment import tiled_capabilities as caps
 
-pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
 
-CREATE_ENTITY = "mutation($i: CreateEntityInput!) { createEntity(input: $i) { id nodeId properties createdAt } }"
-CREATE_LINK = "mutation($i: CreateLinkInput!) { createLink(input: $i) { id predicate properties accessBlob } }"
+CREATE_ENTITY = "mutation($i: CreateEntityInput!) { createEntity(input: $i) { id isNodeBound properties createdAt } }"
+CREATE_LINK = "mutation($i: CreateLinkInput!) { createLink(input: $i) { id predicate properties accessTags } }"
 
 
 def _entity(inst, name, **extra):
@@ -34,9 +36,9 @@ def test_entity_and_link_create_read_and_neighborhood(tiled_session_instance):
     inst = tiled_session_instance
     a = _entity(inst, "a", uri="u:a", properties={"x": 1, "nested": {"y": [1, 2]}})
     b = _entity(inst, "b")
-    assert a["nodeId"] is None and a["properties"] == {"x": 1, "nested": {"y": [1, 2]}}
+    assert a["isNodeBound"] is False and a["properties"] == {"x": 1, "nested": {"y": [1, 2]}}
     link = _link(inst, a["id"], b["id"], properties={"evidence": "e1"})
-    assert link["properties"] == {"evidence": "e1"} and link["accessBlob"] is None
+    assert link["properties"] == {"evidence": "e1"} and link["accessTags"] == []
     hood = inst.graphql("query($i: ID!) { entity(id: $i) { name outgoingLinks { predicate object { name } } "
                         "incomingLinks { id } } }", {"i": a["id"]})["entity"]
     assert hood == {"name": "a", "outgoingLinks": [{"predicate": "p", "object": {"name": "b"}}],
@@ -61,41 +63,39 @@ def test_properties_are_create_only(tiled_session_instance):
                                   {"i": link["id"]}))
     assert "unknown field 'properties'" in msg
     report = inst.server.capabilities
-    assert report.update_entity_fields == ("accessBlob", "entityType", "name", "nodeId", "uri")
-    assert report.update_link_fields == ("accessBlob", "predicate")
+    assert report.update_entity_fields == ("accessTags", "entityType", "name", "nodePathParts", "uri")
+    assert report.update_link_fields == ("accessTags", "predicate")
     assert not report.entity_properties_updatable and not report.link_properties_updatable
 
 
-def test_updates_fail_without_access_blob_quirk(tiled_session_instance):
+def test_updates_need_no_access_field(tiled_session_instance):
     inst = tiled_session_instance
     a = _entity(inst, "upd")
     b = _entity(inst, "upd-b")
     link = _link(inst, a["id"], b["id"])
     upd_entity = "mutation($i: ID!, $in: UpdateEntityInput!) { updateEntity(id: $i, input: $in) { name uri } }"
     upd_link = "mutation($i: ID!, $in: UpdateLinkInput!) { updateLink(id: $i, input: $in) { predicate } }"
-    assert "UnsetType" in _error(inst.graphql_raw(upd_entity, {"i": a["id"], "in": {"name": "renamed"}}))
-    assert "UnsetType" in _error(inst.graphql_raw(upd_link, {"i": link["id"], "in": {"predicate": "q"}}))
-    ok = inst.graphql(upd_entity, {"i": a["id"], "in": {"name": "renamed", "uri": "u:r", "accessBlob": {}}})
+    ok = inst.graphql(upd_entity, {"i": a["id"], "in": {"name": "renamed", "uri": "u:r"}})
     assert ok["updateEntity"] == {"name": "renamed", "uri": "u:r"}
-    assert inst.graphql(upd_link, {"i": link["id"], "in": {"predicate": "q", "accessBlob": {}}})["updateLink"] == {
-        "predicate": "q"}
-    assert "update-requires-accessBlob" in caps.KNOWN_QUIRKS["0.2.18"]
+    assert inst.graphql(upd_link, {"i": link["id"], "in": {"predicate": "q"}})["updateLink"] == {"predicate": "q"}
+    assert not any("requires" in quirk for quirk in caps.KNOWN_QUIRKS["tags"])
 
 
-def test_access_blobs_not_access_tags_and_node_id_not_is_node_bound(tiled_session_instance):
+def test_access_tags_not_access_blobs_and_node_path_parts_not_node_id(tiled_session_instance):
     inst = tiled_session_instance
-    assert "Did you mean 'accessBlob'" in _error(inst.graphql_raw(
+    assert "Did you mean 'accessTags'" in _error(inst.graphql_raw(
+        'mutation { createEntity(input: {entityType: "T", name: "x", accessBlob: {}}) { id } }'))
+    assert "Cannot query field 'nodeId' on type 'Entity'" in _error(inst.graphql_raw("{ entities(limit: 1) { nodeId } }"))
+    assert inst.graphql('{ entities(nodePathParts: ["a"]) { id } }') == {"entities": []}
+    assert "Cannot query field 'accessTags' on type 'Entity'" in _error(
+        inst.graphql_raw("{ entities(limit: 1) { accessTags } }"))
+    assert "Cannot query field 'catalogNodeId' on type 'Query'" in _error(
+        inst.graphql_raw('{ catalogNodeId(path: ["missing"]) }'))
+    # A tag must be defined, even where no access policy is configured; links read their tags back, untagged ones as [].
+    assert "Cannot apply access tags that are not defined: ['a']" in _error(inst.graphql_raw(
         'mutation { createEntity(input: {entityType: "T", name: "x", accessTags: ["a"]}) { id } }'))
-    assert "Cannot query field 'isNodeBound'" in _error(inst.graphql_raw("{ entities(limit: 1) { isNodeBound } }"))
-    assert "Unknown argument 'nodePathParts'" in _error(
-        inst.graphql_raw('{ entities(nodePathParts: ["a"]) { id } }'))
-    assert "Cannot query field 'accessBlob' on type 'Entity'" in _error(
-        inst.graphql_raw("{ entities(limit: 1) { accessBlob } }"))
-    # Without an access policy an access blob is stored as given; on links it reads back.
-    a = _entity(inst, "blob", accessBlob={"tags": ["x"]})
-    link = _link(inst, a["id"], a["id"], accessBlob={"tags": ["x"]})
-    assert link["accessBlob"] == {"tags": ["x"]}
-    assert inst.graphql('{ catalogNodeId(path: ["missing"]) }') == {"catalogNodeId": None}
+    a = _entity(inst, "tags")
+    assert _link(inst, a["id"], a["id"])["accessTags"] == []
 
 
 def test_no_upsert_uri_not_unique_and_delete_cascades(tiled_session_instance):
@@ -125,7 +125,7 @@ def test_single_user_mode_has_no_whoami_and_anonymous_listing_leaks(tiled_sessio
     assert about == {"required": True, "providers": [], "links": None}
     assert requests.get(f"{inst.url}/api/v1/auth/whoami", headers=inst.headers(), timeout=5).status_code == 404
     sentinel = inst.seed_receipt["sentinel_id"]
-    # allow_anonymous_access: false blocks REST and single-entity reads, but 0.2.18's
+    # allow_anonymous_access: false blocks REST and single-entity reads, but 0.2.21's
     # entities/links listing applies only access-policy filters, never the caller's
     # read:metadata scope. With no access policy, anonymous listing returns everything.
     assert inst.graphql("query($i: ID!) { entity(id: $i) { id } }", {"i": sentinel}, credential=None) == {
@@ -193,11 +193,11 @@ def test_auth_variant_service_writer_key_and_revocation(tiled_auth_instance):
     with pytest.raises(caps.TiledWriterUnauthorized, match="lacks the 'admin' role"):
         caps.check_capabilities(inst.url, credential=reader_token, scheme="Bearer", require_writer_role="admin")
     with pytest.raises(GraphQLFailed):
-        inst.graphql("{ entities { isNodeBound } }", credential=reader_token, scheme="Bearer")
+        inst.graphql("{ entities { nodeId } }", credential=reader_token, scheme="Bearer")
 
 
 def test_acl_variant_tag_policy_scopes_graph_reads_and_writes(tiled_acl_instance):
-    """TagBasedAccessPolicy (0.2.18 'access blobs' carrying tags) is what closes the anonymous listing."""
+    """TagBasedAccessPolicy (access tags) is what closes the anonymous listing."""
     inst = tiled_acl_instance
     tokens = {user: inst.login(user)["access_token"] for user in ("admin", "reader", "owner")}
 
@@ -206,15 +206,15 @@ def test_acl_variant_tag_policy_scopes_graph_reads_and_writes(tiled_acl_instance
             return inst.graphql_raw(query, variables, credential=None)
         return inst.graphql_raw(query, variables, credential=tokens[user], scheme="Bearer")
 
-    create = ('mutation($n: String!, $b: JSON) { createEntity(input: {entityType: "T", name: $n, '
-              'accessBlob: $b}) { id } }')
-    tagged = {"tags": ["f2w_literature"]}
+    create = ('mutation($n: String!, $b: [String!]) { createEntity(input: {entityType: "T", name: $n, '
+              'accessTags: $b}) { id } }')
+    tagged = ["f2w_literature"]
     owner_tagged = call("owner", create, {"n": "owner-tagged", "b": tagged})["data"]["createEntity"]["id"]
     call("admin", create, {"n": "admin-private"})
     call("reader", create, {"n": "reader-private"})
     assert "not an owner of tag='f2w_literature'" in _error(call("reader", create, {"n": "x", "b": tagged}))
     assert "only Tiled admins can apply the 'public' tag" in _error(
-        call("owner", create, {"n": "x", "b": {"tags": ["public"]}}))
+        call("owner", create, {"n": "x", "b": ["public"]}))
 
     def names(user):
         return {row["name"] for row in call(user, "{ entities(limit: 1000) { name } }")["data"]["entities"]}

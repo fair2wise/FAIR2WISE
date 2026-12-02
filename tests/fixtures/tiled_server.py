@@ -1,4 +1,4 @@
-"""Disposable Tiled 0.2.18 test servers (T20B; ``docs/adr/tiled-deployment.md`` section 7).
+"""Disposable Tiled 0.2.21 test servers (T20B; ``docs/adr/tiled-deployment.md`` section 7).
 
 Each instance runs the same :func:`tiled_lifecycle.start_managed` path that ``:local`` uses,
 with the ``test`` profile:
@@ -49,7 +49,7 @@ from app.modules.deployment.tiled_config import (
 
 ENV_VAR = "F2W_TILED_PYTHON"
 SKIP_REASON = (
-    f"{ENV_VAR} is not set: Tiled server tests need an isolated tiled[server]==0.2.18 "
+    f"{ENV_VAR} is not set: Tiled server tests need an isolated tiled[server]==0.2.21 "
     "environment (never the app venv); see tests/fixtures/tiled_server.py"
 )
 SEED = 20260916

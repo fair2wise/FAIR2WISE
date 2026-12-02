@@ -9,36 +9,32 @@ build time; they are never in the repo).
 from __future__ import annotations
 
 import io
-import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-docling_core = pytest.importorskip("docling_core")
 reportlab = pytest.importorskip("reportlab")
 
 from PIL import Image  # noqa: E402
-from docling_core.types.doc import BoundingBox as DBox  # noqa: E402
-from docling_core.types.doc import (
-    CoordOrigin,
-    DocItemLabel,
-    DoclingDocument,
-    ImageRef,
-    ProvenanceItem,
-    Size,
-    TableCell,
-    TableData,
-)
 from reportlab.pdfgen import canvas  # noqa: E402
 
 from app.modules.literature.parsed_document import document_from_dict  # noqa: E402
 from app.modules.literature.parsers import PARSER_DOCLING, DoclingParser  # noqa: E402
 
+pytestmark = pytest.mark.docling   # every test here builds a DoclingDocument or exercises the Docling parser
+
 SOURCE = "sha256:" + "ab" * 32
 PAGE_W, PAGE_H = 600.0, 800.0
 
 
-def _prov(page: int, box: tuple[float, float, float, float], origin: CoordOrigin = CoordOrigin.BOTTOMLEFT) -> ProvenanceItem:
+def _prov(page: int, box: tuple[float, float, float, float], origin: Any = None) -> Any:
+    # docling_core is imported lazily (it costs ~1 s and torch-adjacent deps): only tests that build a document pay for it.
+    pytest.importorskip("docling_core")
+    from docling_core.types.doc import BoundingBox as DBox
+    from docling_core.types.doc import CoordOrigin, ProvenanceItem
+
+    origin = CoordOrigin.BOTTOMLEFT if origin is None else origin
     left, top, right, bottom = box
     return ProvenanceItem(page_no=page, bbox=DBox(l=left, t=top, r=right, b=bottom, coord_origin=origin), charspan=(0, 1))
 
@@ -55,7 +51,19 @@ def _pdf_with_figure_text(path: Path) -> Path:
     return path
 
 
-def _document() -> DoclingDocument:
+def _document() -> Any:
+    pytest.importorskip("docling_core")
+    from docling_core.types.doc import BoundingBox as DBox
+    from docling_core.types.doc import (
+        CoordOrigin,
+        DocItemLabel,
+        DoclingDocument,
+        ImageRef,
+        Size,
+        TableCell,
+        TableData,
+    )
+
     doc = DoclingDocument(name="paper")
     doc.add_page(page_no=1, size=Size(width=PAGE_W, height=PAGE_H))
     doc.add_title("A Study of Thin Films", prov=_prov(1, (50, 780, 550, 750)))
@@ -190,8 +198,8 @@ def test_missing_docling_is_an_import_error_for_the_parse_service(monkeypatch, t
         DoclingParser().parse(_pdf_with_figure_text(tmp_path / "p.pdf"), tmp_path / "w", source_ref=SOURCE)
 
 
-@pytest.mark.skipif(not os.environ.get("F2W_DOCLING_ARTIFACTS_PATH"), reason="Docling model weights not available")
-def test_real_conversion_of_a_generated_pdf(tmp_path):
+@pytest.mark.docling(weights=True)
+def test_real_conversion_of_a_generated_pdf(tmp_path, docling_parser):
     """Docling's own models read a text PDF: headings, body text and page geometry come through."""
     path = tmp_path / "real.pdf"
     pdf = canvas.Canvas(str(path), pagesize=(PAGE_W, PAGE_H), invariant=1)
@@ -217,7 +225,7 @@ def test_real_conversion_of_a_generated_pdf(tmp_path):
         pdf.drawString(72, PAGE_H - 130 - 14 * i, line)
     pdf.showPage()
     pdf.save()
-    parsed = DoclingParser().parse(path, tmp_path / "work", source_ref=SOURCE)
+    parsed = docling_parser.parse(path, tmp_path / "work", source_ref=SOURCE)
     assert parsed.num_pages == 1 and parsed.pages[0].width == PAGE_W
     assert "Thin films of polymer semiconductors" in parsed.markdown
     assert parsed.parser == "docling" and parsed.parser_version

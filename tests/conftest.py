@@ -1,3 +1,5 @@
+import functools
+import inspect
 import os
 import sys
 from pathlib import Path
@@ -64,3 +66,99 @@ def _url_scrub_does_not_outlive_its_test():
         for handler in logger.handlers:
             for item in [f for f in handler.filters if isinstance(f, UrlScrubFilter)]:
                 handler.removeFilter(item)
+
+
+# ---------------------------------------------------------------------------------------------------- tiled marker
+# A test needs a disposable Tiled server when a skip/skipif mark on it names the isolated Tiled interpreter, or when its
+# own function or the function of any fixture it uses refers to that interpreter (the fixtures in
+# tests/fixtures/tiled_server.py, the suites' conftest fixtures that skip without it, inline skips). Such tests carry the
+# ``tiled`` marker (pytest.ini): the CI unit shards deselect them and the sharded Tiled job selects them, so each runs
+# exactly once. Marking too much only moves a test into the Tiled job; a test skipped for the missing interpreter
+# WITHOUT the marker fails (pytest_runtest_makereport below), so the Tiled job can never silently miss one. The needles
+# are spelled in pieces so this file's own fixtures never match.
+_TILED_ENV = "F2W_TILED_" + "PYTHON"
+_TILED_NEEDLES = (_TILED_ENV, "tiled_" + "python(", "tiled_python_" + "or_skip", "start_tiled_" + "instance",
+                  "tiled_" + "python is None")
+
+
+@functools.lru_cache(maxsize=None)
+def _function_mentions_tiled(func) -> bool:
+    try:
+        text = inspect.getsource(func)
+    except (OSError, TypeError):
+        return False
+    return any(needle in text for needle in _TILED_NEEDLES)
+
+
+def _needs_tiled(item) -> bool:
+    for mark in item.iter_markers():
+        if mark.name in ("skip", "skipif") and _TILED_ENV in str(mark.kwargs.get("reason", "")) + str(mark.args):
+            return True
+    function = getattr(item, "function", None)
+    if function is not None and _function_mentions_tiled(function):
+        return True
+    info = getattr(item, "_fixtureinfo", None)
+    for defs in (info.name2fixturedefs.values() if info is not None else ()):
+        for fixturedef in defs:
+            if _function_mentions_tiled(fixturedef.func):
+                return True
+    return False
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    report = outcome.get_result()
+    if report.skipped and item.get_closest_marker("tiled") is None:
+        reason = report.longrepr[2] if isinstance(report.longrepr, tuple) else str(report.longrepr)
+        if _TILED_ENV in reason:
+            report.outcome = "failed"
+            report.longrepr = (f"{item.nodeid} is skipped for the missing Tiled interpreter but is not marked 'tiled', "
+                               "so the CI Tiled job would never run it: mark it (pytest.mark.tiled), or name the "
+                               "interpreter in its own function or in a fixture it uses")
+
+
+def pytest_collection_modifyitems(config, items):
+    """Mark the Tiled-backed tests (above), then apply the one ``docling`` marker (registered in pytest.ini).
+
+    ``@pytest.mark.docling`` tags a test that imports Docling;
+    ``@pytest.mark.docling(weights=True)`` also needs the model weights and is skipped without
+    ``F2W_DOCLING_ARTIFACTS_PATH`` (``weights="ocr"`` additionally needs the three OCR checkpoints on disk)."""
+    for item in items:
+        if item.get_closest_marker("tiled") is None and _needs_tiled(item):
+            item.add_marker(pytest.mark.tiled)
+    have_env = bool(os.environ.get("F2W_DOCLING_ARTIFACTS_PATH"))
+    ocr_ok = None
+    for item in items:
+        marker = item.get_closest_marker("docling")
+        want = marker.kwargs.get("weights") if marker else None
+        if not want:
+            continue
+        if want == "ocr":
+            if ocr_ok is None:
+                from app.modules.vision.docling_ocr import weights_available  # imports nothing heavy
+
+                ocr_ok = weights_available()
+            if not ocr_ok:
+                item.add_marker(pytest.mark.skip(reason="Docling OCR model weights not available "
+                                                        "(RapidOcr/ under $F2W_DOCLING_ARTIFACTS_PATH)"))
+        elif not have_env:
+            item.add_marker(pytest.mark.skip(reason="Docling model weights not available"))
+
+
+@pytest.fixture(scope="session")
+def docling_parser():
+    """One ``DoclingParser`` per worker: it builds its ``DocumentConverter`` (layout and table models) on first use and
+    keeps it, so the weight-needing tests load the models once instead of once per test. Only requested by tests marked
+    ``docling(weights=True)``, which are skipped (and never build it) without the weights."""
+    from app.modules.literature.parsers import DoclingParser
+
+    return DoclingParser()
+
+
+@pytest.fixture(scope="session")
+def docling_ocr_engine():
+    """One ``DoclingOcrEngine`` per worker (its converter loads the OCR checkpoints once)."""
+    from app.modules.vision.docling_ocr import DoclingOcrEngine
+
+    return DoclingOcrEngine()

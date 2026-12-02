@@ -54,6 +54,7 @@ env:
   KG_RAG_FORCE_CPU: "1"
   F2W_SOURCE_RAG: "0"
   F2W_LIVE_TILED: "0"
+  DEEPEVAL_TELEMETRY_OPT_OUT: "YES"  # tests/deepeval imports deepeval; the pytest steps run under env -i, which also names it
 
 jobs:
   guard:
@@ -99,6 +100,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
+      - name: Cache the locked dev environment (pixi 0.84.2, runner arch, pixi.lock and pixi.toml hashes)
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        with:
+          path: .pixi/envs/dev
+          key: pixi-0.84.2-${{ runner.os }}-${{ runner.arch }}-dev-${{ hashFiles('pixi.lock', 'pixi.toml') }}
       - name: Install the locked dev environment (pixi.lock, --locked)
         run: |
           pixi install --locked -e dev
@@ -107,7 +113,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/home"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
-            python -m pytest tests/contracts -n auto -m "not slow" -q -p no:cacheprovider --junitxml=contracts.xml
+            HF_HUB_OFFLINE=1 python -m pytest tests/contracts -n auto -m "not slow" -q -p no:cacheprovider --junitxml=contracts.xml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()
         with: { name: contracts-junit, path: contracts.xml }
@@ -129,6 +135,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
+      - name: Cache the locked dev environment (pixi 0.84.2, runner arch, pixi.lock and pixi.toml hashes)
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        with:
+          path: .pixi/envs/dev
+          key: pixi-0.84.2-${{ runner.os }}-${{ runner.arch }}-dev-${{ hashFiles('pixi.lock', 'pixi.toml') }}
       - name: Install the locked dev environment (pixi.lock, --locked)
         run: |
           pixi install --locked -e dev
@@ -137,22 +148,81 @@ jobs:
       # known-failure set is tolerated, any other failure (or a known one now passing)
       # fails the next step. The JUnit file must exist, so a crash before any test ran
       # fails here instead of being compared against nothing (T28B, audit AUD-09).
-      # The tests that need Docling model weights skip here (no model download on a push); the
-      # nightly job python-nightly-full fetches the weights and runs them.
+      # Tests marked "tiled" (they need a disposable Tiled server) are deselected here and run in python-tiled-suites.
+      # Tests marked "docling" (they import Docling or need its weights) are deselected here: the path-filtered job
+      # python-docling runs them on every PR into main and on a push or a PR into forge_merge (path-filtered),
+      # python-nightly-full on nightly, dispatch and "[ci full]".
       - name: Unit tests, shard ${{ matrix.shard }} of 3, parallel, without the slow full-size scale tests (failures recorded, not hidden)
         env:
           SHARD: ${{ matrix.shard }}/3
         run: |
           mkdir -p "$RUNNER_TEMP/home"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
-            HF_HUB_OFFLINE=1 F2W_SHARD="$SHARD" \
-            python -m pytest -p scripts.ci.pytest_shard -n auto -m "not slow" -q -p no:cacheprovider --junitxml=full.xml; status=$?
+            HF_HUB_OFFLINE=1 DEEPEVAL_TELEMETRY_OPT_OUT=YES F2W_SHARD="$SHARD" \
+            python -m pytest -p scripts.ci.pytest_shard -n auto -m "not slow and not docling and not tiled" -q -p no:cacheprovider --junitxml=full.xml; status=$?
           test -s full.xml || exit "$status"
       - name: Compare with the known-failure set (the gate)
         run: python scripts/ci/compare_known_failures.py full.xml docs/migration/reviews/H0/known_failures.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()
         with: { name: "full-junit-${{ matrix.shard }}", path: full.xml }
+
+  python-docling:
+    # Tests marked "docling" (pytest.ini), deselected from the unit shards above. On a pull request into main it always
+    # runs (a gate before merge); on a push or a pull request into forge_merge only when a Docling-relevant path changed
+    # (filter step below). Nightly, dispatch and "[ci full]" run them in python-nightly-full, so every deselected test
+    # has a job that runs it.
+    name: Docling tests (path-filtered)
+    needs: guard
+    if: ${{ needs.guard.outputs.python == 'true' && ((github.event_name == 'push' && !contains(github.event.head_commit.message, '[ci full]')) || (github.event_name == 'pull_request')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with: { fetch-depth: 0 }
+      - name: Did a Docling-relevant path change?
+        id: filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          pattern='^(app/modules/literature/|app/modules/vision/|tests/literature/|tests/vision/|tests/evals_binary/|evals/|tests/conftest\.py$|pixi\.lock$|pytest\.ini$|scripts/fetch_docling_models\.py$|\.github/workflows/forge-merge-ci\.yml$)'
+          run=true   # unknown base or diff failure: run (the filter only skips work)
+          if [ "$BASE_REF" = main ]; then
+            echo "pull request into main: always run"
+          elif [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != 0000000000000000000000000000000000000000 ] \
+             && files="$(git diff --name-only "$BASE_SHA...$GITHUB_SHA" 2>/dev/null || git diff --name-only "$BASE_SHA..$GITHUB_SHA" 2>/dev/null)"; then
+            if printf '%s\n' "$files" | grep -Eq "$pattern"; then run=true; else run=false; fi
+          fi
+          echo "docling relevant: $run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Install pixi (pinned release, sha256-verified)
+        if: ${{ steps.filter.outputs.run == 'true' }}
+        run: scripts/ci/install_pixi.sh
+      - name: Cache the locked dev environment (pixi 0.84.2, runner arch, pixi.lock and pixi.toml hashes)
+        if: ${{ steps.filter.outputs.run == 'true' }}
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        with:
+          path: .pixi/envs/dev
+          key: pixi-0.84.2-${{ runner.os }}-${{ runner.arch }}-dev-${{ hashFiles('pixi.lock', 'pixi.toml') }}
+      - name: Install the locked dev environment (pixi.lock, --locked)
+        if: ${{ steps.filter.outputs.run == 'true' }}
+        run: |
+          pixi install --locked -e dev
+          echo "$PWD/.pixi/envs/dev/bin" >> "$GITHUB_PATH"
+      - name: Docling model weights (pinned commits, scripts/fetch_docling_models.py)
+        if: ${{ steps.filter.outputs.run == 'true' }}
+        run: python scripts/fetch_docling_models.py --dest "$RUNNER_TEMP/docling"
+      - name: Docling tests (-m docling)
+        if: ${{ steps.filter.outputs.run == 'true' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/home"
+          env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
+            HF_HUB_OFFLINE=1 DEEPEVAL_TELEMETRY_OPT_OUT=YES F2W_DOCLING_ARTIFACTS_PATH="$RUNNER_TEMP/docling" \
+            python -m pytest tests/literature tests/vision tests/evals_binary -m docling -n auto -q -p no:cacheprovider --junitxml=docling.xml
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        if: ${{ always() && steps.filter.outputs.run == 'true' }}
+        with: { name: docling-junit, path: docling.xml }
 
   python-quality:
     # T27 (docs/migration/reviews/H7/sniff_findings.md): measures typing, docstring, pathlib,
@@ -169,6 +239,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
+      - name: Cache the locked dev environment (pixi 0.84.2, runner arch, pixi.lock and pixi.toml hashes)
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        with:
+          path: .pixi/envs/dev
+          key: pixi-0.84.2-${{ runner.os }}-${{ runner.arch }}-dev-${{ hashFiles('pixi.lock', 'pixi.toml') }}
       - name: Install the locked dev environment (pixi.lock, --locked)
         run: |
           pixi install --locked -e dev
@@ -182,6 +257,22 @@ jobs:
           echo "isort files needing changes: $(grep -c '^ERROR' quality/isort.txt || true)"
       - name: Types (mypy --strict)
         run: mypy 2>&1 | tee quality/mypy.txt | tail -n 3 || true
+      # Moved here from the deleted build-app.yml job "Legacy test suite (main)" (S1): the same Black check and
+      # the same two flake8 runs; the suite itself runs once, in python-baseline-suite.
+      - name: Format with Black
+        run: >-
+          black --check
+          app/modules/launchers
+          app/modules/f2w_agent/kg_update.py
+      - name: Lint with flake8
+        run: |
+          # stop the build if there are Python syntax errors or undefined names
+          # tests/graph/fixtures holds deliberately broken sources (a syntax error, an undefined name); import-closure
+          # lists the same two findings in its H0 baseline instead of failing on them.
+          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics --extend-exclude=tests/graph/fixtures
+          # exit-zero treats all errors as warnings. Line length comes from .flake8 (115), the same
+          # value every other flake8 run uses; the old 127 override made reports disagree (T27).
+          flake8 . --count --exit-zero --max-complexity=10 --statistics
       - name: Gate (ruff, isort and mypy --strict are at 0 findings; no module mixes docstring styles)
         run: |
           ruff check app
@@ -193,45 +284,63 @@ jobs:
         with: { name: quality-report, path: quality }
 
   python-tiled-suites:
-    # The ~260 tests behind tests/fixtures/tiled_server.py skip without F2W_TILED_PYTHON.
-    # This job gives them the same isolated tiled[server]==0.2.18 environment as the
+    # Every test marked "tiled" (applied by tests/conftest.py: a skip mark, the test or one of its fixtures names
+    # F2W_TILED_PYTHON; a test skipped for it without the marker fails), wherever it lives, in three shards
+    # (scripts/ci/pytest_shard.py). The unit shards deselect them, so each runs exactly once.
+    # This job gives them the same isolated tiled[server]==0.2.21 environment as the
     # :local image (Dockerfile tiled-server-build): the locked pixi `tiled-server` environment,
     # whose pixi.lock entry carries the owner-pinned wheel hash (O-T1, PINNED_TILED_WHEEL_SHA256
     # in app/modules/deployment/tiled_config.py), installed with --locked. Never into the app
     # environment. Servers are disposable 127.0.0.1 instances on ephemeral ports; no central
     # Tiled, no credentials (T28B, AUD-09).
-    name: Tiled-backed suites (disposable 0.2.18 servers)
+    name: Tiled-backed suites (disposable servers), shard ${{ matrix.shard }} of 3
     needs: guard
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci full]') || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
+      - name: Cache the locked dev environment (pixi 0.84.2, runner arch, pixi.lock and pixi.toml hashes)
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        with:
+          path: .pixi/envs/dev
+          key: pixi-0.84.2-${{ runner.os }}-${{ runner.arch }}-dev-${{ hashFiles('pixi.lock', 'pixi.toml') }}
       - name: Install the locked dev environment (pixi.lock, --locked)
         run: |
           pixi install --locked -e dev
           echo "$PWD/.pixi/envs/dev/bin" >> "$GITHUB_PATH"
-      - name: Isolated Tiled 0.2.18 server environment (owner-pinned wheel hash in pixi.lock)
+      - name: Cache the locked tiled-server environment (pixi 0.84.2, runner arch, pixi.lock and pixi.toml hashes)
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        with:
+          path: .pixi/envs/tiled-server
+          key: pixi-0.84.2-${{ runner.os }}-${{ runner.arch }}-tiled-server-${{ hashFiles('pixi.lock', 'pixi.toml') }}
+      - name: Isolated Tiled 0.2.21 server environment (owner-pinned wheel hash in pixi.lock)
         run: |
-          # The server gets its own locked pixi environment (tiled needs pydantic-settings<2.12).
+          # The server gets its own locked pixi environment (Tiled keeps its own pydantic-settings range).
           # pixi.lock records the sha256 of every artifact and --locked refuses any other bytes;
           # the owner pin (O-T1) is asserted against the lock before anything is installed.
-          grep -q "sha256: 416079d4b5c9acc5498197d48c05a951ee8f7c699ac3b07920ae907a8da7fa06" pixi.lock
+          grep -q "sha256: de34646b0d3463cad4849decdec71bb86b3fbb4679be6bd26da9d4665bdc21b5" pixi.lock
           pixi install --locked -e tiled-server
-          "$PWD/.pixi/envs/tiled-server/bin/python" -I -c "import sys, tiled; sys.exit(tiled.__version__ != '0.2.18')"
+          "$PWD/.pixi/envs/tiled-server/bin/python" -I -c "import sys, tiled; sys.exit(tiled.__version__ != '0.2.21')"
       - name: Tiled-backed suites
+        env:
+          SHARD: ${{ matrix.shard }}/3
         run: |
           mkdir -p "$RUNNER_TEMP/home"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
-            F2W_TILED_PYTHON="$PWD/.pixi/envs/tiled-server/bin/python" \
-            python -m pytest tests/tiled tests/graph tests/graph_import tests/security_live tests/api_v1_live \
-              tests/images tests/contracts/legacy_ui/closure \
-              -n auto -m "not slow" -q -p no:cacheprovider --junitxml=tiled.xml
+            HF_HUB_OFFLINE=1 DEEPEVAL_TELEMETRY_OPT_OUT=YES F2W_TILED_PYTHON="$PWD/.pixi/envs/tiled-server/bin/python" \
+            F2W_SHARD="$SHARD" \
+            python -m pytest -p scripts.ci.pytest_shard --ignore=tests/deepeval \
+              -n auto -m "tiled and not slow" -q -p no:cacheprovider --junitxml=tiled.xml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()
-        with: { name: tiled-junit, path: tiled.xml }
+        with: { name: "tiled-junit-${{ matrix.shard }}", path: tiled.xml }
 
   python-slow-suite:
     # The full-size variants of the scale tests (pytest.mark.slow: 60k-entity populations, a 15k-entity
@@ -245,19 +354,29 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
+      - name: Cache the locked dev environment (pixi 0.84.2, runner arch, pixi.lock and pixi.toml hashes)
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        with:
+          path: .pixi/envs/dev
+          key: pixi-0.84.2-${{ runner.os }}-${{ runner.arch }}-dev-${{ hashFiles('pixi.lock', 'pixi.toml') }}
       - name: Install the locked dev environment (pixi.lock, --locked)
         run: |
           pixi install --locked -e dev
           echo "$PWD/.pixi/envs/dev/bin" >> "$GITHUB_PATH"
-      - name: Isolated Tiled 0.2.18 server environment (locked)
+      - name: Cache the locked tiled-server environment (pixi 0.84.2, runner arch, pixi.lock and pixi.toml hashes)
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        with:
+          path: .pixi/envs/tiled-server
+          key: pixi-0.84.2-${{ runner.os }}-${{ runner.arch }}-tiled-server-${{ hashFiles('pixi.lock', 'pixi.toml') }}
+      - name: Isolated Tiled 0.2.21 server environment (locked)
         run: |
           pixi install --locked -e tiled-server
-          "$PWD/.pixi/envs/tiled-server/bin/python" -I -c "import sys, tiled; sys.exit(tiled.__version__ != '0.2.18')"
+          "$PWD/.pixi/envs/tiled-server/bin/python" -I -c "import sys, tiled; sys.exit(tiled.__version__ != '0.2.21')"
       - name: Slow tests
         run: |
           mkdir -p "$RUNNER_TEMP/home"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
-            F2W_TILED_PYTHON="$PWD/.pixi/envs/tiled-server/bin/python" \
+            HF_HUB_OFFLINE=1 F2W_TILED_PYTHON="$PWD/.pixi/envs/tiled-server/bin/python" \
             python -m pytest tests/operations -n auto -m slow -q -p no:cacheprovider --junitxml=slow.xml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()
@@ -266,15 +385,22 @@ jobs:
   python-nightly-full:
     # Moved off the push path: the real Docling conversions (model weights downloaded from pinned commits)
     # and the coverage run (report only; serial before, now xdist). Nightly, dispatch or "[ci full]".
+    # Not on pull requests into main: the coverage run is report only (`|| true`) and was their 17-minute critical
+    # path; the Docling tests it carried gate in python-docling there instead.
     name: Docling-backed tests and coverage (nightly)
     needs: guard
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci full]') || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci full]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
+      - name: Cache the locked dev environment (pixi 0.84.2, runner arch, pixi.lock and pixi.toml hashes)
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        with:
+          path: .pixi/envs/dev
+          key: pixi-0.84.2-${{ runner.os }}-${{ runner.arch }}-dev-${{ hashFiles('pixi.lock', 'pixi.toml') }}
       - name: Install the locked dev environment (pixi.lock, --locked)
         run: |
           pixi install --locked -e dev
@@ -286,7 +412,7 @@ jobs:
         run: |
           mkdir -p quality "$RUNNER_TEMP/home"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
-            HF_HUB_OFFLINE=1 F2W_DOCLING_ARTIFACTS_PATH="$RUNNER_TEMP/docling" \
+            HF_HUB_OFFLINE=1 DEEPEVAL_TELEMETRY_OPT_OUT=YES F2W_DOCLING_ARTIFACTS_PATH="$RUNNER_TEMP/docling" \
             python -m pytest -n auto -m "not slow" -q -p no:cacheprovider --cov --cov-report= || true
           coverage combine 2>/dev/null || true
           coverage report --skip-empty > quality/coverage.txt || true
@@ -305,6 +431,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
+      - name: Cache the locked dev environment (pixi 0.84.2, runner arch, pixi.lock and pixi.toml hashes)
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        with:
+          path: .pixi/envs/dev
+          key: pixi-0.84.2-${{ runner.os }}-${{ runner.arch }}-dev-${{ hashFiles('pixi.lock', 'pixi.toml') }}
       - name: Install the locked dev environment (pixi.lock, --locked)
         run: |
           pixi install --locked -e dev
@@ -386,7 +517,12 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
         with: { node-version: "${{ env.NODE_VERSION }}", cache: npm, cache-dependency-path: ui/package-lock.json }
       - run: npm ci
-      - run: npx playwright install --with-deps chrome
+      - name: Google Chrome for Playwright (channel "chrome"; the runner image ships it, else install it)
+        # ubuntu-latest has google-chrome-stable at /opt/google/chrome; `playwright install --with-deps chrome`
+        # re-ran the apt install of it and its libraries (about 6 minutes).
+        run: |
+          if [ -x /opt/google/chrome/chrome ]; then /opt/google/chrome/chrome --version
+          else npx playwright install --with-deps chrome; fi
       # `github` adds an annotation per failure (file, line, message) readable without the logs; `html` feeds the artifact.
       - run: npx playwright test --reporter=line,github,html
         env: { CI: "1" }
@@ -407,13 +543,23 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
+      - name: Cache the locked dev environment (pixi 0.84.2, runner arch, pixi.lock and pixi.toml hashes)
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        with:
+          path: .pixi/envs/dev
+          key: pixi-0.84.2-${{ runner.os }}-${{ runner.arch }}-dev-${{ hashFiles('pixi.lock', 'pixi.toml') }}
       - name: Install the locked dev environment (pixi.lock, --locked)
         run: pixi install --locked -e dev
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
         with: { node-version: "${{ env.NODE_VERSION }}", cache: npm, cache-dependency-path: ui/package-lock.json }
       - run: npm ci
         working-directory: ui
-      - run: npx playwright install --with-deps chrome
+      - name: Google Chrome for Playwright (channel "chrome"; the runner image ships it, else install it)
+        # ubuntu-latest has google-chrome-stable at /opt/google/chrome; `playwright install --with-deps chrome`
+        # re-ran the apt install of it and its libraries (about 6 minutes).
+        run: |
+          if [ -x /opt/google/chrome/chrome ]; then /opt/google/chrome/chrome --version
+          else npx playwright install --with-deps chrome; fi
         working-directory: ui
       - name: Library live-backend suite (serial, one Chrome)
         env:
@@ -444,6 +590,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - name: Install pixi (pinned release, sha256-verified)
         run: scripts/ci/install_pixi.sh
+      - name: Cache the locked docs environment (pixi 0.84.2, runner arch, pixi.lock and pixi.toml hashes)
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        with:
+          path: .pixi/envs/docs
+          key: pixi-0.84.2-${{ runner.os }}-${{ runner.arch }}-docs-${{ hashFiles('pixi.lock', 'pixi.toml') }}
       - name: Install the locked docs environment (pixi.lock, --locked)
         run: |
           pixi install --locked -e docs

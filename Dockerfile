@@ -76,7 +76,7 @@ LABEL Name="fair2wise-frontend" \
 #   pixi-app            pixi 0.84.2, the version that wrote pixi.lock (build stages only)
 #   app-env-build       pixi `default` environment from pixi.lock (`--locked`: every conda
 #                       package and PyPI artifact is checked against the lock's sha256)
-#   tiled-server-build  isolated Tiled 0.2.18 server environment (pixi `tiled-server`), :local only
+#   tiled-server-build  isolated Tiled 0.2.21 server environment (pixi `tiled-server`), :local only
 #   runtime-base        app + UI bundle + MkDocs + gateway + supervisor, no profile baked
 #   local               runtime-base + /opt/tiled/venv + docker/profiles/local.json
 #   als-dev / als-prod  runtime-base + their profile; no Tiled server (central Tiled)
@@ -117,7 +117,7 @@ WORKDIR /opt/tiled/ws
 COPY pixi.toml pixi.lock ./
 RUN --mount=type=cache,target=/root/.cache/rattler \
     pixi install --locked -e tiled-server && \
-    /opt/tiled/ws/.pixi/envs/tiled-server/bin/python -I -c "import sys, tiled; sys.exit(tiled.__version__ != '0.2.18')" && \
+    /opt/tiled/ws/.pixi/envs/tiled-server/bin/python -I -c "import sys, tiled; sys.exit(tiled.__version__ != '0.2.21')" && \
     find /opt/tiled/ws/.pixi/envs/tiled-server -name __pycache__ -type d -prune -exec rm -rf {} + && \
     chmod -R a+rX /opt/tiled/ws/.pixi
 
@@ -249,11 +249,11 @@ ARG GIT_COMMIT=unknown
 ENV F2W_CODE_COMMIT=${GIT_COMMIT}
 LABEL org.opencontainers.image.title="fair2wise" \
       org.opencontainers.image.revision="${GIT_COMMIT}" \
-      org.opencontainers.image.description="FAIR2WISE :local - UI, API, worker and managed Tiled 0.2.18" \
+      org.opencontainers.image.description="FAIR2WISE :local - UI, API, worker and managed Tiled 0.2.21" \
       f2w.profile="local" \
       f2w.base_path="/fair2wise" \
       f2w.tiled_mode="managed" \
-      f2w.tiled_version="0.2.18"
+      f2w.tiled_version="0.2.21"
 
 
 FROM runtime-base AS als-dev
@@ -276,7 +276,7 @@ LABEL org.opencontainers.image.title="fair2wise" \
       f2w.profile="als-dev" \
       f2w.base_path="/fair2wise" \
       f2w.tiled_mode="external" \
-      f2w.tiled_version="0.2.18"
+      f2w.tiled_version="0.2.11.dev (custom inherited_access build, accepted by prefix)"
 
 
 FROM runtime-base AS als-prod
@@ -299,7 +299,7 @@ LABEL org.opencontainers.image.title="fair2wise" \
       f2w.profile="als-prod" \
       f2w.base_path="/fair2wise" \
       f2w.tiled_mode="external" \
-      f2w.tiled_version="0.2.18"
+      f2w.tiled_version="unmeasured (refuses until probed)"
 
 
 # Kubernetes (K3s pilot) final: the :local trust model and bundled Tiled, for a pod that runs under Pod
@@ -335,11 +335,40 @@ ARG GIT_COMMIT=unknown
 ENV F2W_CODE_COMMIT=${GIT_COMMIT}
 LABEL org.opencontainers.image.title="fair2wise" \
       org.opencontainers.image.revision="${GIT_COMMIT}" \
-      org.opencontainers.image.description="FAIR2WISE :cluster - UI, API, worker and managed Tiled 0.2.18 for Kubernetes (restricted PSS)" \
+      org.opencontainers.image.description="FAIR2WISE :cluster - UI, API, worker and managed Tiled 0.2.21 for Kubernetes (restricted PSS)" \
       f2w.profile="cluster" \
       f2w.base_path="/fair2wise" \
       f2w.tiled_mode="managed" \
-      f2w.tiled_version="0.2.18"
+      f2w.tiled_version="0.2.21"
+
+
+# ALS Computing Hub developer compose (owner decision 2026-11-30): the :local trust model (one operator, no sign-in,
+# library, schema generation and manual PDF on) against the hub's own external Tiled, with no bundled Tiled server.
+# F2W_DEPLOYMENT_PROFILE stays `local`; the image profile is `als-hub-dev`. F2W_TILED_URL and the writer secret file
+# come from the compose service. Same hardening as `cluster` (numeric uid, read-only root, declared mounts).
+FROM runtime-base AS als-hub-dev
+
+USER root
+COPY docker/profiles/als-hub-dev.json /etc/fair2wise/profile.json
+USER 10001:10001
+
+ENV F2W_DEPLOYMENT_PROFILE=local \
+    F2W_AUTHORIZATION_MODE=local_trusted \
+    F2W_TILED_MODE=external \
+    HOME=/var/lib/fair2wise/cache/home \
+    XDG_CACHE_HOME=/var/lib/fair2wise/cache/xdg \
+    MPLCONFIGDIR=/var/lib/fair2wise/cache/matplotlib \
+    TMPDIR=/tmp
+
+ARG GIT_COMMIT=unknown
+ENV F2W_CODE_COMMIT=${GIT_COMMIT}
+LABEL org.opencontainers.image.title="fair2wise" \
+      org.opencontainers.image.revision="${GIT_COMMIT}" \
+      org.opencontainers.image.description="FAIR2WISE :als-hub-dev - UI, API and worker for the ALS Computing Hub dev compose; external Tiled" \
+      f2w.profile="als-hub-dev" \
+      f2w.base_path="/fair2wise" \
+      f2w.tiled_mode="external" \
+      f2w.tiled_version="0.2.21"
 
 
 # Splash/pixi for the legacy editable mode (compose.splash.yaml, F2W_KG_MODE=splash). Used

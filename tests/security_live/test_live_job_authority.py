@@ -20,7 +20,7 @@ from app.modules.security.authorization import DeploymentSettings, resolve_conte
 from tests.jobs.jobs_fakes import Clock, inputs
 from tiled_server import tiled_python
 
-pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
 
 CAP = "graph.publish"
 

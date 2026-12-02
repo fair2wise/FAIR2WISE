@@ -1,6 +1,6 @@
 """T08A: Tiled 0.2.18 GraphPort against a real disposable server (``tests/fixtures/tiled_server.py``).
 
-Skips unless ``F2W_TILED_PYTHON`` names an isolated tiled[server]==0.2.18 interpreter.
+Skips unless ``F2W_TILED_PYTHON`` names an isolated tiled[server]==0.2.21 interpreter.
 The fixture seed includes a FORGE-owned sentinel ESAF and unmarked ``f2w:test/...``
 records; neither may ever appear in a literature scope.
 """
@@ -17,7 +17,7 @@ from app.modules.graph.backends.tiled import CAPABILITIES, TiledGraphBackend
 from app.modules.graph.backends.tiled_client import TiledGraphClient
 from app.modules.graph.ports import TruncatedGraphRead
 
-pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
 
 
 @pytest.fixture(scope="module")

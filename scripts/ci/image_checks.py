@@ -38,11 +38,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
-VARIANTS = ("local", "als-dev", "als-prod")
-TILED_MODE = {"local": "managed", "als-dev": "external", "als-prod": "external"}
+VARIANTS = ("local", "als-dev", "als-prod", "als-hub-dev")
+TILED_MODE = {"local": "managed", "als-dev": "external", "als-prod": "external", "als-hub-dev": "external"}
+# The central ALS variants accept one fixed URL; als-hub-dev takes a non-public service URL from its compose service.
+HUB_TILED_URL = "http://tiled:8000"
 TILED_URL = {"als-dev": "https://tiled-staging.als.lbl.gov", "als-prod": "https://tiled.als.lbl.gov"}
 BASE_PATH = "/fair2wise"
 GATEWAY_PORT = "8080"
+# Whether the variant runs the nginx gateway by default. als-hub-dev (like cluster) defaults to F2W_GATEWAY=off: the
+# API itself serves the UI and API on GATEWAY_PORT behind the hub's Traefik, so the plan has no gateway service.
+RUNS_GATEWAY = {"local": True, "als-dev": True, "als-prod": True, "als-hub-dev": False}
 RUNTIME_UID = "10001"
 EXIT_CONFIG = 78
 # A syntactically valid browser origin for the ALS images; nothing listens there and every
@@ -53,7 +58,9 @@ MOUNTS = {
     "local": ("/var/lib/fair2wise/state", "/var/lib/fair2wise/tiled"),
     "als-dev": ("/var/lib/fair2wise/state",),
     "als-prod": ("/var/lib/fair2wise/state",),
+    "als-hub-dev": ("/var/lib/fair2wise/state",),
 }
+CENTRAL = ("als-dev", "als-prod")
 
 # docker/profiles/README.md, "Static checks on the built images".
 # The locked third-party environment is pruned: its packages ship their own PDFs and sqlite files (matplotlib
@@ -135,7 +142,11 @@ class Checker:
     @property
     def deployed_env(self) -> Dict[str, str]:
         """Runtime variables the variant needs as deployed (no credential)."""
-        return {} if self.variant == "local" else {"F2W_CORS_ORIGINS": CI_ORIGIN}
+        if self.variant == "local":
+            return {}
+        if self.variant == "als-hub-dev":
+            return {"F2W_TILED_URL": HUB_TILED_URL}
+        return {"F2W_CORS_ORIGINS": CI_ORIGIN}
 
     def tmpfs_mounts(self) -> List[str]:
         """Throwaway mounts for the variant's required state directories."""
@@ -225,9 +236,15 @@ class Checker:
             problems.append(f"F2W_GATEWAY_PORT {env.get('F2W_GATEWAY_PORT')!r}")
         if env.get("F2W_DOTENV") != "off":
             problems.append("children do not get F2W_DOTENV=off")
-        for required in ("api", "worker", "gateway"):
+        for required in ("api", "worker") + (("gateway",) if RUNS_GATEWAY[self.variant] else ()):
             if required not in services:
                 problems.append(f"service {required} missing")
+        if not RUNS_GATEWAY[self.variant]:
+            if "gateway" in services:
+                problems.append("gateway service present (F2W_GATEWAY should default to off)")
+            api_health = [str(s.get("health")) for s in plan.get("services", []) if s.get("name") == "api"]
+            if api_health != [f"http://127.0.0.1:{GATEWAY_PORT}{BASE_PATH}/api/health"]:
+                problems.append(f"api does not serve on {GATEWAY_PORT}{BASE_PATH} itself: {api_health}")
         if (self.variant == "local") != ("tiled" in services):
             problems.append(f"tiled service {'missing' if self.variant == 'local' else 'present'}")
         self.report.add("--check plan", not problems, "; ".join(problems) or ",".join(map(str, services)))
@@ -248,7 +265,7 @@ class Checker:
             problems.append(f"gateway_port {facts.get('gateway_port')!r}")
         if facts.get("profile") != self.variant:
             problems.append(f"profile {facts.get('profile')!r}")
-        if self.variant != "local" and not facts.get("cors_origins"):
+        if self.variant in CENTRAL and not facts.get("cors_origins"):
             problems.append("F2W_CORS_ORIGINS not seen")
         self.report.add("preflight passes as deployed", not problems, "; ".join(problems))
 
@@ -279,6 +296,14 @@ class Checker:
         self.refusal("exit 78: state not mounted", env=self.deployed_env, expect_text="not a mount point")
         if self.variant == "local":
             self.refusal("exit 78: forbidden F2W_TILED_URL", env={"F2W_TILED_URL": TILED_URL["als-prod"]})
+            return
+        if self.variant == "als-hub-dev":
+            self.refusal("exit 78: central ALS F2W_TILED_URL", env={"F2W_TILED_URL": TILED_URL["als-prod"]},
+                         extra=self.tmpfs_mounts(), expect_text="ALS Tiled")
+            self.refusal("exit 78: public F2W_TILED_URL", env={"F2W_TILED_URL": "https://tiled.example.org"},
+                         extra=self.tmpfs_mounts(), expect_text="non-public")
+            self.refusal("exit 78: managed-only F2W_TILED_PORT", env={**self.deployed_env, "F2W_TILED_PORT": "8765"},
+                         extra=self.tmpfs_mounts())
             return
         foreign = TILED_URL["als-prod" if self.variant == "als-dev" else "als-dev"]
         self.refusal("exit 78: other central F2W_TILED_URL", env={"F2W_TILED_URL": foreign})

@@ -1,6 +1,6 @@
 """The ``:local`` managed-Tiled service under the supervisor (T24B).
 
-The live tests start a real Tiled 0.2.18 through ``docker/entrypoint/tiled_service.py`` on an
+The live tests start a real Tiled 0.2.21 through ``docker/entrypoint/tiled_service.py`` on an
 ephemeral 127.0.0.1 port with a temporary data dir. They skip unless ``F2W_TILED_PYTHON``
 names the isolated Tiled interpreter (``tests/fixtures/tiled_server.py``). The permanent
 failure path needs no Tiled.
@@ -25,7 +25,7 @@ SUPERVISOR = REPO / "docker/entrypoint/f2w_supervisor.py"
 TILED_SERVICE = REPO / "docker/entrypoint/tiled_service.py"
 FAKE = Path(__file__).with_name("fake_service.py")
 TILED_PYTHON = os.environ.get("F2W_TILED_PYTHON", "")
-live = pytest.mark.skipif(not TILED_PYTHON, reason="set F2W_TILED_PYTHON to the isolated Tiled 0.2.18 interpreter")
+live = pytest.mark.skipif(not TILED_PYTHON, reason="set F2W_TILED_PYTHON to the isolated Tiled 0.2.21 interpreter")
 
 
 def free_port() -> int:
@@ -112,7 +112,7 @@ def test_managed_tiled_starts_supervised_and_stops_on_sigterm_keeping_data(tmp_p
         key = (data / "secrets" / "writer.key").read_text(encoding="utf-8")
         manifest = json.loads((data / "run" / "manifest.json").read_text(encoding="utf-8"))
         assert manifest["state"] == "running" and manifest["port"] == port
-        assert manifest["tiled_version"] == "0.2.18" and manifest["owner"] == "f2w-local"
+        assert manifest["tiled_version"] == "0.2.21" and manifest["owner"] == "f2w-local"
         assert key not in (tmp_path / "sup.err").read_text(encoding="utf-8")
 
         # The Tiled process dies: the wrapper exits 1 and the supervisor restarts it once.

@@ -2,17 +2,15 @@
 
 The PDF is generated in ``tmp_path`` with reportlab from invented sentences; nothing from a
 real paper is used or committed. Tests that do not need Docling's structure model parse through
-:class:`StubDoclingParser`; tests that run the real parser carry :data:`needs_docling`.
+:class:`StubDoclingParser`; tests that run the real parser carry ``@pytest.mark.docling(weights=True)``.
 """
 
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any, Callable, List, Optional
 
-import pytest
 
 from app.modules.literature.parsed_document import BoundingBox, ParsedDocument, ParsedFigure
 from app.modules.literature.pdf_reader import open_pdf
@@ -20,9 +18,6 @@ from app.modules.model_catalog import ModelListing
 from evals.binary.labeling import parse as parse_module
 from evals.binary.labeling import pilot as P
 from evals.binary.labeling.parse import file_sha256
-
-needs_docling = pytest.mark.skipif(
-    not os.environ.get("F2W_DOCLING_ARTIFACTS_PATH"), reason="Docling model weights not available")
 
 PAGE_1 = [
     "Synthetic Study of Imaginary Films",

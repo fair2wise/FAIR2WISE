@@ -12,7 +12,7 @@ Pins :mod:`app.api.local_save` and its wiring through ``create_api_app(local_pub
   unavailable (typed), and a later publication is resolved anew;
 * the writer credential never appears in a ``repr``, an error text or a log record.
 
-The "server" variant of the wiring test runs the same path against a real disposable Tiled 0.2.18 on
+The "server" variant of the wiring test runs the same path against a real disposable Tiled 0.2.21 on
 127.0.0.1 (``tests/fixtures/tiled_server.py``); without ``F2W_TILED_PYTHON`` it skips.
 """
 import hashlib
@@ -344,7 +344,7 @@ def test_the_writer_credential_is_read_lazily_and_never_shown(monkeypatch, tmp_p
 
 def test_wiring_against_a_real_loopback_tiled(monkeypatch, tmp_path, template, request):
     if tiled_python() is None:
-        pytest.skip("F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+        pytest.skip("F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
     inst = request.getfixturevalue("tiled_seeded_pool").acquire()
     w = World(monkeypatch, tmp_path, template, instance=inst)
     w.editable()

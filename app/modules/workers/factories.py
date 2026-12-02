@@ -63,12 +63,26 @@ def library_service(db_path: str, environ: Mapping[str, str] | None = None) -> J
     # Owner decision 2026-11-04: ``:local`` publishes into the image's own Tiled, so this worker must run the
     # publication kind the API process registers (same stores, same gate; a no-op without a matching managed Tiled).
     # Built before the library kinds: the library_publish job (owner decision 2026-11-10) stages through it.
-    from ...api.local_publication import SNAPSHOTS_DIRNAME, build_local_publication, managed_tiled_from
+    from ...api.local_publication import (
+        SNAPSHOTS_DIRNAME,
+        access_tags_from,
+        build_local_publication,
+        managed_tiled_from,
+    )
 
     wired = None
     managed = managed_tiled_from(env)
     if managed is not None:
-        wired = build_local_publication(service, settings, managed, workdir=workdir, ops_root=Path(db_path).parent)
+        from ..deployment.tiled_config import TiledConfigError
+
+        try:
+            tags = access_tags_from(env)
+        except TiledConfigError as exc:
+            logger.warning("local publication not registered on the worker: %s", exc)
+            tags, managed = (), None
+    if managed is not None:
+        wired = build_local_publication(service, settings, managed, workdir=workdir, ops_root=Path(db_path).parent,
+                                        access_tags=tags)
         if wired is None:
             logger.warning("local publication not registered on the worker: the managed Tiled is not this deployment's target")
     pipelines = {}

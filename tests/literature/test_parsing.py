@@ -48,9 +48,6 @@ from tests.literature.lit_fakes import (
     openalex_work,
 )
 
-needs_docling = pytest.mark.skipif(
-    not os.environ.get("F2W_DOCLING_ARTIFACTS_PATH"), reason="Docling model weights not available"
-)
 DOI = "10.1021/acs.macromol.0c01782"
 
 
@@ -234,16 +231,16 @@ def test_corrupt_source_is_refused(store):
         ParseService(store, [FakeParser()]).parse(local_ctx(), ref)
 
 
-@needs_docling
+@pytest.mark.docling(weights=True)
 @pytest.mark.parametrize("page_size", [(612, 792), (595, 842)], ids=["letter", "a4"])
-def test_docling_parser_preserves_sections_figures_tables_geometry(store, tmp_path, page_size):
+def test_docling_parser_preserves_sections_figures_tables_geometry(store, tmp_path, page_size, docling_parser):
     # A typeset two-column fixture (embedded serif font, captions in the layout a journal uses): the real layout
     # model labels its captions "caption", which is what links them to the figure and table. The lone Helvetica
     # lines of make_paper_pdf, or captions in non-embedded standard fonts, come back as plain text.
     paper = make_typeset_paper_pdf(tmp_path / "p.pdf", doi=DOI, page_size=page_size)
     path = paper.path
     ref = store.put_file(local_ctx(), path, media_type="application/pdf", metadata={"kind": "source_pdf"}).ref
-    service = ParseService(store, [DoclingParser()])
+    service = ParseService(store, [docling_parser])
     doc = service.load(local_ctx(), service.parse(local_ctx(), ref))
     assert (doc.pages[0].width, doc.pages[0].height) == page_size
     names = doc.section_names()

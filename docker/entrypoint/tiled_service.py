@@ -7,7 +7,7 @@ readiness and stop path as ``scripts/tiled_server.py`` and the disposable test f
 
 1. :func:`load_tiled_settings` from the supervisor's fixed environment; the profile must be
    managed (``local``, or ``test`` for the fixture-backed tests).
-2. :func:`start_managed`: version probe of the isolated ``/opt/tiled/venv`` (Tiled 0.2.18,
+2. :func:`start_managed`: version probe of the isolated ``/opt/tiled/venv`` (Tiled 0.2.21,
    O-T1), ownership manifest, generated server config without secrets, writer key created
    once in the mounted data dir, wait for health and capabilities C1-C4/C6.
 3. Stay in the foreground while the Tiled process lives. SIGTERM/SIGINT ->

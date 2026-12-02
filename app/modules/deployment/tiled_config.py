@@ -8,7 +8,9 @@ meant to run once at process start.
 * ``local`` -> ``managed``: F2W owns a Tiled server on ``127.0.0.1`` with persistent data
   in ``F2W_TILED_DATA_DIR``; the server runs in its own Python environment
   (``F2W_TILED_PYTHON``), never in the app's site-packages (pydantic-settings conflict,
-  ``docs/adr/optional-dependencies.md``).
+  ``docs/adr/optional-dependencies.md``). ``local`` may instead be ``external`` when the image
+  profile sets ``F2W_TILED_MODE=external`` (the ``als-hub-dev`` image): connect to the one
+  non-public ``F2W_TILED_URL`` (a private network service), never to an ALS host.
 * ``als-dev`` / ``als-prod`` -> ``external``: connect to the profile's one fixed URL. No
   server runtime, data dir or Tiled interpreter may be configured.
 * ``test`` -> ``managed`` (disposable fixture) or ``external`` (connect-only tests against
@@ -41,17 +43,62 @@ from urllib.parse import urlsplit, urlunsplit
 
 #: Exact Tiled version F2W supports (O-T1). Compared as an exact string with
 #: ``about.library_version``.
-PINNED_TILED_VERSION = "0.2.18"
-#: The pinned artifacts (PyPI, published 2026-09-02).
-PINNED_TILED_WHEEL = "tiled-0.2.18-py3-none-any.whl"
-PINNED_TILED_WHEEL_SHA256 = "416079d4b5c9acc5498197d48c05a951ee8f7c699ac3b07920ae907a8da7fa06"
-PINNED_TILED_SDIST_SHA256 = "2f3943260c46824b162796fcb8a43c3d02f41205e2ccefc64e365b18b6ec1e27"
+PINNED_TILED_VERSION = "0.2.21"
+#: The pinned artifacts (PyPI). Moved from 0.2.18 to 0.2.21 (2026-12-01, owner decision: target the ALS Computing Hub's
+#: Tiled, which runs 0.2.21).
+PINNED_TILED_WHEEL = "tiled-0.2.21-py3-none-any.whl"
+PINNED_TILED_WHEEL_SHA256 = "de34646b0d3463cad4849decdec71bb86b3fbb4679be6bd26da9d4665bdc21b5"
+PINNED_TILED_SDIST_SHA256 = "ba36a7ce96391a10dfdeff08b0962bccf346ec515a20fe1df8b7ef983d12acaa"
 
 PROFILES = ("local", "als-dev", "als-prod", "test")
+
+
+@dataclass(frozen=True)
+class TiledBuild:
+    """The Tiled build a deployment profile talks to (decision 2026-12-01; amendment to O-T1).
+
+    Attributes:
+        version: The exact ``library_version`` (``0.2.21``), or the accepted family prefix when ``family`` is true.
+            ``None`` means the profile's Tiled has not been measured: every connect and write refuses, while the
+            application itself still starts (the refusal is at connect, never at configuration load).
+        family: ``version`` is a prefix (a custom branch build whose git hash changes on every rebuild).
+        measured: The exact string measured on the server; logged when a reported version differs from it.
+        shape: The graph schema shape the profile requires (``tags``: ``accessTags``; ``blob``: ``accessBlob``). The write
+            shape itself is taken from the introspected schema; a server whose schema differs is refused.
+    """
+
+    version: str | None
+    family: bool = False
+    measured: str | None = None
+    shape: str | None = None
+
+    def accepts(self, reported: str) -> bool:
+        """True when ``reported`` is this build's version (exact) or in its family (prefix)."""
+        if self.version is None:
+            return False
+        return reported.startswith(self.version) if self.family else reported == self.version
+
+
+#: Per profile. ``local`` and ``test`` (the managed server) and ``als-hub-dev`` (profile ``local``, external) expect
+#: Tiled 0.2.21. ``als-dev`` expects the measured custom build ``ghcr.io/als-computing/splash_tiled:inherited_access``
+#: (stock 0.2.18 plus an inherited tag policy; waiting for an upstream release), accepted by prefix. ``als-prod`` has not
+#: been probed and refuses until it is.
+PROFILE_TILED_BUILD: dict[str, TiledBuild] = {
+    "local": TiledBuild(PINNED_TILED_VERSION, shape="tags"),
+    "test": TiledBuild(PINNED_TILED_VERSION, shape="tags"),
+    "als-dev": TiledBuild("0.2.11.dev", family=True, measured="0.2.11.dev104+gb190747be", shape="blob"),
+    "als-prod": TiledBuild(None),
+}
+
+
+def profile_build(profile: str) -> TiledBuild:
+    """The :class:`TiledBuild` of ``profile`` (an unknown profile has none and refuses)."""
+    return PROFILE_TILED_BUILD.get(profile, TiledBuild(None))
+
 MODES = ("managed", "external")
 #: Modes each profile allows; the first one is the default.
 PROFILE_MODES: dict[str, tuple[str, ...]] = {
-    "local": ("managed",),
+    "local": ("managed", "external"),
     "als-dev": ("external",),
     "als-prod": ("external",),
     "test": ("managed", "external"),
@@ -145,7 +192,7 @@ class ManagedTiledConfig:
         tiled_python: Interpreter of the isolated Tiled environment.
         port: TCP port on ``host``; ``0`` picks a free ephemeral port at start.
         host: Always loopback.
-        expected_version: Must equal :data:`PINNED_TILED_VERSION`.
+        expected_version: Must equal the profile's :data:`PROFILE_TILED_BUILD` entry.
         writer_secret_file: Writer API key file; ``None`` uses ``secrets/writer.key``,
             generated at first provisioning.
         owner: ``f2w-local`` or ``f2w-test``; only ``f2w-test`` instances may be destroyed.
@@ -173,7 +220,7 @@ class ManagedTiledConfig:
             raise TiledConfigError(f"Unknown owner label {self.owner!r}")
         if self.owner == OWNER_TEST and self.profile != "test":
             raise TiledConfigError("Only the test profile may create disposable (f2w-test) instances")
-        _require_pinned(self.expected_version)
+        _require_expected(self.profile, self.expected_version)
 
     @property
     def catalog_path(self) -> Path:
@@ -230,11 +277,6 @@ class ManagedTiledConfig:
         """Tag definitions written at start (no secrets)."""
         return self.run_dir / "access_tags.json"
 
-    @property
-    def access_tags_db_path(self) -> Path:
-        """Compiled tags database read by ``TagBasedAccessPolicy``."""
-        return self.data_dir / "access_tags.db"
-
 
 @dataclass(frozen=True)
 class ExternalTiledConfig:
@@ -243,7 +285,7 @@ class ExternalTiledConfig:
     Attributes:
         profile: ``als-dev``, ``als-prod`` or ``test``.
         url: Normalized base URL (no trailing slash).
-        expected_version: Must equal :data:`PINNED_TILED_VERSION`.
+        expected_version: Must equal the profile's :data:`PROFILE_TILED_BUILD` entry.
         writer_secret_file: File holding the writer credential (runtime secret).
         writer_scheme: ``Apikey`` or ``Bearer``.
         ca_bundle: Optional CA bundle for TLS verification.
@@ -253,7 +295,7 @@ class ExternalTiledConfig:
 
     profile: str
     url: str
-    expected_version: str = PINNED_TILED_VERSION
+    expected_version: str = ""
     writer_secret_file: Path | None = None
     writer_scheme: str = "Apikey"
     ca_bundle: Path | None = None
@@ -262,7 +304,9 @@ class ExternalTiledConfig:
 
     def __post_init__(self) -> None:
         validate_external_url(self.profile, self.url)
-        _require_pinned(self.expected_version)
+        if not self.expected_version:   # the profile's own expectation (empty for a build that is not measured)
+            object.__setattr__(self, "expected_version", profile_build(self.profile).version or "")
+        _require_expected(self.profile, self.expected_version)
         if self.writer_scheme not in ("Apikey", "Bearer"):
             raise TiledConfigError(f"Unsupported Tiled credential scheme {self.writer_scheme!r}")
 
@@ -317,12 +361,31 @@ def _is_loopback_host(host: str | None) -> bool:
         return False
 
 
+def _is_non_public_host(host: str | None) -> bool:
+    """True for loopback, private or link-local IPs, single-label names and cluster-internal names.
+
+    A single-label name (``tiled``) is a container-network service name; ``*.svc`` and ``*.cluster.local``
+    are Kubernetes service names. A dotted public name is never non-public.
+    """
+    name = (host or "").strip().lower().strip("[]").rstrip(".")
+    if not name:
+        return False
+    if _is_loopback_host(name):
+        return True
+    try:
+        ip = ipaddress.ip_address(name)
+    except ValueError:
+        return "." not in name or name.endswith((".svc", ".cluster.local"))
+    return ip.is_private or ip.is_link_local
+
+
 def validate_external_url(profile: str, url: str) -> str:
     """Check that ``url`` is the one target ``profile`` may connect to.
 
     ALS profiles accept only their fixed URL (a profile allowlist of one, replacing the
-    hostname coercion in ``graph.backends.tiled_lookup.coerce_local_tiled_uri``). Local and test profiles
-    accept only loopback http(s) and reject every ``*.als.lbl.gov`` host.
+    hostname coercion in ``graph.backends.tiled_lookup.coerce_local_tiled_uri``). The test profile
+    accepts only loopback http(s); the local profile (external mode, ``als-hub-dev``) accepts a
+    non-public host as well (see :func:`_is_non_public_host`). Both reject every ``*.als.lbl.gov`` host.
 
     Returns:
         The normalized URL.
@@ -342,15 +405,22 @@ def validate_external_url(profile: str, url: str) -> str:
         raise TiledConfigError(f"Unknown deployment profile {profile!r}")
     if is_als_host(host):
         raise TiledConfigError(f"Profile {profile} must not target an ALS Tiled host ({host})")
-    if not _is_loopback_host(host):
+    if profile == "local":
+        if not _is_non_public_host(host):
+            raise TiledConfigError(f"Profile local targets a non-public Tiled only (loopback, private network "
+                                   f"or service name), not {host}")
+    elif not _is_loopback_host(host):
         raise TiledConfigError(f"Profile {profile} targets loopback Tiled only, not {host}")
     return normalized
 
 
-def _require_pinned(version: str) -> None:
-    if version != PINNED_TILED_VERSION:
+def _require_expected(profile: str, version: str) -> None:
+    """The configured expectation must be the profile's own (``""`` for a profile whose build is not measured)."""
+    build = profile_build(profile)
+    if version != (build.version or ""):
+        want = build.version or "nothing (the build is not measured)"
         raise TiledConfigError(
-            f"Tiled version is pinned to {PINNED_TILED_VERSION} (O-T1); {version!r} is not supported. "
+            f"Tiled version for profile {profile} is pinned to {want} (O-T1); {version!r} is not supported. "
             "Changing the pin needs a new H1 record."
         )
 
@@ -391,7 +461,7 @@ def load_tiled_settings(environ: Mapping[str, str]) -> TiledSettings:
         raise TiledConfigError(f"F2W_TILED_MODE must be managed or external (got {mode!r})")
     if mode not in allowed:
         raise TiledConfigError(f"Profile {profile} does not allow Tiled mode {mode}")
-    expected = get("F2W_TILED_EXPECTED_VERSION") or PINNED_TILED_VERSION
+    expected = get("F2W_TILED_EXPECTED_VERSION") or (profile_build(profile).version or "")
     secret_file = Path(get("F2W_TILED_WRITER_SECRET_FILE")) if get("F2W_TILED_WRITER_SECRET_FILE") else None
 
     if mode == "external":
@@ -567,7 +637,6 @@ def render_server_config(cfg: ManagedTiledConfig, *, port: int, init_catalog: bo
                 "access_policy": "tiled.access_control.access_policies:TagBasedAccessPolicy",
                 "args": {
                     "provider": cfg.authn.provider,
-                    "tags_db": {"uri": f"sqlite:///{cfg.access_tags_db_path}"},
                     "access_tags_parser": "tiled.access_control.access_tags:AccessTagsParser",
                 },
             }

@@ -37,6 +37,10 @@ def _load(name: str):
 
 
 ic = _load("image_checks")
+_spec = importlib.util.spec_from_file_location("f2w_supervisor_for_tests", REPO / "docker" / "entrypoint" / "f2w_supervisor.py")
+sup = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = sup  # dataclasses resolve their module by name
+_spec.loader.exec_module(sup)
 rm = _load("release_manifest")
 pc = _load("publish_candidate")
 pr = _load("promote_channel")
@@ -90,24 +94,38 @@ class FakeImage:
         if entry == "python" and rest[:1] == [ic.PREFLIGHT[0]]:
             return self.preflight(args)
         if entry and entry.endswith("python"):
-            return done(out="0.2.18\n")
+            return done(out="0.2.21\n")
         if rest == ["--check"]:
-            services = [{"name": n} for n in (["tiled"] if self.variant == "local" else []) + ["api", "worker", "gateway"]]
-            services += [{"name": "tiled"}] if self.o.get("als_tiled") else []
-            return done(out=json.dumps({"profile": self.variant, "tiled_mode": ic.TILED_MODE[self.variant],
-                                        "env": {"F2W_GATEWAY_PORT": "8080", "F2W_DOTENV": "off"},
-                                        "services": services}))
+            return done(out=json.dumps(self.plan(args)))
         # A refusal: the profile refuses everything the checks try.
         code = self.o.get("refusal_code", 78)
         text = "preflight: F2W_CORS_ORIGINS is required" if "--tmpfs" in args else "refused: not a mount point"
+        if self.variant == "als-hub-dev":  # the real messages of validate_external_url
+            text += "; must not target an ALS Tiled host; targets a non-public Tiled only"
         return done(code, err=text)
+
+    def plan(self, args: List[str]) -> Dict[str, Any]:
+        """The supervisor's real ``--check`` resolution of the variant's own profile file (docker/profiles), with the
+        image's port and the ``-e`` values the check passes, so a profile/check mismatch fails here, not on a runner."""
+        deployed = dict(args[i + 1].split("=", 1) for i, a in enumerate(args) if a == "-e")
+        profile = sup.load_profile(REPO / "docker" / "profiles" / f"{self.variant}.json")
+        env, _ = sup.resolve_environment({"F2W_GATEWAY_PORT": "8080", **deployed}, profile)
+        units = sup.Supervisor(profile, env).units
+        services = [{"name": u.service.name, "health": u.health_url or f"alive_for={u.service.health.alive_for}"}
+                    for u in units]
+        services += [{"name": "tiled"}] if self.o.get("als_tiled") else []
+        if "gateway_service" in self.o:
+            services = [x for x in services if x["name"] != "gateway"] + ([{"name": "gateway"}] if self.o["gateway_service"] else [])
+        shown = sorted(set(profile.locked_env) | set(profile.env) | {sup.DOTENV_VAR})
+        return {"profile": profile.profile, "tiled_mode": profile.tiled_mode,
+                "env": {k: env[k] for k in shown if k in env}, "services": services}
 
     def preflight(self, args: List[str]) -> subprocess.CompletedProcess:
         """The image preflight run directly: passes only with every mount and, on ALS, CORS."""
         mounted = {a.split(":", 1)[0] for i, a in enumerate(args) if i and args[i - 1] == "--tmpfs"}
         cors = any(a.startswith("F2W_CORS_ORIGINS=") for a in args)
         problems = [f"{m} is not a mount point" for m in ic.MOUNTS[self.variant] if m not in mounted]
-        if self.variant != "local" and not cors:
+        if self.variant in ic.CENTRAL and not cors:
             problems.append("F2W_CORS_ORIGINS is required")
         facts = {"profile": self.variant, "gateway_port": self.o.get("gateway_port", 8080),
                  "cors_origins": int(cors)}
@@ -120,13 +138,16 @@ class FakeImage:
 @pytest.mark.parametrize("variant", ic.VARIANTS)
 def test_image_checks_pass_for_a_correct_image(variant: str) -> None:
     fake = FakeImage(variant)
-    report = ic.Checker(variant, f"img:{variant}", commit=COMMIT, tiled_version="0.2.18", runner=fake).run_all()
+    report = ic.Checker(variant, f"img:{variant}", commit=COMMIT, tiled_version="0.2.21", runner=fake).run_all()
     assert report.passed, [r for r in report.results if not r.ok]
     names = {r.name for r in report.results}
     assert {"--check plan", "no private files (find)", "uid 10001", "user is 10001"} <= names
     assert any(n.startswith("exit 78: F2W_DEPLOYMENT_PROFILE") for n in names)
     if variant == "local":
-        assert "tiled 0.2.18 present" in names
+        assert "tiled 0.2.21 present" in names
+    elif variant == "als-hub-dev":
+        assert {"no tiled server (/opt/tiled absent)", "exit 78: central ALS F2W_TILED_URL",
+                "exit 78: public F2W_TILED_URL", "exit 78: managed-only F2W_TILED_PORT"} <= names
     else:
         assert {"no tiled server (/opt/tiled absent)", "exit 78: F2W_CORS_ORIGINS required",
                 "exit 78: state not mounted, no F2W_CORS_ORIGINS", "exit 78: other central F2W_TILED_URL"} <= names
@@ -136,11 +157,24 @@ def test_image_checks_pass_for_a_correct_image(variant: str) -> None:
     assert runs and all(c[c.index("--network") + 1] == "none" for c in runs)
     # The ALS plan and preflight are resolved as deployed: with a browser origin.
     check = next(c for c in runs if c[-1] == "--check")
-    assert ("-e", f"F2W_CORS_ORIGINS={ic.CI_ORIGIN}") in zip(check, check[1:]) or variant == "local"
+    assert ("-e", f"F2W_CORS_ORIGINS={ic.CI_ORIGIN}") in zip(check, check[1:]) or variant in ("local", "als-hub-dev")
+    if variant == "als-hub-dev":
+        assert ("-e", f"F2W_TILED_URL={ic.HUB_TILED_URL}") in zip(check, check[1:])
     for call in runs:
         passed = [call[i + 1].split("=", 1)[0] for i, a in enumerate(call) if a == "-e"]
         assert not [n for n in passed if ic.SECRET_NAME.search(n)], passed
     assert report.identity["image_id"] == digest("1")
+
+
+def test_als_hub_dev_runs_without_the_gateway_and_the_central_variants_with_it() -> None:
+    """als-hub-dev defaults to F2W_GATEWAY=off (the API serves 8080 itself); a plan with a gateway fails it, and a
+    central plan without one fails too."""
+    hub = FakeImage("als-hub-dev")
+    assert "gateway" not in [s["name"] for s in hub.plan(["run", "img:als-hub-dev", "--check"])["services"]]
+    for variant, override in (("als-hub-dev", {"gateway_service": True}), ("als-dev", {"gateway_service": False})):
+        fake = FakeImage(variant, **override)
+        report = ic.Checker(variant, f"img:{variant}", commit=COMMIT, tiled_version="0.2.21", runner=fake).run_all()
+        assert "--check plan" in {r.name for r in report.results if not r.ok}, variant
 
 
 @pytest.mark.parametrize("override,failed", [
@@ -158,7 +192,7 @@ def test_image_checks_pass_for_a_correct_image(variant: str) -> None:
 ])
 def test_image_checks_fail_on_a_bad_image(override: Dict[str, Any], failed: str) -> None:
     fake = FakeImage("als-dev", **override)
-    report = ic.Checker("als-dev", "img:als-dev", commit=COMMIT, tiled_version="0.2.18", runner=fake).run_all()
+    report = ic.Checker("als-dev", "img:als-dev", commit=COMMIT, tiled_version="0.2.21", runner=fake).run_all()
     assert not report.passed
     assert failed in {r.name for r in report.results if not r.ok}
     if override.get("refusal_code") == 124:
@@ -213,8 +247,10 @@ def test_manifest_records_commit_digests_locks_tiled_and_ui_tree(tmp_path: Path)
     assert m["variants"]["local"]["bundles_tiled_server"] is True
     assert m["variants"]["als-prod"]["tiled_url"] == "https://tiled.als.lbl.gov"
     assert m["variants"]["als-dev"]["required_runtime_env"] == ["F2W_CORS_ORIGINS"]
+    assert m["variants"]["als-hub-dev"]["tiled_mode"] == "external" and m["variants"]["als-hub-dev"]["tiled_url"] is None
+    assert m["variants"]["als-hub-dev"]["bundles_tiled_server"] is False
     assert {"pixi.toml", "pixi.lock", "ui/package-lock.json"} <= set(m["locks"])
-    assert m["tiled"]["wheel_sha256"] == "416079d4b5c9acc5498197d48c05a951ee8f7c699ac3b07920ae907a8da7fa06"
+    assert m["tiled"]["wheel_sha256"] == "de34646b0d3463cad4849decdec71bb86b3fbb4679be6bd26da9d4665bdc21b5"
     assert m["tiled"]["lock_records_pinned_hash"] is True
     assert m["frozen_ui_tree"]["pinned"] == rm.frozen_ui_pin(REPO)
     assert m["frozen_ui_tree"]["matches"] is (m["frozen_ui_tree"]["actual"] == m["frozen_ui_tree"]["pinned"])
@@ -646,10 +682,10 @@ def test_private_file_find_prunes_only_the_locked_third_party_environment() -> N
 
 def test_base_image_gpg_key_is_allowed_but_other_credential_names_are_not() -> None:
     fake = FakeImage("local", env=["GPG_KEY=ABC123"])
-    report = ic.Checker("local", "img:local", commit=COMMIT, tiled_version="0.2.18", runner=fake).run_all()
+    report = ic.Checker("local", "img:local", commit=COMMIT, tiled_version="0.2.21", runner=fake).run_all()
     assert next(r for r in report.results if r.name == "no credential names in the image environment").ok
     fake = FakeImage("local", env=["GPG_KEY=ABC123", "MP_API_KEY=x"])
-    report = ic.Checker("local", "img:local", commit=COMMIT, tiled_version="0.2.18", runner=fake).run_all()
+    report = ic.Checker("local", "img:local", commit=COMMIT, tiled_version="0.2.21", runner=fake).run_all()
     bad = next(r for r in report.results if r.name == "no credential names in the image environment")
     assert not bad.ok and "MP_API_KEY" in bad.detail and "GPG_KEY" not in bad.detail
 
@@ -750,9 +786,10 @@ def test_base_images_are_read_from_the_dockerfile_pins_and_must_carry_digests() 
 
 # ------------------------------------------------------------------ release_tag ----------
 def _published_registry() -> FakeRegistry:
-    """All three variants of COMMIT published for both platforms, as the merge-push run leaves the registry."""
+    """Every variant of COMMIT published for both platforms, as the merge-push run leaves the registry."""
     reg = FakeRegistry()
-    for variant, (amd, arm) in {"local": ("a", "b"), "als-dev": ("4", "5"), "als-prod": ("c", "d")}.items():
+    for variant, (amd, arm) in {"local": ("a", "b"), "als-dev": ("4", "5"), "als-prod": ("c", "d"),
+                                "als-hub-dev": ("e", "f")}.items():
         for arch, ch in (("amd64", amd), ("arm64", arm)):
             reg.local[f"f2w-candidate:{variant}-{arch}"] = {
                 "digest": digest(ch), "variant": variant, "revision": COMMIT,
@@ -777,7 +814,7 @@ def test_release_tag_names_the_published_indexes_without_building_or_pushing() -
                                                "platform_digests": reg.index[index]}
     new_calls = reg.calls[before:]
     assert all(c[:3] == ["docker", "buildx", "imagetools"] for c in new_calls), new_calls
-    assert len([c for c in new_calls if c[3] == "create"]) == 3, "one re-tag per variant, nothing else written"
+    assert len([c for c in new_calls if c[3] == "create"]) == len(rm.VARIANTS), "one re-tag per variant, nothing else written"
     assert not any(c[:2] in (["docker", "push"], ["docker", "tag"], ["docker", "build"]) for c in new_calls)
 
 

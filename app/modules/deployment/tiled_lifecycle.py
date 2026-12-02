@@ -287,12 +287,12 @@ def _prepare_secrets(cfg: ManagedTiledConfig) -> None:
 
 
 def _compile_access_tags(cfg: ManagedTiledConfig) -> None:
-    """Compile ``cfg.authn.access_tags`` into the tags DB with the isolated Tiled interpreter."""
+    """Compile ``cfg.authn.access_tags`` into the catalog's tag tables with the isolated Tiled interpreter."""
     cfg.run_dir.mkdir(parents=True, exist_ok=True)
     cfg.access_tags_source.write_text(json.dumps(cast(AuthnSpec, cfg.authn).access_tags, indent=2), encoding="utf-8")
     argv = [str(cfg.tiled_python), "-I", str(ENTRY_SCRIPT), "--expected-version", cfg.expected_version,
             "--instance", "compile-tags", "--compile-tags", str(cfg.access_tags_source),
-            "--tags-db", str(cfg.access_tags_db_path)]
+            "--catalog-db", str(cfg.catalog_path)]
     out = subprocess.run(argv, capture_output=True, text=True, timeout=120, cwd=str(cfg.run_dir),
                          env=_child_env(cfg.run_dir))
     if out.returncode != 0:
@@ -377,6 +377,8 @@ def start_managed(
         _write_json(cfg.run_dir / f"stale-{int(time.time() * 1000)}.json", previous)
     for sub in (cfg.storage_dir, cfg.run_dir, cfg.log_dir):
         sub.mkdir(parents=True, exist_ok=True)
+    # Decided before the tag compile, which creates a catalog file that still needs the server's own initialisation.
+    init_catalog = not cfg.catalog_path.exists()
     _prepare_secrets(cfg)
 
     attempts = 1 + (max(0, port_retries) if cfg.port == 0 else 0)
@@ -385,7 +387,7 @@ def start_managed(
         port = _free_port(cfg.host) if cfg.port == 0 else cfg.port
         if _port_listening(cfg.host, port):
             raise TiledPortInUse(f"{cfg.host}:{port} is already in use by another process; not touching it")
-        server = _spawn(cfg, port, env_info)
+        server = _spawn(cfg, port, env_info, init_catalog)
         try:
             wait_until_ready(server, timeout=ready_timeout)
             return server
@@ -401,8 +403,7 @@ def start_managed(
     raise last_error
 
 
-def _spawn(cfg: ManagedTiledConfig, port: int, env_info: dict[str, str]) -> ManagedServer:
-    init_catalog = not cfg.catalog_path.exists()
+def _spawn(cfg: ManagedTiledConfig, port: int, env_info: dict[str, str], init_catalog: bool) -> ManagedServer:
     server_config = _render_yaml(cfg, port, init_catalog)
     cfg.server_config_path.write_text(server_config, encoding="utf-8")
     nonce = uuid.uuid4().hex

@@ -39,7 +39,7 @@ PUBLISH = WORKFLOWS / "publish-image.yml"
 DOCS = WORKFLOWS / "docs-deploy.yml"
 OWNED = (BUILD, PUBLISH)
 LEVEL = {"none": 0, "read": 1, "write": 2}
-VARIANTS = ("local", "als-dev", "als-prod")
+VARIANTS = ("local", "als-dev", "als-prod", "als-hub-dev")
 PROPOSAL = REPO / "docs" / "migration" / "reviews" / "H6" / "o06_tag_rules_proposal.md"
 
 SHA_PIN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")
@@ -52,6 +52,8 @@ UNTRUSTED_EXPR = re.compile(
 # moved pin must be added here after review; there are no placeholder pins. Docker build and
 # push use the runner's docker CLI, so no docker/* action is used.
 REVIEWED_ACTIONS = {
+    # S1 (pixi environment cache): v5.0.5 (node24), reviewed 2026-12-01; pixi itself still comes from install_pixi.sh.
+    "actions/cache": ("27d5ce7f107fe9357f9df03efb73ab90386fccae", "v5.0.5"),
     "actions/checkout": ("11d5960a326750d5838078e36cf38b85af677262", "v4"),
     "actions/setup-node": ("49933ea5288caeca8642d1e84afbd3f7d6820020", "v4"),
     "actions/setup-python": ("a26af69be951a213d495a4c3e4e4022e16d87065", "v5"),
@@ -206,12 +208,12 @@ def test_build_runs_for_prs_with_read_only_permissions(build: Dict[str, Any]) ->
 
 def test_main_commits_are_built_once_inside_the_publish_call(build: Dict[str, Any]) -> None:
     """D2.1: a push to main publishes; the images are built by publish-image.yml's workflow_call
-    (publish_candidate=true) and the standalone main run keeps only the legacy test/docs jobs."""
+    (publish_candidate=true); the standalone main run has no job left (S1 removed the duplicate legacy test job)."""
     static = build["jobs"]["image-static-tests"]["if"]
     assert "github.event_name != 'push'" in static and "github.ref != 'refs/heads/main'" in static
     assert "inputs.publish_candidate" in static
     assert "if" not in build["jobs"]["build-candidates"], "inherits the skip through needs"
-    assert "!inputs.publish_candidate" in build["jobs"]["test"]["if"]
+    assert "test" not in build["jobs"], "the unit suite runs once per PR, in forge-merge-ci.yml python-baseline-suite"
 
 
 def test_build_never_logs_in_pushes_or_publishes(build: Dict[str, Any]) -> None:
@@ -229,7 +231,7 @@ def test_build_builds_all_three_variants_from_one_commit(build: Dict[str, Any]) 
     job = build["jobs"]["build-candidates"]
     assert job["needs"] == "image-static-tests"
     build_script = next(s["run"] for s in job["steps"] if s.get("name", "").startswith("Build the three variants"))
-    assert "for variant in local als-dev als-prod" in build_script
+    assert "for variant in local als-dev als-prod als-hub-dev" in build_script
     assert '--target "$variant"' in build_script
     assert "--label \"org.opencontainers.image.revision=$GITHUB_SHA\"" in build_script
     assert "--provenance=false" in build_script and "--sbom=false" in build_script
@@ -252,7 +254,7 @@ def test_static_image_tests_run_before_any_build(build: Dict[str, Any]) -> None:
 def test_every_variant_gets_the_post_build_checks(build: Dict[str, Any]) -> None:
     job = build["jobs"]["build-candidates"]
     run = next(s["run"] for s in job["steps"] if s.get("name", "").startswith("Post-build checks"))
-    assert "for variant in local als-dev als-prod" in run
+    assert "for variant in local als-dev als-prod als-hub-dev" in run
     assert "scripts/ci/image_checks.py --variant \"$variant\"" in run
     assert "--commit \"$GITHUB_SHA\"" in run and "--tiled-version" in run
     assert "exit \"$status\"" in run, "a failed variant fails the job"
@@ -366,7 +368,7 @@ def test_every_reusable_workflow_call_fits_inside_its_callers_permissions() -> N
 
 
 # ---------------------------------------------------------------- publish-image.yml ------
-WRITERS = ("publish", "publish-als-prod", "release-tag", "promote", "promote-als-prod")
+WRITERS = ("publish", "publish-als-prod", "release-tag", "release-hub-channel", "promote", "promote-als-prod")
 
 
 def test_publish_runs_on_main_and_release_tags_and_promotes_by_dispatch(publish: Dict[str, Any]) -> None:
@@ -441,6 +443,7 @@ def test_every_writer_job_is_gated_and_in_an_environment(publish: Dict[str, Any]
     assert "workflow_dispatch" in writers["promote-als-prod"]["if"] and "workflow_dispatch" in writers["promote"]["if"]
     assert writers["promote"]["environment"] == "ghcr-publish"
     assert "als-prod" not in writers["promote"]["if"].replace("inputs.variant == 'als-dev'", "")
+    assert "inputs.variant == 'als-hub-dev'" in writers["promote"]["if"]
     # The gate job itself never writes and has no token-bearing step.
     assert write_scopes(publish["jobs"]["gate"].get("permissions")) == []
 
@@ -470,7 +473,7 @@ def test_the_gate_cannot_be_bypassed(publish: Dict[str, Any]) -> None:
 def test_environments_are_the_two_named_approval_boundaries(publish: Dict[str, Any]) -> None:
     envs = {job_id: job.get("environment") for job_id, job in publish["jobs"].items()}
     assert envs == {"gate": None, "candidate": None, "publish": "ghcr-publish", "publish-als-prod": "ghcr-als-prod",
-                    "release-tag": "ghcr-publish", "promote": "ghcr-publish", "promote-als-prod": "ghcr-als-prod"}
+                    "release-tag": "ghcr-publish", "release-hub-channel": "ghcr-publish", "promote": "ghcr-publish", "promote-als-prod": "ghcr-als-prod"}
     # Literal names: an expression could pick an unprotected environment at run time.
     assert all(e is None or "${{" not in e for e in envs.values())
 
@@ -505,6 +508,13 @@ def test_all_three_channels_follow_a_push_to_main(publish: Dict[str, Any]) -> No
     publish_run = "\n".join(s.get("run", "") for s in publish["jobs"]["publish"]["steps"])
     assert "for variant in local als-dev; do" in publish_run
     assert '["variants"][sys.argv[2]]["digest"]' in publish_run and "--rollback false" in publish_run
+    assert not any("als-hub-dev" in s.get("name", "") for s in publish["jobs"]["publish"]["steps"]), \
+        ":als-hub-dev does not move on a push to main"
+    hub_job = publish["jobs"]["release-hub-channel"]
+    assert hub_job["if"] == "github.event_name == 'push' && github.ref_type == 'tag'"
+    assert hub_job["needs"] == ["gate", "release-tag"]
+    hub_step = next(s for s in hub_job["steps"] if "Move :als-hub-dev" in s.get("name", ""))
+    assert "--variant als-hub-dev" in hub_step["run"] and "--rollback false" in hub_step["run"]
     prod_run = "\n".join(s.get("run", "") for s in publish["jobs"]["publish-als-prod"]["steps"])
     assert "-n release-publication" in prod_run
     assert '["variants"]["als-prod"]["digest"]' in prod_run and "--variant als-prod" in prod_run
@@ -551,11 +561,9 @@ def test_o06_rules_are_approved_and_the_workflow_says_so() -> None:
 
 # ---------------------------------------------------------------- forge-merge-ci.yml ------
 # T28B (audit AUD-09): the validation workflow runs the Tiled-backed suites against the
-# owner-pinned 0.2.18 wheel in an isolated venv, and the full suite is gated by
+# owner-pinned 0.2.21 wheel in an isolated venv, and the full suite is gated by
 # compare_known_failures instead of hiding failures behind ``|| true``.
 FORGE_CI = WORKFLOWS / "forge-merge-ci.yml"
-TILED_SUITES = ("tests/tiled", "tests/graph", "tests/graph_import", "tests/security_live", "tests/api_v1_live",
-                "tests/images", "tests/contracts/legacy_ui/closure")
 
 
 @pytest.fixture(scope="module")
@@ -623,17 +631,32 @@ def test_tiled_job_and_dockerfile_install_the_same_lock(forge_ci: Dict[str, Any]
     assert f"tiled-{PINNED_TILED_VERSION}-py3-none-any.whl" in text and PINNED_TILED_WHEEL_SHA256 in text
 
 
-def test_tiled_job_runs_every_tiled_backed_suite_with_the_isolated_interpreter(forge_ci: Dict[str, Any]) -> None:
+def test_tiled_job_runs_every_tiled_marked_test_with_the_isolated_interpreter(forge_ci: Dict[str, Any]) -> None:
+    """S2: the Tiled job selects by the ``tiled`` marker (tests/conftest.py), not by directory, in three shards; the
+    unit shards deselect the same marker, so every Tiled-backed test runs exactly once wherever it lives."""
     job = forge_ci["jobs"]["python-tiled-suites"]
-    run = next(s["run"] for s in job["steps"] if s.get("name") == "Tiled-backed suites")
+    assert job["strategy"]["matrix"]["shard"] == [1, 2, 3] and job["strategy"]["fail-fast"] is False
+    step = next(s for s in job["steps"] if s.get("name") == "Tiled-backed suites")
+    run = step["run"]
+    assert step["env"] == {"SHARD": "${{ matrix.shard }}/3"} and 'F2W_SHARD="$SHARD"' in run
+    assert "-p scripts.ci.pytest_shard" in run
     assert "env -i" in run, "no ambient environment reaches the servers"
     assert 'F2W_TILED_PYTHON="$PWD/.pixi/envs/tiled-server/bin/python"' in run
-    for suite in TILED_SUITES:
-        assert f" {suite}" in run, suite
+    assert '-m "tiled and not slow"' in run
     assert "|| true" not in run and "continue-on-error" not in job
     assert "--junitxml=tiled.xml" in run
     upload = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@"))
-    assert upload["with"] == {"name": "tiled-junit", "path": "tiled.xml"} and upload["if"] == "always()"
+    assert upload["with"] == {"name": "tiled-junit-${{ matrix.shard }}", "path": "tiled.xml"} and upload["if"] == "always()"
+    unit = next(s["run"] for s in forge_ci["jobs"]["python-baseline-suite"]["steps"]
+                if s.get("name", "").startswith("Unit tests, shard"))
+    assert '-m "not slow and not docling and not tiled"' in unit
+
+
+def test_the_tiled_marker_is_applied_and_guarded_in_the_root_conftest() -> None:
+    conftest = (REPO / "tests" / "conftest.py").read_text(encoding="utf-8")
+    assert "item.add_marker(pytest.mark.tiled)" in conftest and "def pytest_runtest_makereport" in conftest
+    assert "tiled:" in (REPO / "pytest.ini").read_text(encoding="utf-8")
+    assert "F2W_TILED_PYTHON" not in conftest, "the root conftest must not match its own needles"
 
 
 def test_forge_ci_never_names_a_central_tiled_or_a_credential(forge_ci: Dict[str, Any]) -> None:
@@ -654,7 +677,7 @@ def test_full_suite_is_gated_by_compare_known_failures_not_hidden(forge_ci: Dict
     gate = next(s for s in job["steps"] if s.get("name", "").startswith("Compare with the known-failure set"))
     assert names.index(full["name"]) < names.index(gate["name"])
     assert "--junitxml=full.xml" in full["run"]
-    assert '-m "not slow"' in full["run"] and "-p scripts.ci.pytest_shard" in full["run"] and "PYTHONPATH" not in full["run"]
+    assert '-m "not slow and not docling and not tiled"' in full["run"] and "-p scripts.ci.pytest_shard" in full["run"] and "PYTHONPATH" not in full["run"]
     assert 'test -s full.xml || exit "$status"' in full["run"], "a run that produced no report fails outright"
     assert gate["run"] == (
         "python scripts/ci/compare_known_failures.py full.xml docs/migration/reviews/H0/known_failures.json"

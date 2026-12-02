@@ -1,6 +1,6 @@
 """T19D: whole-population graph operations on a disposable Tiled 0.2.18 server, in parity with frozen JSON.
 
-Skips unless ``F2W_TILED_PYTHON`` names an isolated tiled[server]==0.2.18 interpreter. One
+Skips unless ``F2W_TILED_PYTHON`` names an isolated tiled[server]==0.2.21 interpreter. One
 application-owned test server (``tests/fixtures/tiled_server.py``, loopback, own storage,
 destroyed afterwards) is seeded with two versions of a synthetic graph of 15 000 and 6 000
 literature entities (18x the legacy 800-row Tiled listing cap) plus FORGE-owned records
@@ -54,7 +54,7 @@ from tests.operations import scale_population as sp  # noqa: E402
 from tests.operations.scale_timing import measure  # noqa: E402
 from tests.runtime.runtime_fakes import local_ctx  # noqa: E402
 
-pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
 
 BATCH = 500
 UNBOUNDED = 10_000_000

@@ -30,7 +30,7 @@
         "case_sha256": "cc49bf2879fb7c3cf7dcac55341e59cbd7d160adf46b8477d53e263f71401ea2",
         "config_sha256": "ed647a46ef0c0983cd339c6ee9f6de0e4bdc20f835642ad66bca81c54aa25587",
         "model_sha256": null,
-        "oracle_source_sha256": "8086ad51cb93b289cd22f384af95a84edb442601352210edc63453c72a962c26",
+        "oracle_source_sha256": "85a53cb328c9d0441a1351c48c08614a3441e6d33f891eeafea8eaf50def4dcf",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -101,10 +101,10 @@
       "family": "DEP",
       "forbidden_outcomes": [],
       "hashes": {
-        "case_sha256": "1d51a5b7299e91680564d9905d0e94828847d9e37ef8b94d992fbd70b90fe8ba",
-        "config_sha256": "102ce2c12b2dda015baf5d140991448af3c16edef9f9ccb3778c16b03561c4b9",
+        "case_sha256": "44fe68c972b188c2d857fcdd61f3ae0ae7d1beaa22364081a2f9c3064f75a042",
+        "config_sha256": "8e9e4bcfebeb60d17560a631e918da3071ecd8868728417dac954d4a12cd1cde",
         "model_sha256": null,
-        "oracle_source_sha256": "1132f25abba106c4bc2aaff584ccfe55a600e8bb2d7083041068542f7387839e",
+        "oracle_source_sha256": "a2fdc8b5d5f8539893e6d4a7baa79240f1f2069bbd866b4d00cf081111ba7fc5",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -119,7 +119,7 @@
         "rubric_ref": null,
         "selectors": [
           "tests/tiled/test_tiled_deploy_config.py::test_local_profile_is_managed_on_loopback_8765",
-          "tests/tiled/test_tiled_deploy_config.py::test_pin_is_exactly_0218",
+          "tests/tiled/test_tiled_deploy_config.py::test_pin_is_exactly_0221",
           "tests/tiled/test_tiled_server_lifecycle.py::test_launch_health_and_capabilities",
           "tests/images/test_images_dockerfile.py::test_only_local_bundles_the_managed_tiled_server",
           "tests/images/test_images_dockerfile.py::test_tiled_server_pin_is_the_owner_pin_and_hash_checked",
@@ -179,7 +179,7 @@
         "case_sha256": "2f5eb017d13fa157fe0c2c7e6f9f60f44f69a9f83b52ddaf557e6827d4b1a458",
         "config_sha256": "4c02d3fd1b6a1a8b1f3c87006235bd38454f83487ebc92257c7e2e300c2d474b",
         "model_sha256": null,
-        "oracle_source_sha256": "e49341fb997e6965a2bb50bc6e5c92c19d3877e0a7ac8ae2d9b1e221d9eeeb02",
+        "oracle_source_sha256": "ae945e7dbbf58e42ca970739514b69e2d53e11aec9ed3eac5cf5265ec963bb2c",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -249,7 +249,7 @@
         "case_sha256": "9bbb2774622121ac3d9e6a088f540421b545be73c1313f7c33b3dff7124c3f7f",
         "config_sha256": "4128af66df735e323199e2940b9032553d404d772914c18983d8707fe60ecfa4",
         "model_sha256": null,
-        "oracle_source_sha256": "0c82c1b0c09e3745026864f34b14458865fa2b7df51005031a4f27816d21b64c",
+        "oracle_source_sha256": "e6f29490c6958d8faa202d4fe3987e7e70651d245672c461e33649ffab2ed4b0",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -325,7 +325,7 @@
         "case_sha256": "75d44297dacbd3e480a57d4581dfc8ac2e0adee67e345329efa062955cd48aa8",
         "config_sha256": "ffab621d58cc418cde63bda8e64c5ebf15fe83a80a7e02e370313cd0c4b03f8f",
         "model_sha256": null,
-        "oracle_source_sha256": "4e501ef75ba246ff4e61346929109191ec36af5a7d02d77af3307ab1f6364fee",
+        "oracle_source_sha256": "44ea80a303ce8d4bb604cfbb2bad3f7b32fe791c6aaa54fca42c5a53157171f4",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -470,7 +470,7 @@
         "case_sha256": "e8f76b8d995c28c68f5788792bd4a0e929fe9fed539cece874dc41e67c7ebe1c",
         "config_sha256": "dfacb9824971e80865bced7a9709102b9797f6f89ee511ba5bd7555ecde9c7a7",
         "model_sha256": null,
-        "oracle_source_sha256": "afb1f327e32987ca5b1a121bce260cd788818a35fdd10c86c8cfc248dc90e4fb",
+        "oracle_source_sha256": "14b6b5571934789622ea4fb5e6ec92e5060bc22c6a808ac589d5a281dd5add86",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -616,7 +616,7 @@
         "case_sha256": "5fde91041df919dcd1ce7c4aa9cc4c63dd790fe986cbaf7e6297f1397ad311a7",
         "config_sha256": "26ab348ead6fe8640f2e5380b2571c25634d8bee2d10e474630d9d366e43a537",
         "model_sha256": null,
-        "oracle_source_sha256": "08051e9a08cd39aae16341d6f1779740002bf87864a729c9733649652e9f6df2",
+        "oracle_source_sha256": "45a8a40b12b382352aea1de45bfe6e6c6e8831677073801d42e6b5825af85ff6",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -750,7 +750,7 @@
         "case_sha256": "3501b6d9f0f6c62c97e32280d8692bdf2302926ffac9471b8c62de4dd4605df9",
         "config_sha256": "2aa5136f1756ffd2d6e0429c913731e9a4589608507134705f9279d55ce13273",
         "model_sha256": null,
-        "oracle_source_sha256": "d5a398cce54c4ea9b438c75db7ff03e9e0faa7889fe2edf429f1d4c963d28f0a",
+        "oracle_source_sha256": "b767fddf8b4f8e7fd7aec867e9efb4cf1992778da7be8eb8b3b350a93f24d1a6",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -894,7 +894,7 @@
         "case_sha256": "03c98a68c93fd856a4c6cce3e9c960213d570c86ef57d5c2e42430a3e74a2773",
         "config_sha256": "0ed40e5a351f5c4a35c6d8213049d98fd78f53ea38d4e2e9009003b70ac6db30",
         "model_sha256": null,
-        "oracle_source_sha256": "b1bb7eafeb263fc9cab5352fb719656a6215b6f488b53c4e90311c6dc3da7f12",
+        "oracle_source_sha256": "d68cef7168225b81966c950d715574f117036e6cd14135e8df72a6ce4ded390b",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -969,7 +969,7 @@
         "case_sha256": "bbef38557e47f7c93ae1fb841d30ce3d0654037ca83935b46e49c4661597f275",
         "config_sha256": "66a1bf4d8108d0af197c5c685eeaf2580475a0e237ba636fb3079ddb6e0f45f0",
         "model_sha256": null,
-        "oracle_source_sha256": "63dd97dc5fe010072cd2317da493823a31d0f14c171021125d30250c61901316",
+        "oracle_source_sha256": "b0db2b96e6615e0e6959d56439a6d2963f7ad9b66f89485ac2d28c6abc2f0922",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -1045,7 +1045,7 @@
         "case_sha256": "1944404b5d1cb802bc3d74ee204d630e4f5df5630ae4c9e780539db58aac4e45",
         "config_sha256": "e7a601cf4969d768937f6518cb39468cc3fdc3f6589ced91caafced70cca0251",
         "model_sha256": null,
-        "oracle_source_sha256": "46bbc99299a2e596f8b5c9c79953df8395654bae0a81c14357853645479d4956",
+        "oracle_source_sha256": "03ece9d60850824c7dba2f3fe7fa2a623d9ef97a5b7a7aeedbcf145a68794dcd",
         "schema_sha256": null
       },
       "input_fixture_refs": [],
@@ -1336,7 +1336,7 @@
         "case_sha256": "810bedccae6ff1363715b824a108ebb645c983669d89ca450ab00b79d49478ec",
         "config_sha256": "62610e85d9f3afdf28ed5cf2a1eab7bb5a439670a6aa052f510ca8a53f313ca3",
         "model_sha256": null,
-        "oracle_source_sha256": "77bca287b44e5f1a8e924edb60ca7dc92f14d14ce39d4f12160f1af8d7179939",
+        "oracle_source_sha256": "5cccf4f1501b68d8a9b08e06ea7eab4d6b5b68cd3acb2becf753e027d3864abc",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -1546,7 +1546,7 @@
         "case_sha256": "089f4d773829b6e8641cfec0a7dd80409f0741bf067cd8eb305f1edef6440795",
         "config_sha256": "c723a5bb0e4633cd8794209a31e79868012a40ae8a79050e7bdb37738b39c248",
         "model_sha256": null,
-        "oracle_source_sha256": "b70deb78eb953fdca495195b4340b375e2425bd882abef69ea04e355f884e488",
+        "oracle_source_sha256": "5d5071bd4ae974634c020f7adc63a523d381a0eab0b07c3f14278d3e6d1366ad",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -1613,7 +1613,7 @@
         "case_sha256": "b6ce6ce56153f8882e2f0da5396da46accff522ceb8ce10b04fdc4603091606a",
         "config_sha256": "8a88638b28e0af9bff9a3a79b0e1067a55fb2d08dab454244412b0ecbfb61c04",
         "model_sha256": null,
-        "oracle_source_sha256": "8eaae1c075abd4e42703d869b55651162e9172a3a2b1c0ee2a1a22d16963f321",
+        "oracle_source_sha256": "5f6a09b14b9f4f0b59dbcf6040c4f2265b340fc1e898480bf4fd41867e9a2d1f",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -1681,7 +1681,7 @@
         "case_sha256": "00eac7e33b5e4786f70a4627d8097903a30e404c6a7aa3f1afc8a4932faaddf7",
         "config_sha256": "b5bafb86686c70dc186a0943ed8e5b3134fb9ff2968b0424f6bbed2671e73c7c",
         "model_sha256": null,
-        "oracle_source_sha256": "93c8a84362f0905c7a6551bde5d5ea99e475ec88c5a5d26a9493fb13006fcb72",
+        "oracle_source_sha256": "1a4065b1cff83fcf4515fd0a8e3d4289af175c84263efb32945f4394a8c5c3f7",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -1750,10 +1750,10 @@
       "family": "TIL",
       "forbidden_outcomes": [],
       "hashes": {
-        "case_sha256": "e86c606f8ae1558ec53b2356cc56bb8bcdb15ef14507b80aeae4d6d84031ba0e",
-        "config_sha256": "40e0921df84f9398b5032dc05f11754aed6bdc62e07474a369689362e3f16a28",
+        "case_sha256": "5e4f2b8815f4fa83b5c61d0c87fadb7e08aa9ec63de1e973d89704adb4a788b9",
+        "config_sha256": "90b17e6d5015696801861e9beaf98c33b56c08e389931a6966dafabfd362a0f5",
         "model_sha256": null,
-        "oracle_source_sha256": "2546d08f105df4b9dc7cda3823228db54ff86c212b443116f87ee3dfa03281a7",
+        "oracle_source_sha256": "c8769e9a2688f64f61dac83f14e622dbbdb450b65fdf89d521debf41b9ae67ac",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -1767,8 +1767,8 @@
         "kind": "pytest_nodes",
         "rubric_ref": null,
         "selectors": [
-          "tests/tiled/test_tiled_capabilities_0218.py::test_acl_variant_tag_policy_scopes_graph_reads_and_writes",
-          "tests/tiled/test_tiled_capabilities_0218.py::test_auth_variant_admin_and_reader_principals",
+          "tests/tiled/test_tiled_capabilities.py::test_acl_variant_tag_policy_scopes_graph_reads_and_writes",
+          "tests/tiled/test_tiled_capabilities.py::test_auth_variant_admin_and_reader_principals",
           "tests/security/test_security_tiled_adapter.py",
           "tests/graph/test_graph_tiled_server.py::test_scoping_and_forge_sentinel_isolation",
           "tests/security/test_security_guards_routes.py::test_tiled_uri_editable_on_local_only"
@@ -1819,10 +1819,10 @@
       "family": "TIL",
       "forbidden_outcomes": [],
       "hashes": {
-        "case_sha256": "aee9a71d8c2760884a4b402f27f3a4637c1d0e63c41a35687dfa94c843937bff",
-        "config_sha256": "963a6ce655b5ade6ae0e912606a248a33f1cbd52869fc3e09f0825934ad75515",
+        "case_sha256": "2e77cfe87d9990d57be093e43f639661b498c7d8eef5be2c7a714fa1249799ae",
+        "config_sha256": "ae2139411d616faedfe2d5908bcf7bed92ded9842d7c84445f60f26d26613ed2",
         "model_sha256": null,
-        "oracle_source_sha256": "1b2514c773f5cf70cda05a488fa85ed48a51c1717a96e3a31781d2a16677ddf4",
+        "oracle_source_sha256": "31a0f2199c36806aa18c4e161b1c48cac399f7662ebe3b23e19d89522cc5eb9f",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -1834,8 +1834,8 @@
         "kind": "pytest_nodes",
         "rubric_ref": null,
         "selectors": [
-          "tests/tiled/test_tiled_capabilities_0218.py::test_acl_variant_tag_policy_scopes_graph_reads_and_writes",
-          "tests/tiled/test_tiled_capabilities_0218.py::test_auth_variant_reader_can_write_without_access_policy"
+          "tests/tiled/test_tiled_capabilities.py::test_acl_variant_tag_policy_scopes_graph_reads_and_writes",
+          "tests/tiled/test_tiled_capabilities.py::test_auth_variant_reader_can_write_without_access_policy"
         ],
         "supporting_selectors": [],
         "uncovered": "Application-level owner write path (T08B)"
@@ -1887,7 +1887,7 @@
         "case_sha256": "08e64435c26e3067c7e3668ca722cfe9b10aa8dbd2d97f6efc9f67102318278d",
         "config_sha256": "8cc510e3d9055fded24e49c83effc2c06452b6573e912a26c50ccac41c3aea1e",
         "model_sha256": null,
-        "oracle_source_sha256": "55c296ad149c2732b4bd3da85166f463d2bafcbf68d8cf2ae4dce59497aaff5d",
+        "oracle_source_sha256": "781793cef8f99d50d96b01150c20c7f04558fda9681afc160e56de0e2f384cc8",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -2028,10 +2028,10 @@
       "family": "TIL",
       "forbidden_outcomes": [],
       "hashes": {
-        "case_sha256": "e8fa00a8d20367bb04072a1341a5208780ba5c6be60e338a6928f3a66e3ed642",
-        "config_sha256": "6fd1bb04b5701922d8c8cc9bd7df28bd7f1ca36ec9983047ebcdd8ef23c5abac",
+        "case_sha256": "a64bbb5641e2bc65cd586d87ac50224fdc054684cf0bbfd2dc839bed3abe7490",
+        "config_sha256": "ee36651bedf3a5f66c6ef28527d2bfc3ce213b5819105d2c89bee94e9aa0b2ea",
         "model_sha256": null,
-        "oracle_source_sha256": "d5f2b77f41f7ff8e13ab3f9c27b35f801c2239f32c1bfd63f43ec9e2181ebdaa",
+        "oracle_source_sha256": "106a2bfab892ab334e61fb94751fc248c24c77475a0cd7f7ef6c5f9a931fb2ca",
         "schema_sha256": null
       },
       "input_fixture_refs": [
@@ -2043,10 +2043,10 @@
         "kind": "pytest_nodes",
         "rubric_ref": null,
         "selectors": [
-          "tests/tiled/test_tiled_deploy_config.py::test_pin_is_exactly_0218",
+          "tests/tiled/test_tiled_deploy_config.py::test_pin_is_exactly_0221",
           "tests/tiled/test_tiled_deploy_config.py::test_version_override_must_match_pin",
           "tests/tiled/test_tiled_deploy_checks.py::test_probe_environment_rejects_wrong_version_and_app_env",
-          "tests/tiled/test_tiled_capabilities_0218.py"
+          "tests/tiled/test_tiled_capabilities.py"
         ],
         "supporting_selectors": [],
         "uncovered": ""

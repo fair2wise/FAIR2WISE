@@ -322,14 +322,14 @@ globus-compute-endpoint = "==4.13.0"
 [feature.legacy.pypi-dependencies]
 rdflib = ">=7.6.0"
 
-# ---- managed-Tiled server (isolated: tiled 0.2.18 needs pydantic-settings<2.12) ----------------
+# ---- managed-Tiled server (isolated: Tiled pins its own pydantic-settings range) ----------------
 # Owner decision O-T1: PINNED_TILED_VERSION / PINNED_TILED_WHEEL_SHA256 in
 # app/modules/deployment/tiled_config.py. tests/images check that pixi.lock holds that wheel hash.
 [feature.tiled-server.dependencies]
 python = "3.12.*"
 
 [feature.tiled-server.pypi-dependencies]
-tiled = { version = "==0.2.18", extras = ["server"] }
+tiled = { version = "==0.2.21", extras = ["server"] }
 
 [environments]
 dev = { features = ["dev", "quality", "docs"] }

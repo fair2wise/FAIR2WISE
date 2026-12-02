@@ -132,7 +132,7 @@ class Env:
         """Change a FORGE record under F2W's feet (Q14)."""
         if self.instance is not None:
             self.instance.graphql("mutation($id: ID!, $i: UpdateEntityInput!) { updateEntity(id: $id, input: $i) "
-                                  "{ id } }", {"id": entity_id, "i": {"name": name, "accessBlob": {}}})
+                                  "{ id } }", {"id": entity_id, "i": {"name": name}})
         else:
             self.client.entities[entity_id]["name"] = name
 
@@ -152,7 +152,7 @@ def env(request, tmp_path, clock, fingerprints, tiled_base, tiled_seeded_pool): 
         yield Env(client, client.base_url, tmp_path, clock, fingerprints)
         return
     if tiled_python() is None:
-        pytest.skip("F2W_TILED_PYTHON is not set (needs tiled 0.2.18)")
+        pytest.skip("F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
     # One seeded server per worker, reset to the seed for every test (same state as a fresh
     # ``start_tiled_instance(tiled_base)``: seeded, includes the FORGE sentinel entities).
     inst = tiled_seeded_pool.acquire()
