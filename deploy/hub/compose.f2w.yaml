@@ -1,60 +1,69 @@
-# FAIR2WISE (F2W) as a service of the ALS Computing Hub developer compose (example; nothing deploys it).
+# FAIR2WISE (F2W) as a service of the ALS Computing Hub developer compose (example; nothing in this repository
+# deploys it). It mirrors the `f2w` service proposed for the hub's own docker-compose.yaml.
 #
-# For the hub maintainer: paste the `f2w` service, the two volumes and the `web`/`observability` network
-# entries into the hub's docker-compose.yml, or keep this file next to it and run
-#   podman-compose -f docker-compose.yml -f compose.f2w.yaml --profile f2w --profile observe up -d
-# (docker compose v2.20+ can also `include:` it). deploy/hub/README.md has the full walk-through.
+# For the hub maintainer: paste the two services and the three volumes into the hub's docker-compose.yaml, or keep
+# this file next to it and run
+#   docker compose -f docker-compose.yaml -f compose.f2w.yaml --profile f2w --profile observe up -d
+# deploy/hub/README.md has the full walk-through.
 #
-# 1. Build the image once (from a checkout of the FAIR2WISE repository; the Mac Studio is arm64):
-#      docker build --platform linux/arm64 --target cluster \
-#        --build-arg GIT_COMMIT="$(git rev-parse HEAD)" -t f2w:cluster .
-#    `cluster` is the hardened image profile: numeric non-root user, read-only root filesystem, no
-#    capabilities, no nginx (F2W_GATEWAY=off: the API process serves the UI itself), probes at
-#    /fair2wise/api/livez and /readyz, bundled Tiled. Its own tracing is OFF unless F2W_OTEL_ENABLED is set.
-#    Or let compose build it: replace `image:` by the commented `build:` block below.
-# 2. Start it only when asked (profile `f2w`):
-#      F2W_OTEL_ENABLED=true podman-compose --profile f2w --profile observe up -d
-#    then open http://f2w.localhost:8088/ (Traefik redirects `/` to `/fair2wise/`) and look for the service
-#    `f2w` in Jaeger at http://127.0.0.1:16686.
+# 1. Image. Until a ghcr tag exists, compose builds it from a FAIR2WISE checkout (target als-hub-dev):
+#      F2W_SRC=/path/to/FAIR2WISE docker compose ... up -d --build f2w
+#    (one build is about 10 GB of image plus 20 GB of cache). After a release, set
+#      F2W_IMAGE=ghcr.io/fair2wise/fair2wise@sha256:<multi-arch index digest of :als-hub-dev>
+#    `als-hub-dev` is the hardened image (numeric non-root user, read-only root filesystem, no capabilities, no nginx:
+#    F2W_GATEWAY=off, the API process serves the UI itself; probes at /fair2wise/api/livez and /readyz). It has NO
+#    bundled Tiled: it publishes to the hub's `tiled` service (Tiled 0.2.21) with its own service key and the access
+#    tag `fair2wise-kg`. Its own tracing is OFF unless F2W_OTEL_ENABLED (or the hub's OTEL_ENABLED) is set.
+# 2. Once: create the service principal, store its key and define the tag (the hub-side script f2w_tiled_setup.sh).
+# 3. Open http://localhost:8000/fair2wise/ (or hub.localhost:8000); with --profile observe, look for the service `f2w`
+#    in Jaeger at http://127.0.0.1:16686.
 #
-# SECURITY: F2W has NO sign-in of its own in this image (the `local` trust model: every caller is the
-# operator and can read raw traces and publish to the bundled Tiled). It must stay reachable only through the
-# hub's Traefik on 127.0.0.1. Do not publish a port for this service (there is no `ports:` below, on purpose),
-# do not attach it to a network other than `web` and `observability`, and do not add a public router rule.
+# SECURITY: F2W has NO sign-in of its own in this image (the `local` trust model: every caller is the operator and
+# can read raw traces and publish under the fair2wise-kg tag). It must stay reachable only through the hub's Traefik
+# on 127.0.0.1. Do not publish a port for this service (there is no `ports:` below, on purpose), do not attach it to
+# networks other than `tiled`, `observability` and `web`, and do not add a public router rule.
 #
-# CBORG_API_KEY is passed from the host environment (never written here). Export it in the shell that runs
-# compose, or add it to the hub's untracked .env file.
+# CBORG_API_KEY is passed from the host environment (never written here). Export it in the shell that runs compose,
+# or add it to the hub's untracked .env file.
 
 services:
   f2w:
-    image: f2w:cluster
-    # build:                               # alternative to `docker build` above; adjust the relative context
-    #   context: ../FAIR2WISE              # path from this file to the FAIR2WISE checkout
-    #   dockerfile: Dockerfile
-    #   target: cluster
-    #   args:
-    #     GIT_COMMIT: ${F2W_GIT_COMMIT:-unknown}   # the commit shown as f2w.code_commit in traces
-    container_name: f2w
+    image: ${F2W_IMAGE:-f2w:als-hub-dev}
+    build:
+      context: ${F2W_SRC:-./f2w-src}      # a FAIR2WISE checkout
+      target: als-hub-dev
+      args:
+        GIT_COMMIT: ${F2W_GIT_COMMIT:-unknown}   # shown as f2w.code_commit in traces
     profiles: [f2w]
     restart: unless-stopped
-    stop_grace_period: 120s                # the supervisor stops worker, API and Tiled in order; running jobs requeue
+    stop_grace_period: 120s                # the supervisor stops worker and API in order; running jobs requeue
     user: "10001:10001"
     read_only: true
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    depends_on:
+      tiled:
+        condition: service_started
     environment:
       F2W_GATEWAY: "off"
-      F2W_OTEL_ENABLED: ${F2W_OTEL_ENABLED:-false}
-      OTEL_SERVICE_NAME: f2w
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${F2W_OTEL_ENDPOINT:-http://otel-collector:4318}
+      F2W_TILED_URL: http://tiled:8000
+      # The writer key file, written once by f2w-secret-init below (uid 10001, mode 0400).
+      F2W_TILED_WRITER_SECRET_FILE: /run/f2w-secrets/tiled_writer
+      F2W_TILED_WRITER_IDENTITY: ${F2W_TILED_WRITER_IDENTITY:-f2w-writer}
+      F2W_TILED_ACCESS_TAGS: fair2wise-kg
+      F2W_WORKDIR: /var/lib/fair2wise/state/session
+      F2W_LIBRARY_DIR: /var/lib/fair2wise/library
+      # The hub's OTEL_ENABLED turns on F2W traces and metrics together; F2W does not read that name itself.
+      F2W_OTEL_ENABLED: ${F2W_OTEL_ENABLED:-${OTEL_ENABLED:-false}}
+      F2W_METRICS_ENABLED: ${F2W_METRICS_ENABLED:-${OTEL_ENABLED:-false}}
+      OTEL_SERVICE_NAME: ${F2W_OTEL_SERVICE_NAME:-f2w}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
       # Optional tracing knobs (see mkdocs/docs/observability.md). Leave F2W_OTEL_TRACE_FUNCTIONS UNSET to keep the
       # built-in function list: an empty value switches function tracing off.
       # F2W_OTEL_TRACE_FUNCTIONS: app.modules.library.publish:*
       # F2W_OTEL_TRACE_MODULES: app.modules.library
       # F2W_OTEL_MIN_SPAN_MS: "5"
-      # OTEL_TRACES_SAMPLER: parentbased_traceidratio
-      # OTEL_TRACES_SAMPLER_ARG: "0.5"
       CBORG_API_KEY:                        # no value: taken from the host environment
     tmpfs:
       - /tmp:rw,size=4g,mode=1777
@@ -62,8 +71,10 @@ services:
       - /var/lib/fair2wise/cache:rw,size=512m,uid=10001,gid=10001,mode=0700
     volumes:
       - f2w-state:/var/lib/fair2wise/state      # sessions, job stores, approvals, audit, JSON turn traces (single writer)
-      - f2w-tiled:/var/lib/fair2wise/tiled      # bundled Tiled catalog, storage and generated writer key
+      - f2w-library:/var/lib/fair2wise/library  # the paper library
+      - f2w-secrets:/run/f2w-secrets:ro         # the Tiled writer key
     networks:
+      - tiled                                   # reaches tiled:8000
       - observability                           # reaches otel-collector:4318
       - web                                     # Traefik routes to port 8080 on this network
     healthcheck:
@@ -74,24 +85,41 @@ services:
       retries: 6
     labels:
       - traefik.enable=true
-      - traefik.docker.network=web
-      # The UI and API live under /fair2wise/ (the UI is built with that prefix). `/` has nothing, so a
-      # redirectregex middleware sends the bare host to /fair2wise/; every other path passes through untouched.
-      - traefik.http.routers.f2w.rule=Host(`f2w.localhost`)
+      # The hub's Traefik picks the network itself (--providers.docker.network); no label here.
+      # No stripprefix (the UI and API are built for /fair2wise) and no buffering-default (its 10 MB cap breaks PDF
+      # uploads). The hub owns `/`; the longer rule and priority 200 win over its `hub` router.
+      - traefik.http.routers.f2w.rule=(Host(`localhost`) || Host(`hub.localhost`)) && PathPrefix(`/fair2wise`)
       - traefik.http.routers.f2w.entrypoints=web
-      - traefik.http.routers.f2w.middlewares=f2w-root
-      - traefik.http.middlewares.f2w-root.redirectregex.regex=^(https?://[^/]+)/?$$
-      - traefik.http.middlewares.f2w-root.redirectregex.replacement=$${1}/fair2wise/
+      - traefik.http.routers.f2w.priority=200
       - traefik.http.services.f2w.loadbalancer.server.port=8080
 
-# Named volumes: the state and the Tiled data must persist across `down`/`up` (preflight requires them to be
-# real mounts, not tmpfs). A new volume takes the ownership of the image's directory (uid 10001).
+  # One-shot: stores the writer key (read from stdin) in the f2w-secrets volume as uid 10001, mode 0400. A
+  # bind-mounted file or a compose `secrets:` entry keeps the host owner, and F2W refuses it.
+  #   printf %s "$KEY" | docker compose run --rm -T f2w-secret-init
+  f2w-secret-init:
+    image: alpine:3
+    profiles: [f2w-setup]
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt:
+      - no-new-privileges:true
+    command: ["sh", "-c", "umask 077 && cat > /out/tiled_writer && chown 10001:10001 /out/tiled_writer && chmod 0400 /out/tiled_writer"]
+    volumes:
+      - f2w-secrets:/out
+
+# Named volumes: the state must persist across `down`/`up` (preflight requires real mounts, not tmpfs). A new volume
+# takes the ownership of the image's directory (uid 10001).
 volumes:
   f2w-state:
-  f2w-tiled:
+  f2w-library:
+  f2w-secrets:
 
-# Declared as in the hub compose; identical redeclarations merge. `web` is the network shared with Traefik.
+# The hub compose declares these; identical redeclarations merge. No literal `name:`: compose prefixes them with the
+# project name, which is what the hub's Traefik expects (als_computing_hub_web).
 networks:
+  tiled: {}
   observability: {}
-  web:
-    name: web
+  web: {}

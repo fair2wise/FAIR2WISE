@@ -163,7 +163,7 @@ F2W's own `createEntity`/`createLink` use `accessBlob` today; this table is what
 (`design-als-hub-dev-graph-layer.md`) must produce with `accessTags`.
 
 Not verified in the container: Steps 0 and 2 with the real image and volume; Step 2 with the hub's ESAF group parser
-(`build_group_parser`); the Traefik path (`tiled.localhost:8088`) with the `buffering-default` middleware.
+(`build_group_parser`); the Traefik path (`tiled.localhost:8000` on hub `main`) with the `buffering-default` middleware.
 
 ## Short list of issues for the hub's owners
 

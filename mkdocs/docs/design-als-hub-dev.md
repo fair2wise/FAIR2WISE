@@ -273,8 +273,7 @@ services:
       retries: 6
     labels:
       - traefik.enable=true
-      - traefik.docker.network=web
-      - traefik.http.routers.f2w.rule=Host(`hub.localhost`) && PathPrefix(`/fair2wise`)
+      - traefik.http.routers.f2w.rule=(Host(`localhost`) || Host(`hub.localhost`)) && PathPrefix(`/fair2wise`)
       - traefik.http.routers.f2w.entrypoints=web
       - traefik.http.routers.f2w.priority=200
       - traefik.http.services.f2w.loadbalancer.server.port=8080
@@ -285,9 +284,10 @@ volumes:
 ```
 
 **Traefik labels, reasoning.** The UI and API are built for the `/fair2wise` prefix, so there is **no** `stripprefix`
-(stripping it would break asset URLs). The hub's `hub` router is `Host(\`hub.localhost\`)`; a longer rule already wins in
-Traefik v3, and `priority=200` makes that explicit and above the `tiled` router's 100. The hub owns `/`, so the redirect
-middleware from `deploy/hub` is not needed on this host. Do **not** attach `buffering-default@file`: it caps request and
+(stripping it would break asset URLs). The hub's `hub` router is `Host(\`localhost\`) || Host(\`hub.localhost\`)` (hub `main`, Traefik on `:8000`, provider network
+`als_computing_hub_web`, so no `traefik.docker.network` label); a longer rule already wins in
+Traefik v3, and `priority=200` makes that explicit and above the `tiled` router's 100. The hub owns `/`, so a redirect
+middleware is not needed on this host. Do **not** attach `buffering-default@file`: it caps request and
 response bodies at 10 MB and PDF uploads exceed that. Traefik's documented default `readTimeout` for an entrypoint is
 60 s; a slow upload of a large PDF over it should be tested once (this I have not run).
 
