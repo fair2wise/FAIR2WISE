@@ -27,10 +27,11 @@ QUERIES = ["entity", "entities", "link", "links", "namespaces"]
 
 
 class FakeTiled:
-    """Configurable imitation of the 0.2.21 endpoints used by the checks."""
+    """Configurable imitation of the endpoints used by the checks (the 0.2.21 schema shape unless ``shape == "blob"``)."""
 
     def __init__(self):
         self.version = "0.2.21"
+        self.shape = "tags"
         self.graph = True
         self.mutations = list(MUTATIONS)
         self.providers = []
@@ -79,9 +80,11 @@ class FakeTiled:
                 query = body.get("query") or ""
                 if "__type(" in query:
                     name = body["variables"]["n"]
+                    tags = fake.shape == "tags"
                     fields = {"Mutation": fake.mutations, "Query": QUERIES,
-                              "UpdateEntityInput": ["name", "uri", "entityType", "nodeId", "accessBlob"],
-                              "UpdateLinkInput": ["predicate", "accessBlob"]}[name]
+                              "UpdateEntityInput": ["name", "uri", "entityType"]
+                              + (["nodePathParts", "accessTags"] if tags else ["nodeId", "accessBlob"]),
+                              "UpdateLinkInput": ["predicate", "accessTags" if tags else "accessBlob"]}[name]
                     key = "inputFields" if name.endswith("Input") else "fields"
                     return self._send(200, {"data": {"__type": {key: [{"name": f} for f in fields]}}})
                 if "__typename" in query:
@@ -173,7 +176,34 @@ def test_connect_external_reads_secret_file_and_never_manages(fake, tmp_path, mo
     for name in ("start_managed", "stop_managed", "destroy_owned", "upgrade_catalog"):
         monkeypatch.setattr(lc, name, forbidden)
     report = caps.connect_external(cfg)
-    assert report.writer_checked and report.url == fake.url
+    assert report.writer_checked and report.url == fake.url and report.access_shape == "tags"
+
+
+def test_connect_external_accepts_the_dev_build_family_in_its_own_shape(fake, caplog):
+    import logging
+    fake.shape = "blob"
+    build = tc.profile_build("als-dev")
+    fake.version = "0.2.11.dev104+gb190747be"
+    report = caps.check_capabilities(fake.url, build=build, credential="goodkey")
+    assert report.access_shape == "blob" and "update-requires-accessBlob" in report.quirks
+    fake.version = "0.2.11.dev999+gnewbuild"
+    with caplog.at_level(logging.WARNING):
+        assert caps.check_capabilities(fake.url, build=build, credential="goodkey").library_version == fake.version
+    assert any("0.2.11.dev999+gnewbuild" in r.getMessage() for r in caplog.records)
+    fake.shape = "tags"
+    with pytest.raises(caps.TiledCapabilityMissing, match="requires 'blob'"):
+        caps.check_capabilities(fake.url, build=build, credential="goodkey")
+    fake.shape = "blob"
+    fake.version = "0.2.21"
+    with pytest.raises(caps.TiledUnsupportedVersion, match="F2W requires 0.2.11.dev"):
+        caps.check_capabilities(fake.url, build=build)
+
+
+def test_als_prod_refuses_every_server_until_it_is_measured(fake):
+    for version, shape in (("0.2.21", "tags"), ("0.2.11.dev104+gb190747be", "blob")):
+        fake.version, fake.shape = version, shape
+        with pytest.raises(caps.TiledUnsupportedVersion, match="has not been measured"):
+            caps.check_capabilities(fake.url, build=tc.profile_build("als-prod"))
 
 
 def test_external_mode_does_not_import_lifecycle():

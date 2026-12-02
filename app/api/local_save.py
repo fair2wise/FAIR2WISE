@@ -41,7 +41,7 @@ import threading
 from typing import Any
 
 from ..modules.deployment import tiled_lifecycle
-from ..modules.deployment.tiled_config import ExternalTiledConfig, ManagedTiledConfig, read_secret_file
+from ..modules.deployment.tiled_config import ExternalTiledConfig, ManagedTiledConfig, profile_build, read_secret_file
 from ..modules.graph import edit_journal as ej
 from ..modules.graph.backends.tiled_mutations import TiledMutationClient
 from ..modules.graph.imports.corpus_scope import JOURNAL_FILENAME, ReleaseState, journal_path, scope_dir
@@ -69,9 +69,9 @@ def credential_provider(tiled: LocalTiled) -> Callable[[], str]:
 
 
 def client_options(tiled: LocalTiled) -> dict[str, Any]:
-    """Constructor options of the writer client: the expected server version, and a blind cascade on a policy-enforcing
-    (external) Tiled (see ``graph.backends.tiled_dialect``)."""
-    return {"expected_version": tiled.expected_version, "blind_cascade": isinstance(tiled, ExternalTiledConfig)}
+    """Constructor options of the writer client: the profile's Tiled build (version guard and schema shape, confirmed
+    once), and a blind cascade on a policy-enforcing (external) Tiled (see ``graph.backends.tiled_dialect``)."""
+    return {"build": profile_build(tiled.profile), "blind_cascade": isinstance(tiled, ExternalTiledConfig)}
 
 
 

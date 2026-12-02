@@ -78,7 +78,7 @@ def test_updates_need_no_access_field(tiled_session_instance):
     ok = inst.graphql(upd_entity, {"i": a["id"], "in": {"name": "renamed", "uri": "u:r"}})
     assert ok["updateEntity"] == {"name": "renamed", "uri": "u:r"}
     assert inst.graphql(upd_link, {"i": link["id"], "in": {"predicate": "q"}})["updateLink"] == {"predicate": "q"}
-    assert not any("requires" in quirk for quirk in caps.KNOWN_QUIRKS["0.2.21"])
+    assert not any("requires" in quirk for quirk in caps.KNOWN_QUIRKS["tags"])
 
 
 def test_access_tags_not_access_blobs_and_node_path_parts_not_node_id(tiled_session_instance):

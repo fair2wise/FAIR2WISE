@@ -101,7 +101,7 @@ def test_p1_delete_entity_cascades_into_foreign_links_both_directions(inst):
     assert inst.graphql(ENTITY, {"i": forge})["entity"]["id"] == forge, "the foreign entity itself survives"
     # The flag T08D's purge consults encodes exactly this fact.
     assert inst.server.capabilities.delete_cascades_foreign_links is True
-    assert "deleteEntity-cascades-foreign-links" in caps.KNOWN_QUIRKS["0.2.21"]
+    assert "deleteEntity-cascades-foreign-links" in caps.KNOWN_QUIRKS["tags"]
 
 
 # ------------------------------------------------------------------------------------------- P2 ----
