@@ -200,7 +200,7 @@ jobs:
     # in app/modules/deployment/tiled_config.py), installed with --locked. Never into the app
     # environment. Servers are disposable 127.0.0.1 instances on ephemeral ports; no central
     # Tiled, no credentials (T28B, AUD-09).
-    name: Tiled-backed suites (disposable 0.2.21 servers)
+    name: Tiled-backed suites (disposable servers)
     needs: guard
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ci full]') || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
     runs-on: ubuntu-latest

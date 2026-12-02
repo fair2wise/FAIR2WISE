@@ -127,7 +127,7 @@ jobs:
             python -m pytest tests/images tests/ci -q -p no:cacheprovider
 
   build-candidates:
-    name: Build and check local, als-dev, als-prod, als-hub-dev from one commit (${{ matrix.platform }}, native runner)
+    name: Build and check local, als-dev, als-prod from one commit (${{ matrix.platform }}, native runner)
     needs: image-static-tests
     # Each platform is built on a native runner (no emulation): linux/amd64 on ubuntu-latest, linux/arm64 on
     # GitHub's hosted arm64 runner (ubuntu-24.04-arm; free for public repositories only, a private
