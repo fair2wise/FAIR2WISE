@@ -183,7 +183,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          pattern='^(app/modules/literature/|app/modules/vision/|tests/literature/|tests/vision/|tests/evals_binary/|evals/binary/labeling/|tests/conftest\.py$|pixi\.lock$|pytest\.ini$|scripts/fetch_docling_models\.py$|\.github/workflows/forge-merge-ci\.yml$)'
+          pattern='^(app/modules/literature/|app/modules/vision/|tests/literature/|tests/vision/|tests/evals_binary/|evals/|tests/conftest\.py$|pixi\.lock$|pytest\.ini$|scripts/fetch_docling_models\.py$|\.github/workflows/forge-merge-ci\.yml$)'
           run=true   # unknown base or diff failure: run (the filter only skips work)
           if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != 0000000000000000000000000000000000000000 ] \
              && files="$(git diff --name-only "$BASE_SHA...$GITHUB_SHA" 2>/dev/null || git diff --name-only "$BASE_SHA..$GITHUB_SHA" 2>/dev/null)"; then
