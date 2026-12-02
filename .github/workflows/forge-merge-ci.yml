@@ -194,6 +194,12 @@ jobs:
       - name: Install pixi (pinned release, sha256-verified)
         if: ${{ steps.filter.outputs.run == 'true' }}
         run: scripts/ci/install_pixi.sh
+      - name: Cache the locked dev environment (pixi 0.84.2, runner arch, pixi.lock and pixi.toml hashes)
+        if: ${{ steps.filter.outputs.run == 'true' }}
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        with:
+          path: .pixi/envs/dev
+          key: pixi-0.84.2-${{ runner.os }}-${{ runner.arch }}-dev-${{ hashFiles('pixi.lock', 'pixi.toml') }}
       - name: Install the locked dev environment (pixi.lock, --locked)
         if: ${{ steps.filter.outputs.run == 'true' }}
         run: |
@@ -207,7 +213,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/home"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP/home" TMPDIR="$RUNNER_TEMP" LANG=C.UTF-8 \
-            HF_HUB_OFFLINE=1 F2W_DOCLING_ARTIFACTS_PATH="$RUNNER_TEMP/docling" \
+            HF_HUB_OFFLINE=1 DEEPEVAL_TELEMETRY_OPT_OUT=YES F2W_DOCLING_ARTIFACTS_PATH="$RUNNER_TEMP/docling" \
             python -m pytest tests/literature tests/vision tests/evals_binary -m docling -n auto -q -p no:cacheprovider --junitxml=docling.xml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: ${{ always() && steps.filter.outputs.run == 'true' }}
