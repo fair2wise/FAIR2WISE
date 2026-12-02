@@ -276,7 +276,7 @@ LABEL org.opencontainers.image.title="fair2wise" \
       f2w.profile="als-dev" \
       f2w.base_path="/fair2wise" \
       f2w.tiled_mode="external" \
-      f2w.tiled_version="0.2.21"
+      f2w.tiled_version="0.2.11.dev (custom inherited_access build, accepted by prefix)"
 
 
 FROM runtime-base AS als-prod
@@ -299,7 +299,7 @@ LABEL org.opencontainers.image.title="fair2wise" \
       f2w.profile="als-prod" \
       f2w.base_path="/fair2wise" \
       f2w.tiled_mode="external" \
-      f2w.tiled_version="0.2.21"
+      f2w.tiled_version="unmeasured (refuses until probed)"
 
 
 # Kubernetes (K3s pilot) final: the :local trust model and bundled Tiled, for a pod that runs under Pod

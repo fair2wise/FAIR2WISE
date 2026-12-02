@@ -131,7 +131,12 @@ def test_finals_bake_their_own_fixed_profile(name):
     assert labels["f2w.profile"] == name
     assert labels["f2w.tiled_mode"] == profile["tiled_mode"]
     assert labels["f2w.base_path"] == "/fair2wise"
-    assert labels["f2w.tiled_version"] == tiled_config.PINNED_TILED_VERSION
+    central = {"als-dev": "0.2.11.dev (custom inherited_access build, accepted by prefix)",
+               "als-prod": "unmeasured (refuses until probed)"}
+    assert labels["f2w.tiled_version"] == central.get(name, tiled_config.PINNED_TILED_VERSION)
+    if name in central:   # the label states what tiled_config.PROFILE_TILED_BUILD says
+        build = tiled_config.profile_build(name)
+        assert (build.version or "unmeasured") in labels["f2w.tiled_version"]
 
 
 @pytest.mark.parametrize("name", FINALS)
