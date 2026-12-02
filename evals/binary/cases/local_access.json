@@ -118,7 +118,7 @@
         "case_sha256": "79461121acbe4e04254627cfc56df77539e65085706f275b2c099d4837eb658f",
         "config_sha256": "4cb4c84dd200c1fac1712479f37889e23f1531381fa2290ae2996d590f56efeb",
         "model_sha256": null,
-        "oracle_source_sha256": "c1e6f5eef8c073dc5ef2fcf276b6342f8976ed0b0dafb9cd4b328f080d941bc7",
+        "oracle_source_sha256": "af8cd834b2ee246eda8a1c5b30b03269d3297887504090f79b4ca3d1ec30bef4",
         "schema_sha256": null
       },
       "input_fixture_refs": [
