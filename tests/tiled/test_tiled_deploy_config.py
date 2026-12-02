@@ -253,5 +253,26 @@ def test_the_local_external_tiled_is_the_pinned_version_only(tmp_path):
     for other in ("0.2.18", "0.2.19"):
         with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.21"):
             tc.load_tiled_settings({**local, "F2W_TILED_EXPECTED_VERSION": other})
-    with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.21"):
+    with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.11.dev"):
         tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="als-dev", F2W_TILED_EXPECTED_VERSION="0.2.18"))
+
+
+def test_each_profile_has_its_own_tiled_build():
+    assert tc.profile_build("local").version == tc.profile_build("test").version == "0.2.21"
+    dev = tc.profile_build("als-dev")
+    assert dev.family and dev.version == "0.2.11.dev" and dev.shape == "blob"
+    assert dev.accepts("0.2.11.dev104+gb190747be") and dev.accepts("0.2.11.dev107+gother")
+    assert not dev.accepts("0.2.11") and not dev.accepts("0.2.21") and not dev.accepts("0.2.18")
+    assert tc.profile_build("als-prod").version is None and not tc.profile_build("als-prod").accepts("0.2.21")
+    assert tc.profile_build("nope").version is None
+
+
+def test_central_profiles_load_with_their_own_expectation(tmp_path):
+    """als-prod must still load (the image starts); its refusal happens at connect."""
+    for profile, expected in (("als-dev", "0.2.11.dev"), ("als-prod", "")):
+        settings = tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE=profile))
+        assert settings.external.expected_version == expected
+    with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.11.dev"):
+        tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="als-dev", F2W_TILED_EXPECTED_VERSION="0.2.21"))
+    with pytest.raises(tc.TiledConfigError, match="not measured"):
+        tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="als-prod", F2W_TILED_EXPECTED_VERSION="0.2.21"))
