@@ -91,6 +91,44 @@ exists (PyPI, GitHub releases and conda-forge stop at 0.2.18; only
 - Tiled's `pydantic-settings` constraint still conflicts with the F2W lock;
   the managed server runs in its own environment (`optional-dependencies.md`).
 
+## O-T1 amendment: Tiled 0.2.21 for `local` and `als-hub-dev` (2026-12-01)
+
+**Decision.** The managed `:local` server and the `als-hub-dev` image (external, the ALS Computing Hub's `tiled`
+service) use Tiled 0.2.21. The central `als-dev` and `als-prod` profiles are **not** changed by this record: they keep
+expecting whatever the central servers are measured to run (see below) and are held until that is settled.
+
+**Pin.** `tiled==0.2.21` (PyPI):
+
+| File | SHA-256 |
+| --- | --- |
+| `tiled-0.2.21-py3-none-any.whl` | `de34646b0d3463cad4849decdec71bb86b3fbb4679be6bd26da9d4665bdc21b5` |
+| `tiled-0.2.21.tar.gz` | `ba36a7ce96391a10dfdeff08b0962bccf346ec515a20fe1df8b7ef983d12acaa` |
+
+`PINNED_TILED_WHEEL_SHA256` and the `tiled-server` environment of `pixi.lock` carry the wheel hash; only that environment
+of the lock changed (relocked with the repository's pinned pixi 0.84.2).
+
+**Why.** The Computing Hub's dev compose runs `ghcr.io/bluesky/tiled:0.2.21`. Carrying 0.2.18 and 0.2.21 doubled the
+Tiled-backed test cost, so the 0.2.18 write dialect was removed from the local path.
+
+**What the central servers run (measured 2026-12-01, read-only).** `tiled-staging.als.lbl.gov` reports
+`library_version` `0.2.11.dev104+gb190747be` and is the build `ghcr.io/als-computing/splash_tiled:inherited_access`
+(image revision `ea7592e1`, built 2026-09-01). Its GraphQL schema is the 0.2.18 shape (`accessBlob`, `nodeId`,
+`catalogNodeId`), not 0.2.21's (`accessTags`, `isNodeBound`/`nodePathParts`). It is stock 0.2.18 plus an
+`InheritedTagAccessPolicy` (a node without tags inherits the nearest tagged ancestor's tags) and a few small changes.
+Production has not been probed. The upstream merge of that work has no known date.
+
+**Scope and risks to carry forward.**
+
+- A `library_version` outside the configured expectation is refused (fail closed). A custom build's string is
+  therefore refused until a profile expects exactly that string; any rebuild changes its git hash.
+- The 0.2.18 to 0.2.21 catalog upgrade is explicit and one-way (`tiled catalog upgrade-database`; auth database:
+  `tiled admin upgrade-database`; tags must be recompiled into the catalog): a 0.2.18 server refuses an upgraded
+  catalog. See `mkdocs/docs/design-als-hub-dev-graph-layer.md`, section 3, item 7.
+- Deleting an entity on a policy-enforcing external Tiled is refused by F2W (the cascade removes links the writer cannot
+  read); records are retired by type instead.
+- `decision.json` (H1-1) still says 0.2.18 and is deliberately not edited by this record; the owner decides whether H1 is
+  re-signed.
+
 ## O-A5, O-A6, O-A7: T25B follow-ups (2026-10-12)
 
 Owner answers to the T25B open questions:
