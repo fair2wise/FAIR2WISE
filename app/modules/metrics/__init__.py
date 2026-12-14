@@ -2,7 +2,7 @@
 
 Operator page: ``mkdocs/docs/observability.md``. Typical use::
 
-    from app.modules import metrics
+    from f2w.modules import metrics  # ``app.modules`` in a checkout
 
     metrics.init(process="api")     # once per process; no-op unless F2W_METRICS_ENABLED and an OTLP endpoint
     metrics.record_http_request(...) # every record_* call is a cheap no-op while metrics are off

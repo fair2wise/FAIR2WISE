@@ -1,7 +1,7 @@
 """Version and capability checks against a running Tiled server, and external-mode connect.
 
 Implements checks C1-C4 and C6 of ``docs/adr/tiled-deployment.md`` section 3.4 against the
-pinned ``tiled==0.2.21`` surface (0.2.18 observed in T20B, ``docs/adr/evidence/tiled/
+pinned ``tiled==0.2.23`` surface (0.2.18 observed in T20B, ``docs/adr/evidence/tiled/
 capabilities_0.2.18.md``; re-checked on 0.2.21 where noted below):
 
 * C1 ``GET /api/v1/`` -> ``library_version`` must equal the pin exactly.

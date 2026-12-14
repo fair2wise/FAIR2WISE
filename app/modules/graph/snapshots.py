@@ -27,8 +27,7 @@ import json
 from pathlib import Path
 from typing import Any, cast
 
-from app.modules.f2w_agent.multi_kg import graph_id_for_path
-
+from ..f2w_agent.multi_kg import graph_id_for_path
 from .identity_adapter import assign_edge_ids
 from .ports import ContractError, ErrorCode
 

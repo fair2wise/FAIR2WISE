@@ -28,13 +28,12 @@ from typing import Any
 
 import requests
 
-from app.modules.deployment.tiled_config import (
+from ...deployment.tiled_config import (
     ExternalTiledConfig,
     TiledConfigError,
     read_secret_file,
     validate_external_url,
 )
-
 from ...metrics import counted
 from ..ports import ContractError, ErrorCode
 
@@ -106,7 +105,7 @@ class TiledGraphClient:
     @classmethod
     def from_managed(cls, server: Any, *, session: requests.Session | None = None) -> TiledGraphClient:  # noqa: ANN401  # Any: managed Tiled server handle (duck-typed)
         """Client for a running managed server (``tiled_lifecycle.ManagedServer``)."""
-        from app.modules.deployment import tiled_lifecycle
+        from ...deployment import tiled_lifecycle
 
         cfg = server.config
         return cls(server.url, profile=cfg.profile,

@@ -12,7 +12,7 @@
 #      F2W_IMAGE=ghcr.io/fair2wise/fair2wise@sha256:<multi-arch index digest of :als-hub-dev>
 #    `als-hub-dev` is the hardened image (numeric non-root user, read-only root filesystem, no capabilities, no nginx:
 #    F2W_GATEWAY=off, the API process serves the UI itself; probes at /fair2wise/api/livez and /readyz). It has NO
-#    bundled Tiled: it publishes to the hub's `tiled` service (Tiled 0.2.21) with its own service key and the access
+#    bundled Tiled: it publishes to the hub's `tiled` service (Tiled 0.2.23) with its own service key and the access
 #    tag `fair2wise-kg`. Its own tracing is OFF unless F2W_OTEL_ENABLED (or the hub's OTEL_ENABLED) is set.
 # 2. Once: create the service principal, store its key and define the tag (the hub-side script f2w_tiled_setup.sh).
 # 3. Open http://localhost:8000/fair2wise/ (or hub.localhost:8000); with --profile observe, look for the service `f2w`

@@ -15,8 +15,8 @@ def _env(**kw):
 
 
 def test_pin_is_exactly_0221():
-    assert tc.PINNED_TILED_VERSION == "0.2.21"
-    assert tc.PINNED_TILED_WHEEL_SHA256 == "de34646b0d3463cad4849decdec71bb86b3fbb4679be6bd26da9d4665bdc21b5"
+    assert tc.PINNED_TILED_VERSION == "0.2.23"
+    assert tc.PINNED_TILED_WHEEL_SHA256 == "449bcc3fd0ca8080f521e484798ac2b696d6e072b7817ea8aa1271cf4d53cb09"
 
 
 @pytest.mark.parametrize("profile,url", [("als-dev", "https://tiled-staging.als.lbl.gov"),
@@ -207,7 +207,7 @@ def test_access_tags_render_tag_based_policy(tmp_path):
     rendered = tc.render_server_config(cfg, port=1, init_catalog=True)
     policy = rendered["access_control"]
     assert policy["access_policy"].endswith(":TagBasedAccessPolicy")
-    assert "tags_db" not in policy["args"], "0.2.21 keeps tags in the catalog database"
+    assert "tags_db" not in policy["args"], "0.2.23 keeps tags in the catalog database"
     plain = tc.ManagedTiledConfig(profile="test", data_dir=tmp_path, tiled_python=Path("/x"), port=0,
                                   owner=tc.OWNER_TEST, authn=tc.AuthnSpec())
     assert "access_control" not in tc.render_server_config(plain, port=1, init_catalog=True)
@@ -248,22 +248,22 @@ def test_the_local_external_tiled_is_the_pinned_version_only(tmp_path):
     secret.chmod(0o600)
     local = _env(F2W_DEPLOYMENT_PROFILE="local", F2W_TILED_MODE="external", F2W_TILED_URL="http://tiled:8000",
                  F2W_TILED_WRITER_SECRET_FILE=secret)
-    assert tc.load_tiled_settings({**local, "F2W_TILED_EXPECTED_VERSION": "0.2.21"}).external.expected_version == "0.2.21"
-    assert tc.load_tiled_settings(local).external.expected_version == "0.2.21", "the pin is the default"
+    assert tc.load_tiled_settings({**local, "F2W_TILED_EXPECTED_VERSION": "0.2.23"}).external.expected_version == "0.2.23"
+    assert tc.load_tiled_settings(local).external.expected_version == "0.2.23", "the pin is the default"
     for other in ("0.2.18", "0.2.19"):
-        with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.21"):
+        with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.23"):
             tc.load_tiled_settings({**local, "F2W_TILED_EXPECTED_VERSION": other})
     with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.11.dev"):
         tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="als-dev", F2W_TILED_EXPECTED_VERSION="0.2.18"))
 
 
 def test_each_profile_has_its_own_tiled_build():
-    assert tc.profile_build("local").version == tc.profile_build("test").version == "0.2.21"
+    assert tc.profile_build("local").version == tc.profile_build("test").version == "0.2.23"
     dev = tc.profile_build("als-dev")
     assert dev.family and dev.version == "0.2.11.dev" and dev.shape == "blob"
     assert dev.accepts("0.2.11.dev104+gb190747be") and dev.accepts("0.2.11.dev107+gother")
-    assert not dev.accepts("0.2.11") and not dev.accepts("0.2.21") and not dev.accepts("0.2.18")
-    assert tc.profile_build("als-prod").version is None and not tc.profile_build("als-prod").accepts("0.2.21")
+    assert not dev.accepts("0.2.11") and not dev.accepts("0.2.23") and not dev.accepts("0.2.18")
+    assert tc.profile_build("als-prod").version is None and not tc.profile_build("als-prod").accepts("0.2.23")
     assert tc.profile_build("nope").version is None
 
 
@@ -273,6 +273,6 @@ def test_central_profiles_load_with_their_own_expectation(tmp_path):
         settings = tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE=profile))
         assert settings.external.expected_version == expected
     with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.11.dev"):
-        tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="als-dev", F2W_TILED_EXPECTED_VERSION="0.2.21"))
+        tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="als-dev", F2W_TILED_EXPECTED_VERSION="0.2.23"))
     with pytest.raises(tc.TiledConfigError, match="not measured"):
-        tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="als-prod", F2W_TILED_EXPECTED_VERSION="0.2.21"))
+        tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="als-prod", F2W_TILED_EXPECTED_VERSION="0.2.23"))

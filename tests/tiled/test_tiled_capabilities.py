@@ -12,7 +12,7 @@ from tiled_server import GraphQLFailed, tiled_python
 
 from app.modules.deployment import tiled_capabilities as caps
 
-pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
+pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.23)")
 
 CREATE_ENTITY = "mutation($i: CreateEntityInput!) { createEntity(input: $i) { id isNodeBound properties createdAt } }"
 CREATE_LINK = "mutation($i: CreateLinkInput!) { createLink(input: $i) { id predicate properties accessTags } }"
@@ -125,7 +125,7 @@ def test_single_user_mode_has_no_whoami_and_anonymous_listing_leaks(tiled_sessio
     assert about == {"required": True, "providers": [], "links": None}
     assert requests.get(f"{inst.url}/api/v1/auth/whoami", headers=inst.headers(), timeout=5).status_code == 404
     sentinel = inst.seed_receipt["sentinel_id"]
-    # allow_anonymous_access: false blocks REST and single-entity reads, but 0.2.21's
+    # allow_anonymous_access: false blocks REST and single-entity reads, but 0.2.23's
     # entities/links listing applies only access-policy filters, never the caller's
     # read:metadata scope. With no access policy, anonymous listing returns everything.
     assert inst.graphql("query($i: ID!) { entity(id: $i) { id } }", {"i": sentinel}, credential=None) == {

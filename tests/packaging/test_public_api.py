@@ -11,6 +11,7 @@ import pytest
 
 from app import public
 from app.modules.contracts import ToolStatus
+from app.modules.contracts.errors import ErrorCode
 from app.modules.operations.papers import PaperScope
 from tests.operations.summary_fakes import CASES, write_case
 from tests.read_path.read_path_fakes import ANSWER_TEXT, ANSWERED_Q, ask_tool_then_relay, local_settings
@@ -85,15 +86,17 @@ def test_agent_factory_argument_rules():
     assert isinstance(agent, public.LiteratureAgent)
 
 
-@pytest.mark.parametrize("method,args,backing", [
-    ("query_knowledge", ("q",), "kg_find_entities"), ("trace_provenance", ("r",), "kg_get_lineage"),
-])
-def test_unimplemented_methods_name_their_missing_backing(method, args, backing):
-    """T15: the two pending methods name the unported K-12 tools, not a merged task."""
+@pytest.mark.parametrize("method,args", [("query_knowledge", ("q",)), ("trace_provenance", ("r",))])
+def test_graph_methods_without_a_graph_lookup_are_unavailable_results(method, args):
+    """v0.1.4 (forge task F5): the two former stubs return a typed result instead of raising NotImplementedError.
+
+    Without a graph lookup (and, for trace_provenance, without an evidence source) they are ``unavailable``; the
+    working paths are covered in test_embedded_client.py.
+    """
     client = _client()
-    with pytest.raises(NotImplementedError, match=backing) as err:
-        getattr(client, method)(client.context_for(), *args)
-    assert "T05" not in str(err.value) and "T08" not in str(err.value).replace("T08 did not port", "")
+    result = getattr(client, method)(client.context_for(), *args)
+    assert result.status is ToolStatus.UNAVAILABLE and result.error_code is ErrorCode.UNAVAILABLE
+    assert "make_client(graph_source='json'" in result.warnings[0]
 
 
 @pytest.mark.parametrize("method,args", [

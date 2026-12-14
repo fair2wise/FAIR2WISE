@@ -41,9 +41,8 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from typing import Any, cast
 
-from app.modules.contracts.changes import ApprovalRecord, ChangePlan, ImportReceipt
-from app.modules.contracts.context import RequestContext
-
+from ...contracts.changes import ApprovalRecord, ChangePlan, ImportReceipt
+from ...contracts.context import RequestContext
 from ..identity_adapter import (
     IdentityLedger,
     literature_entity_key,

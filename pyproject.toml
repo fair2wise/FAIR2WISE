@@ -18,7 +18,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fair2wise"
-version = "0.1.0.dev0"
+version = "0.1.4"
 description = "FAIR2WISE literature knowledge-graph services, SDK and agents"
 readme = "README.md"
 license = { file = "LICENSE.txt" }
@@ -73,9 +73,13 @@ parser = [
   "pypdfium2",
 ]
 # Tiled Graph is reached over HTTP with the base dependencies. The `tiled` Python client
-# (lazy import in tiled_graph.py) is not in the lock: Tiled pins pydantic-settings<2.12
-# (ADR optional-dependencies decision 4). Filled by T08/T20B.
-tiled = []
+# (lazy import in graph/backends/tiled_lookup.py) is not in pixi.lock: Tiled pins pydantic-settings<2.12
+# (ADR optional-dependencies decision 4), so the managed server runs in its own pixi environment.
+# The client version follows the runtime pin (PINNED_TILED_VERSION, app/modules/deployment/tiled_config.py;
+# 0.2.23 since forge task F0). Nothing in fair2wise itself needs pydantic-settings.
+tiled = [
+  "tiled[client]==0.2.23",
+]
 # Paper figures (T09): source-text-first extraction reads the PDF text layer with pypdfium2.
 # OCR (rapidocr/onnxruntime) is an OPTIONAL fallback imported lazily; it is not in the lock and is
 # not a dependency here. numpy is a base dependency.
@@ -108,6 +112,7 @@ f2w-kg-release = "f2w.modules.commands.prepare_kg_release:main"
 f2w-kg-adopt = "f2w.modules.commands.adopt_legacy_kg:main"
 f2w-library-backfill = "f2w.modules.commands.backfill_library_metadata:main"
 f2w-doctor = "f2w.modules.commands.doctor:main"
+f2w-fetch-kg = "f2w.modules.commands.fetch_kg:main"
 
 [tool.setuptools]
 package-dir = { "f2w" = "app" }
@@ -178,6 +183,10 @@ ignore = [
   "D107",  # __init__ is documented on the class
 ]
 
+# F1 (forge embedding, v0.1.4): code under app/ imports its own modules relatively; `from app.x import y` works in a
+# checkout and raises ModuleNotFoundError('app') under the installed name `f2w`. ruff's banned-api (TID251) cannot
+# express this (ruff resolves relative imports to `app.*` too), so scripts/ci/check_relative_imports.py enforces it
+# in the python-quality gate and in tests/packaging/test_relative_imports.py.
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 

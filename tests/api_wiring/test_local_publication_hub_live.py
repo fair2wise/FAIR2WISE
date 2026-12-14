@@ -1,4 +1,4 @@
-"""als-hub-dev against a real Tiled 0.2.21 with the hub's tag policy: publish a small bundle with a service key.
+"""als-hub-dev against a real Tiled 0.2.23 with the hub's tag policy: publish a small bundle with a service key.
 
 Skipped unless the environment names a running server (it never starts one and never touches an ALS host)::
 
@@ -55,7 +55,7 @@ def published(tmp_path_factory):
     tmp_path = tmp_path_factory.mktemp("hub")
     settings = DeploymentSettings(profile="local", writer_identity="f2w-writer", tiled_target=URL)
     environ = {"F2W_DEPLOYMENT_PROFILE": "local", "F2W_TILED_MODE": "external", "F2W_TILED_URL": URL,
-               "F2W_TILED_WRITER_SECRET_FILE": KEY_FILE, "F2W_TILED_EXPECTED_VERSION": "0.2.21",
+               "F2W_TILED_WRITER_SECRET_FILE": KEY_FILE, "F2W_TILED_EXPECTED_VERSION": "0.2.23",
                "F2W_TILED_ACCESS_TAGS": TAG}
     ops = build_operations(settings, tmp_path / "ops")
     wired = lp.install_local_publication(ops, environ=environ, workdir=tmp_path / "work", ops_root=tmp_path / "ops")
@@ -95,7 +95,7 @@ def test_an_unauthenticated_caller_sees_nothing(published):
 
 @pytest.mark.skipif(not OTHER, reason="F2W_HUB_OTHER is not set")
 def test_a_second_principals_private_link_is_not_deleted_by_f2w(published):
-    """deleteEntity cascades into links F2W cannot read; the 0.2.21 client refuses the delete."""
+    """deleteEntity cascades into links F2W cannot read; the 0.2.23 client refuses the delete."""
     key = Path(KEY_FILE).read_text().strip()
     f2w = {"Authorization": f"Apikey {key}"}
     other = _login(OTHER)

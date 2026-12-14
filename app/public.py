@@ -37,15 +37,19 @@ the methods that exist today are implemented:
   They need ``evidence=`` at construction;
 - :meth:`F2WClient.publish_plan` (T15 over T10): hands an existing approval to the publication job
   (``F2WOperations.apply_approval``); the import runs in the job and its receipt is read from
-  ``job_view``.
+  ``job_view``;
+- :meth:`F2WClient.query_knowledge` and :meth:`~F2WClient.trace_provenance` (v0.1.4): a model-free lexical lookup
+  over the client's JSON knowledge graphs, and the evidence or graph provenance of one record. They need a graph
+  lookup (``make_client(graph_source="json", ...)`` or ``F2WClient(..., graph_lookup=...)``); without one they
+  return an ``unavailable`` result.
 
 Results of the literature and evidence methods are agent-private typed results (D19): a
 consumer showing them to a person first passes them through :meth:`F2WClient.disclose`, the
 same ``project_api_response`` projection the ``/v1`` routes apply.
 
-``query_knowledge`` and ``trace_provenance`` raise ``NotImplementedError``: their backing
-(the K-12 ``kg_find_entities`` / ``kg_get_lineage`` literature tools of plan section 10) is
-not ported and no addenda task schedules it yet (docs/migration/public_api_spec.md section 4).
+:func:`make_client` (forge embedding, v0.1.4; docs/public-api.md) builds everything above from a host's
+LangChain chat model and returns an :class:`EmbeddedClient` whose methods need no request context and
+return ``ToolResult`` (never raise for a refusal). Every model call on that path goes through the injected model.
 
 Importing this module reads no environment or ``.env`` file, builds no
 registry, model or client, and imports no torch, FAISS, Docling, pypdfium2, OpenAI or
@@ -53,12 +57,15 @@ LangGraph code. Construction opens no network connection.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, cast, overload
+import uuid
 
 from .modules.application import DelegatedOutcome, F2WApplication
 from .modules.contracts import RequestContext, ToolResult
 from .modules.contracts.json_types import JsonValue
+from .modules.embedded import contract_status, envelope
 from .modules.security.authorization import DeploymentSettings
 
 if TYPE_CHECKING:  # the operations service is imported only by callers that pass one
@@ -68,26 +75,32 @@ if TYPE_CHECKING:  # the operations service is imported only by callers that pas
     from .modules.agent_runtime.chat_model import ChatModel
     from .modules.agent_runtime.executor import ToolExecutor
     from .modules.contracts.changes import ApprovalRecord, ChangePlan
+    from .modules.contracts.evidence import EvidenceRef
     from .modules.contracts.jobs import JobHandle
+    from .modules.embedded import GraphLookup, GraphSource
     from .modules.evidence.bundle import EvidenceSource, LiteratureEvidenceBundle
     from .modules.jobs.keys import OperationInputs
+    from .modules.literature.reading import PaperReader
     from .modules.operations.papers import PaperSummaryTool
     from .modules.runtime_bridge.qa_tool import ReadOutcome
     from .modules.security.tiled_identity import TiledCredential
 
-__all__ = ("F2WClient", "LiteratureAgent", "create_literature_agent")
+__all__ = (
+    "EmbeddedClient",
+    "EmbeddedLiteratureAgent",
+    "F2WClient",
+    "LiteratureAgent",
+    "ToolResult",
+    "contract_status",
+    "create_literature_agent",
+    "envelope",
+    "make_client",
+)
 
 
-def _pending(method: str, backing: str) -> NotImplementedError:
-    return NotImplementedError(f"F2WClient.{method} is not implemented yet; it needs {backing} "
-                               "(docs/migration/public_api_spec.md section 4)")
-
-
-#: Plan section 10 skills whose donor tools (K-12) no merged task ported; no addenda task schedules them.
-_K12_QUERY = ("the K-12 query_knowledge_graph tools (kg_find_entities, kg_get_summary, kg_read_paper), "
-              "which T08 did not port and no plan_addenda task (A6/A7) schedules")
-_K12_TRACE = ("the K-12 trace_provenance tools (kg_get_lineage, kg_get_connections) plus an execution-provenance "
-              "lookup by provenance_id, which no merged or scheduled task (plan_addenda A6/A7) delivers")
+#: The graph lookup :meth:`F2WClient.query_knowledge` and :meth:`F2WClient.trace_provenance` need.
+_NO_GRAPH = ("no knowledge graph is configured for this client; build it with make_client(graph_source='json', "
+             "graph_paths=[...]) or F2WClient(..., graph_lookup=GraphLookup([...]))")
 
 
 class F2WClient:
@@ -105,8 +118,11 @@ class F2WClient:
     """
 
     def __init__(self, application: F2WApplication, *, owns_application: bool = False,
-                 operations: F2WOperations | None = None) -> None:
+                 operations: F2WOperations | None = None, graph_lookup: GraphLookup | None = None) -> None:
         """Wrap ``application``; ``owns_application`` makes :meth:`close` close it.
+
+        ``graph_lookup`` (a :class:`~app.modules.embedded.GraphLookup`) backs :meth:`query_knowledge` and the graph
+        side of :meth:`trace_provenance`.
 
         Raises:
             TypeError: If ``application`` is not an ``F2WApplication``.
@@ -119,6 +135,7 @@ class F2WClient:
         self._app = application
         self._owns = owns_application
         self._ops = operations
+        self._graphs = graph_lookup
         self._summary: Any | None = None  # (executor, tool), built on first use
         self._projector: Any | None = None  # DisclosureProjector, built on first use
 
@@ -560,22 +577,76 @@ class F2WClient:
         """
         return self._operations("publish_plan").apply_approval(ctx, plan, approval)
 
-    # -- specified, not implemented yet ------------------------------------------------------
+    # -- graph lookup without a model (v0.1.4) ------------------------------------------------
 
-    def query_knowledge(self, ctx: RequestContext, question: str, graphs: Sequence[str] = ()) -> ToolResult:
-        """Direct graph retrieval without a planning model: pending (see :data:`_K12_QUERY`).
+    @property
+    def graph_lookup(self) -> GraphLookup | None:
+        """The graph lookup behind :meth:`query_knowledge`, or ``None``."""
+        return self._graphs
 
-        ``answer_from_knowledge`` is the existing direct read (it runs the QA judge model);
-        the T19C operations (:meth:`paper_subgraph`, ...) are the graph reads available today.
+    def query_knowledge(self, ctx: RequestContext, question: str, graphs: Sequence[str] = (), *,
+                        limit: int = 10) -> ToolResult:
+        """Direct graph retrieval without a planning or judge model (lexical match over the JSON graphs).
+
+        Returns ``kg_query_knowledge`` results: ``OK`` with ``data["hits"]`` (graph id, node id, name, category,
+        description, score, degree), ``EMPTY`` when nothing matches, ``INVALID`` for an unknown graph id or a bad
+        ``limit`` (1 to 50), ``UNAVAILABLE`` without a graph lookup. Needs ``chat.ask``.
+        ``answer_from_knowledge`` is the read that also writes an answer (it runs the QA judge model).
         """
-        raise _pending("query_knowledge", _K12_QUERY)
+        from .modules.contracts.errors import ContractError, ErrorCode
+        from .modules.contracts.tools import ToolStatus
+        from .modules.embedded import failure
+        from .modules.security.authorization import require
+
+        tool = "kg_query_knowledge"
+        try:
+            require(ctx, "chat.ask")
+        except ContractError as exc:
+            return failure(tool, exc.code, str(exc))
+        if self._graphs is None:
+            return failure(tool, ErrorCode.UNAVAILABLE, _NO_GRAPH)
+        if not question.strip() or not 1 <= int(limit) <= 50:
+            return failure(tool, ErrorCode.INVALID_INPUT, "question must be non-empty and limit between 1 and 50")
+        try:
+            hits = self._graphs.find(question, limit=int(limit), graphs=tuple(graphs))
+        except ContractError as exc:
+            return failure(tool, exc.code, str(exc))
+        if not hits:
+            return ToolResult(tool=tool, status=ToolStatus.EMPTY)
+        return ToolResult(tool=tool, status=ToolStatus.OK,
+                          data={"question": question, "count": len(hits), "hits": hits,
+                                "graph_ids": list(graphs or self._graphs.graph_ids), "retrieval": "lexical"})
 
     def trace_provenance(self, ctx: RequestContext, record_id: str) -> ToolResult:
-        """Evidence versus execution provenance of one record: pending (see :data:`_K12_TRACE`).
+        """Where one record comes from: a candidate evidence id, or a node id of the client's graphs.
 
-        :meth:`get_evidence` answers the evidence side for candidate evidence ids today.
+        An evidence id gives its ``EvidenceRef`` and full record (``data["kind"] == "evidence"``); a graph node gives
+        its source papers, publications and outgoing statements (``data["kind"] == "graph_node"``). ``EMPTY`` when
+        neither knows the id; ``UNAVAILABLE`` when the client has neither an evidence source nor a graph lookup.
+        Execution provenance (``ToolResult.provenance_id``) is not looked up here. Needs ``chat.ask``.
         """
-        raise _pending("trace_provenance", _K12_TRACE)
+        from .modules.contracts.errors import ContractError, ErrorCode
+        from .modules.contracts.tools import ToolStatus
+        from .modules.embedded import failure
+        from .modules.security.authorization import require
+
+        tool = "kg_trace_provenance"
+        try:
+            require(ctx, "chat.ask")
+        except ContractError as exc:
+            return failure(tool, exc.code, str(exc))
+        source = self._app.evidence
+        records = getattr(source, "evidence", None) if source is not None else None
+        if records is None and self._graphs is None:
+            return failure(tool, ErrorCode.UNAVAILABLE, "no evidence source and " + _NO_GRAPH)
+        if isinstance(records, Mapping) and record_id in records:
+            record = records[record_id]
+            return ToolResult(tool=tool, status=ToolStatus.OK, data={"kind": "evidence", "record": record.to_dict()},
+                              evidence=(record.ref,))
+        node = self._graphs.provenance(record_id) if self._graphs is not None else None
+        if node is None:
+            return ToolResult(tool=tool, status=ToolStatus.EMPTY, warnings=(f"unknown record id {record_id}",))
+        return ToolResult(tool=tool, status=ToolStatus.OK, data={"kind": "graph_node", **node})
 
 
 class LiteratureAgent:
@@ -610,6 +681,11 @@ class LiteratureAgent:
         return await self.client.application.delegate(ctx, task, thread_id=thread_id, scope=scope)
 
 
+@overload
+def create_literature_agent(*, client: EmbeddedClient, chat_model: object = None) -> EmbeddedLiteratureAgent: ...
+
+
+@overload
 def create_literature_agent(
     *,
     client: F2WClient | None = None,
@@ -620,18 +696,41 @@ def create_literature_agent(
     sync_model: object = None,
     async_model: object = None,
     **options: Any,  # noqa: ANN401  # Any: forwarded F2WApplication keyword arguments
-) -> LiteratureAgent:
+) -> LiteratureAgent: ...
+
+
+def create_literature_agent(
+    *,
+    client: F2WClient | EmbeddedClient | None = None,
+    settings: DeploymentSettings | None = None,
+    retrieval: object = None,
+    chat_model: ChatModel | object | None = None,
+    checkpointer: object = None,
+    sync_model: object = None,
+    async_model: object = None,
+    **options: Any,  # noqa: ANN401  # Any: forwarded F2WApplication keyword arguments
+) -> LiteratureAgent | EmbeddedLiteratureAgent:
     """Return a :class:`LiteratureAgent` over ``client`` or over a new client.
 
     Today the supervisor takes an injected LangChain ``chat_model``; the factory never
     chooses a provider or model. Pass either ``client`` (built with a chat model) or
     ``settings`` + ``retrieval`` + ``chat_model`` (+ optional ``checkpointer``).
 
+    With an :class:`EmbeddedClient` (from :func:`make_client`) the result is an
+    :class:`EmbeddedLiteratureAgent` over that client's supervisor. ``chat_model`` may be repeated
+    for readability; it must then be the model the client was built with.
+
     Raises:
         NotImplementedError: ``sync_model``/``async_model`` (F2W ``ChatClient`` instances, spec
             section 2) need a ChatClient-to-LangChain bridge that arrives with T14/T15.
         ValueError: Neither a usable client nor settings, retrieval and chat_model were given.
     """
+    if isinstance(client, EmbeddedClient):
+        if chat_model is not None and chat_model is not client.chat_model:
+            raise ValueError("chat_model must be the model the EmbeddedClient was built with")
+        if settings is not None or retrieval is not None or checkpointer is not None or options:
+            raise ValueError("an EmbeddedClient carries its own settings, retrieval and checkpointer")
+        return EmbeddedLiteratureAgent(client)
     if sync_model is not None or async_model is not None:
         raise NotImplementedError("create_literature_agent(sync_model=..., async_model=...) is not implemented "
                                   "yet; it arrives with T14/T15. Pass a LangChain chat_model instead.")
@@ -641,6 +740,448 @@ def create_literature_agent(
         return LiteratureAgent(client)
     if settings is None or retrieval is None or chat_model is None:
         raise ValueError("create_literature_agent needs client, or settings, retrieval and chat_model")
-    client = F2WClient.from_settings(settings, retrieval=retrieval, chat_model=chat_model,
+    client = F2WClient.from_settings(settings, retrieval=retrieval, chat_model=cast("ChatModel", chat_model),
                                      checkpointer=checkpointer, **options)
     return LiteratureAgent(client, owns_client=True)
+
+
+# -- forge embedding (v0.1.4): one factory, context-free methods, the host's model for every call -------------------
+
+
+class EmbeddedClient:
+    """F2W inside a host agent: built by :func:`make_client`, called without a request context.
+
+    Every method acts as this deployment's local operator (``:local`` profile, no login), returns a
+    ``ToolResult`` and turns a refusal (``ContractError``) into a failed result instead of raising.
+    Map a result to a host envelope with :func:`envelope` (or :func:`contract_status` for the status only).
+    Methods are safe to call from several threads at once; retrieval queries run one at a time.
+
+    Results are agent-private (D19): pass them through :meth:`disclose` before showing them to a person.
+    """
+
+    def __init__(self, client: F2WClient, *, chat_model: object, graph_source: GraphSource,
+                 graph_paths: Sequence[Path], state_dir: Path | None, session_id: str = "embedded",
+                 http_to_close: object = None) -> None:
+        """Wrap ``client`` (use :func:`make_client` rather than calling this directly).
+
+        ``http_to_close`` is an HTTP client the factory built; :meth:`close` closes it.
+        """
+        self._client = client
+        self._http_to_close = http_to_close
+        self._chat_model = chat_model
+        self._graph_source = graph_source
+        self._graph_paths = tuple(graph_paths)
+        self._state_dir = state_dir
+        self._session_id = session_id
+
+    # -- introspection ------------------------------------------------------------------------
+
+    @property
+    def client(self) -> F2WClient:
+        """The underlying :class:`F2WClient` (context-taking methods, application, registry)."""
+        return self._client
+
+    @property
+    def chat_model(self) -> object:
+        """The host's LangChain model this client was built with."""
+        return self._chat_model
+
+    @property
+    def graph_source(self) -> GraphSource:
+        """``"none"`` or ``"json"`` (``"tiled"`` is refused until phase 3)."""
+        return self._graph_source
+
+    def info(self) -> dict[str, Any]:
+        """A JSON-ready status summary (for a host's status endpoint); reads no file and calls no model.
+
+        Keys: ``version``, ``graph_source``, ``graph_ids``, ``graph_paths``, ``model``, ``state_dir``,
+        ``paper_reading`` (whether PDFs can be acquired and read), ``tools`` (registered tool names).
+        """
+        from importlib.metadata import PackageNotFoundError, version
+
+        from .modules.embedded import model_name
+
+        try:
+            installed = version("fair2wise")
+        except PackageNotFoundError:
+            installed = None
+        lookup = self._client.graph_lookup
+        literature = self._client.application.literature
+        return {
+            "version": installed,
+            "graph_source": self._graph_source,
+            "graph_ids": list(lookup.graph_ids) if lookup is not None else [],
+            "graph_paths": [str(p) for p in self._graph_paths],
+            "model": model_name(self._chat_model),
+            "state_dir": str(self._state_dir) if self._state_dir is not None else None,
+            "paper_reading": getattr(literature, "reader", None) is not None,
+            "tools": sorted(spec.name for spec in self._client.application.registry.list()),
+        }
+
+    # -- plumbing -------------------------------------------------------------------------------
+
+    def context(self) -> RequestContext:
+        """A fresh local-operator request context for this client's session."""
+        return self._client.context_for(session_id=self._session_id)
+
+    def _call(self, tool: str, fn: Callable[[RequestContext], ToolResult]) -> ToolResult:
+        from .modules.contracts.errors import ContractError
+        from .modules.embedded import failure
+
+        try:
+            return fn(self.context())
+        except ContractError as exc:
+            return failure(tool, exc.code, str(exc), retryable=exc.retryable)
+
+    # -- literature -------------------------------------------------------------------------------
+
+    def search_literature(self, query: str, *, limit: int = 10, technique: str = "", material: str = "",
+                          year_from: int | None = None, year_to: int | None = None) -> ToolResult:
+        """``lit_search_papers``: external OpenAlex candidates (``data["papers"]``), never ingested Works.
+
+        ``limit`` is 1 to 25 (``invalid`` otherwise). ``ok`` with no data (F2W ``empty``) means OpenAlex answered with
+        nothing; ``unavailable`` that it could not answer.
+        """
+        return self._call("lit_search_papers", lambda ctx: self._client.search_literature(
+            ctx, query, limit, technique=technique, material=material, year_from=year_from, year_to=year_to))
+
+    def resolve_work(self, identifier: str) -> ToolResult:
+        """Resolve a DOI, arXiv id, OpenAlex work id (``W123``) or title to OpenAlex work records.
+
+        DOIs and arXiv ids go through ``lit_get_papers_by_doi``; an OpenAlex id is fetched directly; anything else is
+        treated as a title and searched (top five candidates, with a warning that they are not a confirmed identity).
+        """
+        from .modules.literature.identifiers import UnrecognisedIdentifier, classify_identifier
+        from .modules.literature.legacy import doi_key
+
+        text = identifier.strip()
+        if not doi_key(text):
+            try:
+                kind = classify_identifier(text)["kind"]
+            except UnrecognisedIdentifier:
+                kind = "title"
+            if kind == "openalex":
+                return self._call("lit_get_work", lambda ctx: self._openalex_work(ctx, text))
+            if kind not in ("doi", "arxiv"):
+                found = self.search_literature(text, limit=5)
+                warning = "resolved by title search: candidates, not a confirmed identity"
+                return found.model_copy(update={"warnings": (*found.warnings, warning)})
+        return self._call("lit_get_papers_by_doi", lambda ctx: self._client.resolve_work(ctx, text))
+
+    def _openalex_work(self, ctx: RequestContext, work_id: str) -> ToolResult:
+        from .modules.contracts.errors import ErrorCode
+        from .modules.contracts.tools import ToolStatus
+        from .modules.embedded import failure
+        from .modules.literature.openalex import is_not_found, is_quota_paused, paper_record
+        from .modules.security.authorization import require
+
+        tool = "lit_get_work"
+        require(ctx, "chat.ask")
+        literature = self._client.application.literature
+        oa = getattr(literature, "client", None)
+        if oa is None:
+            return failure(tool, ErrorCode.UNSUPPORTED_CAPABILITY, "no OpenAlex client is configured")
+        wid = work_id.rstrip("/").rsplit("/", 1)[-1]
+        work = oa.fetch(f"works/{wid}", {}, timeout=15.0)
+        if is_quota_paused(work):
+            return failure(tool, ErrorCode.UNAVAILABLE, "OpenAlex quota is paused", retryable=True)
+        if is_not_found(work):
+            return ToolResult(tool=tool, status=ToolStatus.EMPTY, warnings=(f"OpenAlex knows no work {wid}",))
+        if not work:
+            return failure(tool, ErrorCode.UNAVAILABLE, "OpenAlex did not answer", retryable=True)
+        from .modules.literature.openalex import EXTERNAL_RESULT
+
+        return ToolResult(tool=tool, status=ToolStatus.OK,
+                          data={"count": 1, "papers": [paper_record(work, abstract_chars=800)],
+                                "record_kind": EXTERNAL_RESULT})
+
+    def read_paper(self, work_id: str) -> ToolResult:
+        """``lit_read_paper``: section names and counts of a paper by DOI (acquires an open-access PDF if needed).
+
+        ``unavailable`` when the client was built without ``state_dir`` (nowhere to keep PDFs) or without the
+        ``[parser]`` extra (Docling).
+        """
+        return self._call("lit_read_paper", lambda ctx: self._client.read_paper(ctx, work_id))
+
+    def read_section(self, work_id: str, section: str) -> ToolResult:
+        """``lit_read_paper_section``: one bounded section with page and source version (``available_sections`` on a miss)."""
+        return self._call("lit_read_paper_section", lambda ctx: self._client.read_section(ctx, work_id, section))
+
+    # -- evidence and knowledge ---------------------------------------------------------------------
+
+    def get_evidence(self, evidence_ids: Sequence[str]) -> ToolResult:
+        """The candidate evidence records for ``evidence_ids`` (``partial`` when some are unknown)."""
+        return self._call("evidence_lookup", lambda ctx: self._client.get_evidence(ctx, evidence_ids))
+
+    def evidence_bundle(self, work_id: str, *, include_quotes: bool = False) -> ToolResult:
+        """The literature-evidence bundle of one Work as a ``ToolResult`` (``data`` is the bundle's JSON form).
+
+        ``ok`` with no data when the client holds no candidate evidence for the Work (the default sink starts empty;
+        pass ``make_client(evidence=...)`` to supply records).
+        """
+        from .modules.contracts.tools import ToolStatus
+
+        def run(ctx: RequestContext) -> ToolResult:
+            bundle = self._client.evidence_bundle(ctx, work_id, include_quotes=include_quotes)
+            if bundle.empty:
+                return ToolResult(tool="evidence_bundle", status=ToolStatus.EMPTY,
+                                  warnings=(f"no candidate evidence for {work_id}",))
+            return ToolResult(tool="evidence_bundle", status=ToolStatus.OK, data=bundle.to_dict())
+
+        return self._call("evidence_bundle", run)
+
+    async def answer_from_knowledge(self, question: str, *,
+                                    history: Sequence[Mapping[str, str]] | None = None) -> ToolResult:
+        """The F2W QA answer from the client's graphs (``answer_from_knowledge``; the judge model is the host's).
+
+        ``unavailable`` for a client built with ``graph_source="none"``.
+        """
+        from .modules.contracts.errors import ContractError
+        from .modules.embedded import failure
+
+        try:
+            outcome = await self._client.answer_from_knowledge(self.context(), question, history=history,
+                                                               source_rag=False, use_live_tiled=False)
+        except ContractError as exc:
+            return failure("answer_from_knowledge", exc.code, str(exc), retryable=exc.retryable)
+        result: ToolResult = outcome.result
+        return result
+
+    def answer_from_knowledge_sync(self, question: str, *,
+                                   history: Sequence[Mapping[str, str]] | None = None) -> ToolResult:
+        """Synchronous :meth:`answer_from_knowledge`; works from worker threads and from inside a running loop."""
+        from .modules.embedded import run_sync
+
+        return run_sync(lambda: self.answer_from_knowledge(question, history=history))
+
+    def query_knowledge(self, question: str, *, graphs: Sequence[str] = (), limit: int = 10) -> ToolResult:
+        """Model-free lexical lookup over the client's graphs (:meth:`F2WClient.query_knowledge`)."""
+        return self._call("kg_query_knowledge",
+                          lambda ctx: self._client.query_knowledge(ctx, question, graphs, limit=limit))
+
+    def trace_provenance(self, record_id: str) -> ToolResult:
+        """Evidence or graph provenance of one record (:meth:`F2WClient.trace_provenance`)."""
+        return self._call("kg_trace_provenance", lambda ctx: self._client.trace_provenance(ctx, record_id))
+
+    def disclose(self, payload: object) -> JsonValue:
+        """The person-facing projection of a result (:meth:`F2WClient.disclose`)."""
+        return self._client.disclose(payload)
+
+    # -- lifecycle ---------------------------------------------------------------------------------
+
+    def close(self) -> None:
+        """Close the application (its in-memory checkpointer) and the OpenAlex HTTP client this factory built."""
+        self._client.close()
+        close_http = getattr(self._http_to_close, "close", None)
+        if callable(close_http):
+            close_http()
+        self._http_to_close = None
+
+    def __enter__(self) -> EmbeddedClient:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+
+class EmbeddedLiteratureAgent:
+    """F2W's own LangGraph literature agent over an :class:`EmbeddedClient` (the host's model plans every step)."""
+
+    def __init__(self, client: EmbeddedClient) -> None:
+        """Wrap ``client``.
+
+        Raises:
+            ValueError: If the client's application has no supervisor.
+        """
+        if client.client.application.supervisor is None:
+            raise ValueError("the client's application has no supervisor")
+        self.client = client
+
+    def _offered(self, tools: Sequence[str] | None) -> frozenset[str] | None:
+        from .modules.runtime_bridge.qa_tool import TOOL_NAME
+
+        names = {spec.name for spec in self.client.client.application.registry.list()}
+        if self.client.graph_source == "none":
+            names.discard(TOOL_NAME)  # no graph: the answer tool would only report ``unavailable``
+        if tools is not None:
+            names &= set(tools)
+        return frozenset(names)
+
+    async def adelegate(self, task: str, *, thread_id: str | None = None,
+                        tools: Sequence[str] | None = None) -> ToolResult:
+        """Run one delegated task and return it as a ``f2w_delegate`` ``ToolResult``.
+
+        ``data``: ``thread_id`` (pass it again to continue the conversation), ``answer`` (the agent's reply),
+        ``tool_calls`` (tool name and status per call, in order), ``open_approvals`` and ``stopped``. ``evidence`` holds
+        the evidence references of the tool results. Status: ``ok``; ``partial`` when the run was stopped (budget or
+        deadline) or produced no reply; ``awaiting_review`` when it waits on an approval; a model or runtime failure
+        is ``error``. ``tools`` narrows the tools offered (never widens them).
+        """
+        from .modules.contracts.errors import ContractError, ErrorCode
+        from .modules.contracts.tools import ToolStatus
+        from .modules.embedded import failure
+
+        tool = "f2w_delegate"
+        app = self.client.client.application
+        tid = thread_id or f"f2w-{uuid.uuid4().hex}"
+        try:
+            outcome = await app.delegate(self.client.context(), task, thread_id=tid, tools=self._offered(tools))
+        except ContractError as exc:
+            return failure(tool, exc.code, str(exc), retryable=exc.retryable)
+        except Exception as exc:  # noqa: BLE001 - a model/runtime failure is a typed result for the host
+            return failure(tool, ErrorCode.INTERNAL, f"delegated task failed ({type(exc).__name__}: {str(exc)[:200]})")
+        warnings: list[str] = []
+        if outcome.blocked:
+            status = ToolStatus.AWAITING_REVIEW
+            warnings.append("the task waits on an approval")
+        elif outcome.stopped is not None:
+            status = ToolStatus.PARTIAL
+            warnings.append(f"the run was stopped ({outcome.stopped})")
+        elif not outcome.final_text.strip():
+            status = ToolStatus.PARTIAL
+            warnings.append("the agent produced no reply")
+        else:
+            status = ToolStatus.OK
+        evidence: dict[str, EvidenceRef] = {}
+        for result in outcome.tool_results:
+            for ref in result.evidence:
+                evidence.setdefault(ref.evidence_id, ref)
+        return ToolResult(
+            tool=tool, status=status, warnings=tuple(warnings), evidence=tuple(evidence.values()),
+            data={"thread_id": thread_id or tid, "answer": outcome.final_text,
+                  "tool_calls": [{"tool": r.tool, "status": r.status.value} for r in outcome.tool_results],
+                  "open_approvals": list(outcome.open_approvals), "stopped": outcome.stopped},
+        )
+
+    def delegate(self, task: str, *, thread_id: str | None = None, tools: Sequence[str] | None = None) -> ToolResult:
+        """Synchronous :meth:`adelegate`; works from worker threads and from inside a running loop."""
+        from .modules.embedded import run_sync
+
+        return run_sync(lambda: self.adelegate(task, thread_id=thread_id, tools=tools))
+
+    def close(self) -> None:
+        """Nothing to close: the agent owns no resource beyond its client's."""
+
+    def __enter__(self) -> EmbeddedLiteratureAgent:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+
+def make_client(
+    chat_model: object,
+    *,
+    graph_source: GraphSource = "none",
+    graph_paths: Sequence[str | Path] | None = None,
+    state_dir: str | Path | None = None,
+    openalex: Mapping[str, Any] | None = None,
+    http_client: object = None,
+    evidence: EvidenceSource | None = None,
+    retrieval_backend: str = "lexical",
+) -> EmbeddedClient:
+    """Build an :class:`EmbeddedClient` for a host agent (forge plan section 2).
+
+    Args:
+        chat_model: The host's LangChain chat model (``BaseChatModel``; ``bind_tools`` is needed for delegation).
+            Every model call on this client's path goes through it: the supervisor's planning and the retrieval
+            judge/leeway calls. No CBORG or Ollama client is built.
+        graph_source: ``"none"`` (literature search and reading only; no data download), ``"json"`` (answer from
+            the JSON knowledge graphs in ``graph_paths``; see ``f2w-fetch-kg``) or ``"tiled"`` (not available before
+            phase 3; refused).
+        graph_paths: JSON KG files for ``graph_source="json"``.
+        state_dir: Where F2W may write: downloaded PDFs, parses and the OpenAlex response cache. ``None`` keeps
+            everything in memory; paper reading is then unavailable.
+        openalex: OpenAlex settings as a mapping with the environment names (``OPENALEX_API_KEY``,
+            ``OPENALEX_EMAIL``, ``SEMANTIC_SCHOLAR_API_KEY``, ``OPENALEX_CACHE_TTL``). Nothing is read from the
+            environment; pass ``os.environ`` explicitly to use it.
+        http_client: An ``httpx.Client`` for OpenAlex and PDF lookups (tests pass one on a mock transport); default
+            a fresh client with the F2W user agent, closed by :meth:`EmbeddedClient.close`.
+        evidence: Optional candidate evidence source (``evidence``/``quantities`` mappings) for
+            :meth:`EmbeddedClient.get_evidence` and :meth:`EmbeddedClient.evidence_bundle`.
+        retrieval_backend: ``"lexical"`` (default; no embedding model) or ``"semantic"`` (needs ``[semantic]`` and
+            downloads an embedding model on first use).
+
+    Construction reads no ``.env`` file or environment variable, opens no socket and writes no file outside
+    ``state_dir``.
+
+    Raises:
+        TypeError: ``chat_model`` has no ``invoke`` method.
+        ValueError: An unknown or unavailable ``graph_source``, or ``graph_paths`` inconsistent with it.
+        FileNotFoundError: A ``graph_paths`` entry does not exist.
+    """
+    from .modules.embedded import (
+        GRAPH_SOURCES,
+        GraphLookup,
+        LangChainChatClient,
+        NoGraphRetrieval,
+        SerializedRetrieval,
+        ThreadedChatModel,
+    )
+    from .modules.evidence import InMemoryEvidenceSink
+    from .modules.literature import openalex as oa
+    from .modules.literature.tools import LiteratureToolset, authority_scope_provider
+    from .modules.runtime_bridge.retrieval import LegacyRetrievalService, RetrievalSettings
+    from .modules.security.content_access import SourceAccessAuthority
+
+    if not callable(getattr(chat_model, "invoke", None)):
+        raise TypeError("chat_model must be a LangChain chat model (it has no invoke method)")
+    if graph_source not in GRAPH_SOURCES:
+        raise ValueError(f"graph_source must be one of {', '.join(GRAPH_SOURCES)} (got {graph_source!r})")
+    if graph_source == "tiled":
+        raise ValueError("graph_source='tiled' is not available in this release (forge plan phase 3, tasks L2/L3); "
+                         "use 'json' with f2w-fetch-kg graphs or 'none'")
+    if retrieval_backend not in ("lexical", "semantic"):
+        raise ValueError(f"retrieval_backend must be 'lexical' or 'semantic' (got {retrieval_backend!r})")
+    paths = tuple(Path(p).expanduser() for p in (graph_paths or ()))
+    if graph_source == "json":
+        if not paths:
+            raise ValueError("graph_source='json' needs graph_paths (fetch the bundled graphs with f2w-fetch-kg)")
+        missing = [str(p) for p in paths if not p.is_file()]
+        if missing:
+            raise FileNotFoundError(f"graph_paths not found: {', '.join(missing)}")
+    elif paths:
+        raise ValueError("graph_paths is only used with graph_source='json'")
+
+    state = Path(state_dir).expanduser() if state_dir is not None else None
+    settings = DeploymentSettings(profile="local", writer_identity="f2w-embedded")
+    oa_settings = oa.OpenAlexSettings.from_mapping(openalex or {})
+    owns_http = http_client is None
+    http = http_client if http_client is not None else oa.default_http_client(oa_settings)
+    cache = oa.ResponseCache(str(state / "openalex_cache.sqlite") if state is not None else ":memory:")
+    if state is not None:
+        state.mkdir(parents=True, exist_ok=True)
+    discovery = oa.OpenAlexClient(http, cache=cache, breaker=oa.QuotaBreaker(),  # type: ignore[arg-type]
+                                  settings=oa_settings)
+    reader = _paper_reader(state, http, oa_settings) if state is not None else None
+    literature = LiteratureToolset(discovery, reader,
+                                   scope_provider=authority_scope_provider(SourceAccessAuthority()))
+    retrieval: object
+    if graph_source == "json":
+        retrieval = SerializedRetrieval(LegacyRetrievalService(settings=RetrievalSettings(
+            graph_files=tuple(str(p) for p in paths), graph_source="json", source_rag=False, live_tiled=False,
+            chat_client=LangChainChatClient(chat_model), retrieval_backend=retrieval_backend)))
+    else:
+        retrieval = NoGraphRetrieval()
+    application = F2WApplication(settings=settings, retrieval=retrieval, chat_model=ThreadedChatModel(chat_model),
+                                 literature=literature, evidence=evidence if evidence is not None else InMemoryEvidenceSink(),
+                                 provider="host", name="f2w-embedded")
+    client = F2WClient(application, owns_application=True,
+                       graph_lookup=GraphLookup(paths) if graph_source == "json" else None)
+    return EmbeddedClient(client, chat_model=chat_model, graph_source=graph_source, graph_paths=paths,
+                          state_dir=state, http_to_close=http if owns_http else None)
+
+
+def _paper_reader(state: Path, http: object, settings: object) -> PaperReader:
+    """A paper reader over ``state/papers``: open-access acquisition, Docling parsing (``[parser]`` extra)."""
+    from .modules.literature.acquire import PaperAcquirer
+    from .modules.literature.legacy import LegacyIndex
+    from .modules.literature.parse_service import ParseService
+    from .modules.literature.reading import PaperReader
+    from .modules.literature.safe_fetch import SafeFetcher
+    from .modules.literature.store import FileDocumentStore
+
+    store = FileDocumentStore(state / "papers")
+    index = LegacyIndex(store)
+    acquirer = PaperAcquirer(store, index, SafeFetcher(http), http, settings)  # type: ignore[arg-type]
+    return PaperReader(store, index, ParseService(store), acquirer)

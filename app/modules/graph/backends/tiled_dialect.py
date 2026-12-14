@@ -1,6 +1,6 @@
 """The two write shapes of Tiled's graph API: ``accessTags`` and ``accessBlob``.
 
-``accessTags`` is Tiled 0.2.21's; ``accessBlob`` is 0.2.18's and that of the custom ``inherited_access`` build the
+``accessTags`` is Tiled 0.2.23's; ``accessBlob`` is 0.2.18's and that of the custom ``inherited_access`` build the
 ALS dev server runs.
 
 Every caller passes the opaque ``access`` mapping (``{}`` or ``{"tags": [...]}``); :class:`GraphShape` turns it into
@@ -8,7 +8,7 @@ what the server accepts. The shape is not read from a version string: it is take
 (:func:`shape_from_fields`), and the per-profile version guard (:class:`~app.modules.deployment.tiled_config.TiledBuild`)
 only decides whether the server is acceptable at all.
 
-* ``tags`` (0.2.21): ``accessTags`` (a list of tag names) on links, entities and their create inputs. No tags means the
+* ``tags`` (0.2.23): ``accessTags`` (a list of tag names) on links, entities and their create inputs. No tags means the
   node is tagged with the writer's own principal tag (private to it). An update changes only the fields it names, so it
   sends no access field. A tag must be defined and owned by the writer, or the server rejects the write (see
   :data:`POLICY_REJECTION`).
@@ -30,7 +30,7 @@ from typing import Any
 
 from ..ports import ContractError, ErrorCode
 
-#: Prefix of the GraphQL error the 0.2.21 access policy raises for a tag it refuses (undefined, not owned, ``public``).
+#: Prefix of the GraphQL error the 0.2.23 access policy raises for a tag it refuses (undefined, not owned, ``public``).
 POLICY_REJECTION = "Access policy rejects"
 #: A tag name F2W will send. ``user:`` and ``service:`` tags are the server's own and can never be applied by hand.
 TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$")

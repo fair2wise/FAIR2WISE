@@ -2,14 +2,14 @@
 
 This folder is a drop-in for the hub's developer compose: one service, `f2w`, that runs the hardened FAIR2WISE
 `als-hub-dev` image behind the hub's Traefik, publishes knowledge graphs to the hub's own `tiled` service (Tiled
-0.2.21) under the access tag `fair2wise-kg`, and sends OpenTelemetry traces to the hub's `otel-collector` (and from
+0.2.23) under the access tag `fair2wise-kg`, and sends OpenTelemetry traces to the hub's `otel-collector` (and from
 there to Jaeger). Nothing in this repository starts it. It mirrors the `f2w` service proposed for the hub's
 `docker-compose.yaml`, together with the hub-side pieces that cannot live here: a `tiled-data:/storage` volume on
 `tiled`, the tag definition `config/tiled/fair2wise_tag_definitions.yaml`, and `scripts/f2w_tiled_setup.sh`.
 
 Written against the hub's `main` with Traefik on `127.0.0.1:8000` and the provider network
 `als_computing_hub_web`. **Not yet run as a container in the hub stack**: the publish path was run against a Tiled
-0.2.21 started from the hub's own `config/tiled/config.yml`, and the compose file was checked with
+0.2.23 started from the hub's own `config/tiled/config.yml`, and the compose file was checked with
 `docker compose config`.
 
 ## What you add to the hub compose
@@ -48,7 +48,7 @@ docker build --platform linux/arm64 --target als-hub-dev \
 F2W writes with its own service principal and reads back under the tag `fair2wise-kg`. The hub-side
 `scripts/f2w_tiled_setup.sh` (dev only; it signs in as the dictionary `admin`) creates the principal and its API key,
 pipes the key into `f2w-secret-init`, and compiles `fair2wise-kg` together with the hub's own
-`tags/sample_tag_definitions.yaml` (a Tiled 0.2.21 compile deletes every definition it is not given). Without the
+`tags/sample_tag_definitions.yaml` (a Tiled 0.2.23 compile deletes every definition it is not given). Without the
 `tiled-data:/storage` volume a recreate of `tiled` drops the principal, the key and the tag.
 
 ### Start and open it

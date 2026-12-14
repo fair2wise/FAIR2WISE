@@ -27,13 +27,12 @@ import json
 from pathlib import Path
 from typing import Any, cast
 
-from app.modules.contracts.changes import ApprovalRecord, ChangePlan, ImportReceipt
-from app.modules.contracts.context import RequestContext
-from app.modules.security.authorization import DeploymentSettings, require, verify_approval
-
 from .. import edit_journal as ej
 from .. import identity_adapter as ida
 from .. import literature_writer as lw
+from ...contracts.changes import ApprovalRecord, ChangePlan, ImportReceipt
+from ...contracts.context import RequestContext
+from ...security.authorization import DeploymentSettings, require, verify_approval
 from ..backends.tiled_mutations import TiledMutationClient
 from ..identity_adapter import IdentityLedger
 from ..ports import ContractError, ErrorCode

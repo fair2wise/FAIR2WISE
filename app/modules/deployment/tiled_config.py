@@ -43,12 +43,12 @@ from urllib.parse import urlsplit, urlunsplit
 
 #: Exact Tiled version F2W supports (O-T1). Compared as an exact string with
 #: ``about.library_version``.
-PINNED_TILED_VERSION = "0.2.21"
+PINNED_TILED_VERSION = "0.2.23"
 #: The pinned artifacts (PyPI). Moved from 0.2.18 to 0.2.21 (2026-12-01, owner decision: target the ALS Computing Hub's
-#: Tiled, which runs 0.2.21).
-PINNED_TILED_WHEEL = "tiled-0.2.21-py3-none-any.whl"
-PINNED_TILED_WHEEL_SHA256 = "de34646b0d3463cad4849decdec71bb86b3fbb4679be6bd26da9d4665bdc21b5"
-PINNED_TILED_SDIST_SHA256 = "ba36a7ce96391a10dfdeff08b0962bccf346ec515a20fe1df8b7ef983d12acaa"
+#: Tiled, which ran 0.2.21), then to 0.2.23 (2026-12-04, forge embedding task F0: the stack standardises on 0.2.23).
+PINNED_TILED_WHEEL = "tiled-0.2.23-py3-none-any.whl"
+PINNED_TILED_WHEEL_SHA256 = "449bcc3fd0ca8080f521e484798ac2b696d6e072b7817ea8aa1271cf4d53cb09"
+PINNED_TILED_SDIST_SHA256 = "4a3528de8d38b95540216c849c4af295b2fe0873ccc850d42e9d1c992578ce1b"
 
 PROFILES = ("local", "als-dev", "als-prod", "test")
 
@@ -58,7 +58,7 @@ class TiledBuild:
     """The Tiled build a deployment profile talks to (decision 2026-12-01; amendment to O-T1).
 
     Attributes:
-        version: The exact ``library_version`` (``0.2.21``), or the accepted family prefix when ``family`` is true.
+        version: The exact ``library_version`` (``0.2.23``), or the accepted family prefix when ``family`` is true.
             ``None`` means the profile's Tiled has not been measured: every connect and write refuses, while the
             application itself still starts (the refusal is at connect, never at configuration load).
         family: ``version`` is a prefix (a custom branch build whose git hash changes on every rebuild).
@@ -80,7 +80,7 @@ class TiledBuild:
 
 
 #: Per profile. ``local`` and ``test`` (the managed server) and ``als-hub-dev`` (profile ``local``, external) expect
-#: Tiled 0.2.21. ``als-dev`` expects the measured custom build ``ghcr.io/als-computing/splash_tiled:inherited_access``
+#: Tiled 0.2.23. ``als-dev`` expects the measured custom build ``ghcr.io/als-computing/splash_tiled:inherited_access``
 #: (stock 0.2.18 plus an inherited tag policy; waiting for an upstream release), accepted by prefix. ``als-prod`` has not
 #: been probed and refuses until it is.
 PROFILE_TILED_BUILD: dict[str, TiledBuild] = {

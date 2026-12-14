@@ -45,13 +45,23 @@ from urllib.parse import urlparse
 import aiohttp
 from colorama import Fore, Style
 from colorama import init as colorama_init
-from fastapi import Depends, FastAPI, Request
-from fastapi.responses import JSONResponse
 import numpy as np
 import openai
 from rapidfuzz import fuzz
 import requests
-import uvicorn
+
+# The FastAPI proxy (``create_fastapi_app`` / ``run_fastapi``) needs the ``[api]`` extra; the retrieval code used by
+# ``f2w.public.make_client`` (``fair2wise[agents]``) does not. FastAPI resolves the route annotations from this
+# module's globals, so the names stay module-level and are ``None`` when the extra is absent.
+try:
+    from fastapi import Depends, FastAPI, Request
+    from fastapi.responses import JSONResponse
+except ImportError:  # optional [api] extra
+    Depends = FastAPI = Request = JSONResponse = None  # type: ignore[assignment,misc]
+try:
+    import uvicorn
+except ImportError:  # optional [api] extra
+    uvicorn = None  # type: ignore[assignment]
 
 # Skip heavy semantic-retrieval imports (faiss + sentence-transformers + torch,
 # ~300 MB combined) when the operator has explicitly selected lexical retrieval.
@@ -371,9 +381,10 @@ def create_fastapi_app(
     Raises:
         StartupConfigError: Refused startup configuration, or an undeclared route.
     """
-    from app.api.auth import AccessRuntime, install_access_control, request_context, undeclared_routes
-    from app.api.legacy_ui import deployment_settings_from
-
+    if FastAPI is None:
+        raise RuntimeError("the KG-RAG FastAPI proxy needs the [api] extra (pip install 'fair2wise[api]')")
+    from ..api.auth import AccessRuntime, install_access_control, request_context, undeclared_routes
+    from ..api.legacy_ui import deployment_settings_from
     from .contracts.context import RequestContext
     from .security.authorization import MODEL_API_SURFACE, StartupConfigError
     from .security.content_access import ReadPurpose, SourceAccessAuthority, SourceAccessDenied, SourceKind
@@ -1041,8 +1052,13 @@ class KnowledgeGraph:
         graph_file: str,
         embed_model: str = EMBED_MODEL,
         graph_source: str | None = None,
+        retrieval_backend: str | None = None,
     ) -> None:
-        """Load KG from configured source, build adjacency index, and initialize retrieval backend."""
+        """Load KG from configured source, build adjacency index, and initialize retrieval backend.
+
+        ``retrieval_backend`` (``"lexical"`` or ``"semantic"``) overrides the process default
+        (:data:`RETRIEVAL_BACKEND`) for this graph only.
+        """
         logger.info(Fore.YELLOW + "Loading KG..." + Style.RESET_ALL)
         source = (graph_source or GRAPH_SOURCE).lower()
         self.graph_source_requested = source
@@ -1108,7 +1124,7 @@ class KnowledgeGraph:
             texts.append(txt)
             self.ids.append(nid)
 
-        self.retrieval_backend = RETRIEVAL_BACKEND
+        self.retrieval_backend = (retrieval_backend or RETRIEVAL_BACKEND).lower()
         self._lexical_docs = [set(_tokenize(txt)) for txt in texts]
         if self.retrieval_backend == "semantic":
             if texts:

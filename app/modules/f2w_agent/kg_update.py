@@ -13,6 +13,6 @@ from __future__ import annotations
 
 import sys
 
-from app.modules.graph import kg_update as _kg_update
+from ..graph import kg_update as _kg_update
 
 sys.modules[__name__] = _kg_update

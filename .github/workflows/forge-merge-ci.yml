@@ -273,12 +273,13 @@ jobs:
           # exit-zero treats all errors as warnings. Line length comes from .flake8 (115), the same
           # value every other flake8 run uses; the old 127 override made reports disagree (T27).
           flake8 . --count --exit-zero --max-complexity=10 --statistics
-      - name: Gate (ruff, isort and mypy --strict are at 0 findings; no module mixes docstring styles)
+      - name: Gate (ruff, isort and mypy --strict are at 0 findings; no module mixes docstring styles; no absolute app import)
         run: |
           ruff check app
           isort --check-only app
           mypy
           python scripts/ci/docstring_style.py --check
+          python scripts/ci/check_relative_imports.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         if: always()
         with: { name: quality-report, path: quality }
@@ -287,7 +288,7 @@ jobs:
     # Every test marked "tiled" (applied by tests/conftest.py: a skip mark, the test or one of its fixtures names
     # F2W_TILED_PYTHON; a test skipped for it without the marker fails), wherever it lives, in three shards
     # (scripts/ci/pytest_shard.py). The unit shards deselect them, so each runs exactly once.
-    # This job gives them the same isolated tiled[server]==0.2.21 environment as the
+    # This job gives them the same isolated tiled[server]==0.2.23 environment as the
     # :local image (Dockerfile tiled-server-build): the locked pixi `tiled-server` environment,
     # whose pixi.lock entry carries the owner-pinned wheel hash (O-T1, PINNED_TILED_WHEEL_SHA256
     # in app/modules/deployment/tiled_config.py), installed with --locked. Never into the app
@@ -320,14 +321,14 @@ jobs:
         with:
           path: .pixi/envs/tiled-server
           key: pixi-0.84.2-${{ runner.os }}-${{ runner.arch }}-tiled-server-${{ hashFiles('pixi.lock', 'pixi.toml') }}
-      - name: Isolated Tiled 0.2.21 server environment (owner-pinned wheel hash in pixi.lock)
+      - name: Isolated Tiled 0.2.23 server environment (owner-pinned wheel hash in pixi.lock)
         run: |
           # The server gets its own locked pixi environment (Tiled keeps its own pydantic-settings range).
           # pixi.lock records the sha256 of every artifact and --locked refuses any other bytes;
           # the owner pin (O-T1) is asserted against the lock before anything is installed.
-          grep -q "sha256: de34646b0d3463cad4849decdec71bb86b3fbb4679be6bd26da9d4665bdc21b5" pixi.lock
+          grep -q "sha256: 449bcc3fd0ca8080f521e484798ac2b696d6e072b7817ea8aa1271cf4d53cb09" pixi.lock
           pixi install --locked -e tiled-server
-          "$PWD/.pixi/envs/tiled-server/bin/python" -I -c "import sys, tiled; sys.exit(tiled.__version__ != '0.2.21')"
+          "$PWD/.pixi/envs/tiled-server/bin/python" -I -c "import sys, tiled; sys.exit(tiled.__version__ != '0.2.23')"
       - name: Tiled-backed suites
         env:
           SHARD: ${{ matrix.shard }}/3
@@ -368,10 +369,10 @@ jobs:
         with:
           path: .pixi/envs/tiled-server
           key: pixi-0.84.2-${{ runner.os }}-${{ runner.arch }}-tiled-server-${{ hashFiles('pixi.lock', 'pixi.toml') }}
-      - name: Isolated Tiled 0.2.21 server environment (locked)
+      - name: Isolated Tiled 0.2.23 server environment (locked)
         run: |
           pixi install --locked -e tiled-server
-          "$PWD/.pixi/envs/tiled-server/bin/python" -I -c "import sys, tiled; sys.exit(tiled.__version__ != '0.2.21')"
+          "$PWD/.pixi/envs/tiled-server/bin/python" -I -c "import sys, tiled; sys.exit(tiled.__version__ != '0.2.23')"
       - name: Slow tests
         run: |
           mkdir -p "$RUNNER_TEMP/home"

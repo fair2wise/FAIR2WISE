@@ -19,9 +19,8 @@ from pathlib import Path
 import threading
 from typing import Any
 
-from app.modules.contracts.changes import ApprovalRecord, ChangePlan, ImportReceipt
-from app.modules.contracts.context import RequestContext
-
+from ...contracts.changes import ApprovalRecord, ChangePlan, ImportReceipt
+from ...contracts.context import RequestContext
 from ..ports import (
     CapabilityError,
     ContractError,

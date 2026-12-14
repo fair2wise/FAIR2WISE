@@ -94,7 +94,7 @@ class FakeImage:
         if entry == "python" and rest[:1] == [ic.PREFLIGHT[0]]:
             return self.preflight(args)
         if entry and entry.endswith("python"):
-            return done(out="0.2.21\n")
+            return done(out="0.2.23\n")
         if rest == ["--check"]:
             return done(out=json.dumps(self.plan(args)))
         # A refusal: the profile refuses everything the checks try.
@@ -138,13 +138,13 @@ class FakeImage:
 @pytest.mark.parametrize("variant", ic.VARIANTS)
 def test_image_checks_pass_for_a_correct_image(variant: str) -> None:
     fake = FakeImage(variant)
-    report = ic.Checker(variant, f"img:{variant}", commit=COMMIT, tiled_version="0.2.21", runner=fake).run_all()
+    report = ic.Checker(variant, f"img:{variant}", commit=COMMIT, tiled_version="0.2.23", runner=fake).run_all()
     assert report.passed, [r for r in report.results if not r.ok]
     names = {r.name for r in report.results}
     assert {"--check plan", "no private files (find)", "uid 10001", "user is 10001"} <= names
     assert any(n.startswith("exit 78: F2W_DEPLOYMENT_PROFILE") for n in names)
     if variant == "local":
-        assert "tiled 0.2.21 present" in names
+        assert "tiled 0.2.23 present" in names
     elif variant == "als-hub-dev":
         assert {"no tiled server (/opt/tiled absent)", "exit 78: central ALS F2W_TILED_URL",
                 "exit 78: public F2W_TILED_URL", "exit 78: managed-only F2W_TILED_PORT"} <= names
@@ -173,7 +173,7 @@ def test_als_hub_dev_runs_without_the_gateway_and_the_central_variants_with_it()
     assert "gateway" not in [s["name"] for s in hub.plan(["run", "img:als-hub-dev", "--check"])["services"]]
     for variant, override in (("als-hub-dev", {"gateway_service": True}), ("als-dev", {"gateway_service": False})):
         fake = FakeImage(variant, **override)
-        report = ic.Checker(variant, f"img:{variant}", commit=COMMIT, tiled_version="0.2.21", runner=fake).run_all()
+        report = ic.Checker(variant, f"img:{variant}", commit=COMMIT, tiled_version="0.2.23", runner=fake).run_all()
         assert "--check plan" in {r.name for r in report.results if not r.ok}, variant
 
 
@@ -192,7 +192,7 @@ def test_als_hub_dev_runs_without_the_gateway_and_the_central_variants_with_it()
 ])
 def test_image_checks_fail_on_a_bad_image(override: Dict[str, Any], failed: str) -> None:
     fake = FakeImage("als-dev", **override)
-    report = ic.Checker("als-dev", "img:als-dev", commit=COMMIT, tiled_version="0.2.21", runner=fake).run_all()
+    report = ic.Checker("als-dev", "img:als-dev", commit=COMMIT, tiled_version="0.2.23", runner=fake).run_all()
     assert not report.passed
     assert failed in {r.name for r in report.results if not r.ok}
     if override.get("refusal_code") == 124:
@@ -250,7 +250,7 @@ def test_manifest_records_commit_digests_locks_tiled_and_ui_tree(tmp_path: Path)
     assert m["variants"]["als-hub-dev"]["tiled_mode"] == "external" and m["variants"]["als-hub-dev"]["tiled_url"] is None
     assert m["variants"]["als-hub-dev"]["bundles_tiled_server"] is False
     assert {"pixi.toml", "pixi.lock", "ui/package-lock.json"} <= set(m["locks"])
-    assert m["tiled"]["wheel_sha256"] == "de34646b0d3463cad4849decdec71bb86b3fbb4679be6bd26da9d4665bdc21b5"
+    assert m["tiled"]["wheel_sha256"] == "449bcc3fd0ca8080f521e484798ac2b696d6e072b7817ea8aa1271cf4d53cb09"
     assert m["tiled"]["lock_records_pinned_hash"] is True
     assert m["frozen_ui_tree"]["pinned"] == rm.frozen_ui_pin(REPO)
     assert m["frozen_ui_tree"]["matches"] is (m["frozen_ui_tree"]["actual"] == m["frozen_ui_tree"]["pinned"])
@@ -682,10 +682,10 @@ def test_private_file_find_prunes_only_the_locked_third_party_environment() -> N
 
 def test_base_image_gpg_key_is_allowed_but_other_credential_names_are_not() -> None:
     fake = FakeImage("local", env=["GPG_KEY=ABC123"])
-    report = ic.Checker("local", "img:local", commit=COMMIT, tiled_version="0.2.21", runner=fake).run_all()
+    report = ic.Checker("local", "img:local", commit=COMMIT, tiled_version="0.2.23", runner=fake).run_all()
     assert next(r for r in report.results if r.name == "no credential names in the image environment").ok
     fake = FakeImage("local", env=["GPG_KEY=ABC123", "MP_API_KEY=x"])
-    report = ic.Checker("local", "img:local", commit=COMMIT, tiled_version="0.2.21", runner=fake).run_all()
+    report = ic.Checker("local", "img:local", commit=COMMIT, tiled_version="0.2.23", runner=fake).run_all()
     bad = next(r for r in report.results if r.name == "no credential names in the image environment")
     assert not bad.ok and "MP_API_KEY" in bad.detail and "GPG_KEY" not in bad.detail
 
