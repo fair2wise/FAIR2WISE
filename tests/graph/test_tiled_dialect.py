@@ -119,8 +119,16 @@ def test_links_are_read_with_the_servers_own_access_field():
     assert "accessTags" in s2.posts[-1]["query"]
 
 
+@pytest.mark.parametrize("version", ["0.2.21", "0.2.23", "0.2.30"])
+def test_the_local_profile_writes_to_any_tiled_in_its_range(version):
+    s = _Session(version=version)
+    _client(s).scan_links()
+    assert "accessTags" in s.posts[-1]["query"]
+
+
 @pytest.mark.parametrize("profile,version,shape,message", [
-    ("local", "0.2.18", "tags", "runs 0.2.18; F2W is configured for 0.2.23"),
+    ("local", "0.2.18", "tags", "runs 0.2.18; F2W is configured for >=0.2.21,<0.3"),
+    ("local", "0.3.0", "tags", "runs 0.3.0; F2W is configured for >=0.2.21,<0.3"),
     ("als-dev", "0.2.23", "tags", "runs 0.2.23; F2W is configured for 0.2.11.dev*"),
     ("als-dev", DEV_BUILD, "tags", "has the 'tags' graph schema; this profile requires 'blob'"),
     ("local", "0.2.23", "blob", "has the 'blob' graph schema; this profile requires 'tags'"),

@@ -761,7 +761,7 @@ class EmbeddedClient:
 
     def __init__(self, client: F2WClient, *, chat_model: object, graph_source: GraphSource,
                  graph_paths: Sequence[Path], state_dir: Path | None, session_id: str = "embedded",
-                 http_to_close: object = None) -> None:
+                 http_to_close: object = None, materials_project: bool = False) -> None:
         """Wrap ``client`` (use :func:`make_client` rather than calling this directly).
 
         ``http_to_close`` is an HTTP client the factory built; :meth:`close` closes it.
@@ -773,6 +773,7 @@ class EmbeddedClient:
         self._graph_paths = tuple(graph_paths)
         self._state_dir = state_dir
         self._session_id = session_id
+        self._materials_project = materials_project
 
     # -- introspection ------------------------------------------------------------------------
 
@@ -795,7 +796,8 @@ class EmbeddedClient:
         """A JSON-ready status summary (for a host's status endpoint); reads no file and calls no model.
 
         Keys: ``version``, ``graph_source``, ``graph_ids``, ``graph_paths``, ``model``, ``state_dir``,
-        ``paper_reading`` (whether PDFs can be acquired and read), ``tools`` (registered tool names).
+        ``paper_reading`` (whether PDFs can be acquired and read), ``materials_project`` (whether graph answers may
+        call the Materials Project), ``tools`` (registered tool names).
         """
         from importlib.metadata import PackageNotFoundError, version
 
@@ -815,6 +817,7 @@ class EmbeddedClient:
             "model": model_name(self._chat_model),
             "state_dir": str(self._state_dir) if self._state_dir is not None else None,
             "paper_reading": getattr(literature, "reader", None) is not None,
+            "materials_project": self._materials_project,
             "tools": sorted(spec.name for spec in self._client.application.registry.list()),
         }
 
@@ -1079,6 +1082,8 @@ def make_client(
     http_client: object = None,
     evidence: EvidenceSource | None = None,
     retrieval_backend: str = "lexical",
+    materials_project: bool = False,
+    materials_project_api_key: str | None = None,
 ) -> EmbeddedClient:
     """Build an :class:`EmbeddedClient` for a host agent (forge plan section 2).
 
@@ -1101,13 +1106,18 @@ def make_client(
             :meth:`EmbeddedClient.get_evidence` and :meth:`EmbeddedClient.evidence_bundle`.
         retrieval_backend: ``"lexical"`` (default; no embedding model) or ``"semantic"`` (needs ``[semantic]`` and
             downloads an embedding model on first use).
+        materials_project: Let knowledge-graph answers look up formulas and ``mp-`` ids in the Materials Project
+            (a network call per such question). Off by default; ``MP_API_KEY`` in the environment is never read
+            and never turns it on. Needs ``graph_source="json"`` and ``materials_project_api_key``.
+        materials_project_api_key: The Materials Project API key used when ``materials_project`` is true.
 
     Construction reads no ``.env`` file or environment variable, opens no socket and writes no file outside
     ``state_dir``.
 
     Raises:
         TypeError: ``chat_model`` has no ``invoke`` method.
-        ValueError: An unknown or unavailable ``graph_source``, or ``graph_paths`` inconsistent with it.
+        ValueError: An unknown or unavailable ``graph_source``, ``graph_paths`` inconsistent with it, or
+            ``materials_project`` without an API key or without a graph.
         FileNotFoundError: A ``graph_paths`` entry does not exist.
     """
     from .modules.embedded import (
@@ -1142,6 +1152,11 @@ def make_client(
             raise FileNotFoundError(f"graph_paths not found: {', '.join(missing)}")
     elif paths:
         raise ValueError("graph_paths is only used with graph_source='json'")
+    if materials_project:
+        if graph_source != "json":
+            raise ValueError("materials_project only applies to knowledge-graph answers (graph_source='json')")
+        if not (materials_project_api_key or "").strip():
+            raise ValueError("materials_project=True needs materials_project_api_key (the environment is not read)")
 
     state = Path(state_dir).expanduser() if state_dir is not None else None
     settings = DeploymentSettings(profile="local", writer_identity="f2w-embedded")
@@ -1160,7 +1175,9 @@ def make_client(
     if graph_source == "json":
         retrieval = SerializedRetrieval(LegacyRetrievalService(settings=RetrievalSettings(
             graph_files=tuple(str(p) for p in paths), graph_source="json", source_rag=False, live_tiled=False,
-            chat_client=LangChainChatClient(chat_model), retrieval_backend=retrieval_backend)))
+            chat_client=LangChainChatClient(chat_model), retrieval_backend=retrieval_backend,
+            materials_project=materials_project,
+            materials_project_api_key=materials_project_api_key if materials_project else None)))
     else:
         retrieval = NoGraphRetrieval()
     application = F2WApplication(settings=settings, retrieval=retrieval, chat_model=ThreadedChatModel(chat_model),
@@ -1169,7 +1186,8 @@ def make_client(
     client = F2WClient(application, owns_application=True,
                        graph_lookup=GraphLookup(paths) if graph_source == "json" else None)
     return EmbeddedClient(client, chat_model=chat_model, graph_source=graph_source, graph_paths=paths,
-                          state_dir=state, http_to_close=http if owns_http else None)
+                          state_dir=state, http_to_close=http if owns_http else None,
+                          materials_project=materials_project)
 
 
 def _paper_reader(state: Path, http: object, settings: object) -> PaperReader:

@@ -1,4 +1,5 @@
 """T20B: scripts/tiled_server.py operator facade."""
+import os
 import json
 import subprocess
 import sys
@@ -46,7 +47,7 @@ def test_cli_start_check_stop_keeps_data(tiled_base):
     assert code == 0, err
     started = json.loads(out)
     try:
-        assert started["capabilities"]["library_version"] == "0.2.23"
+        assert started["capabilities"]["library_version"] == (os.environ.get("F2W_TILED_EXPECTED_VERSION") or "0.2.23")
         assert json.loads(_cli("status", env=env)[1])["state"] == "running"
         code, out, err = _cli("check", env=env)
         assert code == 0, err

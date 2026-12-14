@@ -75,10 +75,11 @@ parser = [
 # Tiled Graph is reached over HTTP with the base dependencies. The `tiled` Python client
 # (lazy import in graph/backends/tiled_lookup.py) is not in pixi.lock: Tiled pins pydantic-settings<2.12
 # (ADR optional-dependencies decision 4), so the managed server runs in its own pixi environment.
-# The client version follows the runtime pin (PINNED_TILED_VERSION, app/modules/deployment/tiled_config.py;
-# 0.2.23 since forge task F0). Nothing in fair2wise itself needs pydantic-settings.
+# The client follows the runtime range (MINIMUM_TILED_VERSION..TILED_VERSION_CEILING,
+# app/modules/deployment/tiled_config.py): the ALS Computing Hub runs 0.2.21, the managed server and CI 0.2.23.
+# Nothing in fair2wise itself needs pydantic-settings.
 tiled = [
-  "tiled[client]==0.2.23",
+  "tiled[client]>=0.2.21,<0.3",
 ]
 # Paper figures (T09): source-text-first extraction reads the PDF text layer with pypdfium2.
 # OCR (rapidocr/onnxruntime) is an OPTIONAL fallback imported lazily; it is not in the lock and is

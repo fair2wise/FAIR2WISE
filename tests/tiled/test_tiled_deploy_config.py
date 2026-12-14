@@ -242,16 +242,18 @@ def test_exclusive_private_file_never_truncates_an_existing_key(tmp_path):
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
-def test_the_local_external_tiled_is_the_pinned_version_only(tmp_path):
+def test_the_local_external_tiled_is_in_the_supported_range_only(tmp_path):
     secret = tmp_path / "k"
     secret.write_text("abc123\n")
     secret.chmod(0o600)
     local = _env(F2W_DEPLOYMENT_PROFILE="local", F2W_TILED_MODE="external", F2W_TILED_URL="http://tiled:8000",
                  F2W_TILED_WRITER_SECRET_FILE=secret)
-    assert tc.load_tiled_settings({**local, "F2W_TILED_EXPECTED_VERSION": "0.2.23"}).external.expected_version == "0.2.23"
+    for accepted in ("0.2.21", "0.2.23", "0.2.24"):
+        settings = tc.load_tiled_settings({**local, "F2W_TILED_EXPECTED_VERSION": accepted})
+        assert settings.external.expected_version == accepted
     assert tc.load_tiled_settings(local).external.expected_version == "0.2.23", "the pin is the default"
-    for other in ("0.2.18", "0.2.19"):
-        with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.23"):
+    for other in ("0.2.18", "0.2.20", "0.3.0", "0.2.24rc1", "0.2.24.dev3"):
+        with pytest.raises(tc.TiledConfigError, match="pinned to >=0.2.21,<0.3"):
             tc.load_tiled_settings({**local, "F2W_TILED_EXPECTED_VERSION": other})
     with pytest.raises(tc.TiledConfigError, match="pinned to 0.2.11.dev"):
         tc.load_tiled_settings(_env(F2W_DEPLOYMENT_PROFILE="als-dev", F2W_TILED_EXPECTED_VERSION="0.2.18"))
@@ -265,6 +267,11 @@ def test_each_profile_has_its_own_tiled_build():
     assert not dev.accepts("0.2.11") and not dev.accepts("0.2.23") and not dev.accepts("0.2.18")
     assert tc.profile_build("als-prod").version is None and not tc.profile_build("als-prod").accepts("0.2.23")
     assert tc.profile_build("nope").version is None
+    local = tc.profile_build("local")
+    assert all(local.accepts(v) for v in ("0.2.21", "0.2.22", "0.2.23", "0.2.30", "0.2.23+local", "0.2.21.0"))
+    assert not any(local.accepts(v) for v in ("0.2.20", "0.2.18", "0.3", "0.3.0", "1.0.0", "0.2.24rc1",
+                                                "0.2.24.dev3", "", "junk"))
+    assert local.describe() == ">=0.2.21,<0.3" and dev.describe() == "0.2.11.dev*"
 
 
 def test_central_profiles_load_with_their_own_expectation(tmp_path):

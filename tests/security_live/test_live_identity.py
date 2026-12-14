@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+import os
 import httpx
 import pytest
 import requests
@@ -87,7 +88,7 @@ def test_admin_gets_every_capability_and_reader_is_chat_only(live_auth, http):
 def test_identity_carries_the_server_version_as_evidence(live_auth, http):
     identity = TiledWhoamiAdapter(live_auth.url, http).whoami(
         _cred(live_auth, access_token(live_auth, "admin")), now=utcnow())
-    assert identity.tiled_library_version == "0.2.23"
+    assert identity.tiled_library_version == (os.environ.get("F2W_TILED_EXPECTED_VERSION") or "0.2.23")
     assert identity.identity_ids == ("admin",) and identity.principal_type == "user"
 
 

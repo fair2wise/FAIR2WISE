@@ -36,7 +36,7 @@ from typing import Any
 
 from ..cli_output import output
 from ..deployment import tiled_capabilities as caps
-from ..deployment.tiled_config import TiledDeploymentError, load_tiled_settings
+from ..deployment.tiled_config import TiledDeploymentError, load_tiled_settings, profile_build
 
 FLAG_TO_ENV = {
     "profile": "F2W_DEPLOYMENT_PROFILE",
@@ -85,7 +85,8 @@ def run(argv: list[str] | None = None, environ: dict[str, str] | None = None) ->
             raise TiledDeploymentError(f"Managed Tiled is {status['state']}", code="target_unavailable",
                                        detail=status)
         report = caps.check_capabilities(status["url"], credential=lifecycle.writer_credential(settings.managed),
-                                         expected_version=settings.managed.expected_version)
+                                         expected_version=settings.managed.expected_version,
+                                         build=profile_build(settings.profile))
         return {"mode": "managed", "capabilities": report.to_dict()}
     if settings.managed is None:
         raise TiledDeploymentError(f"'{args.command}' manages a server; profile {settings.profile} is "

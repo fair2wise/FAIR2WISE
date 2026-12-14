@@ -92,7 +92,7 @@ class TiledMutationClient(TiledGraphClient):
         if not build.accepts(version):
             raise ContractError(ErrorCode.UNAVAILABLE,
                                 f"Tiled at {self.base_url} runs {version}; F2W is configured for "
-                                f"{build.version}{'*' if build.family else ''} (F2W_TILED_EXPECTED_VERSION)")
+                                f"{build.describe()} (F2W_TILED_EXPECTED_VERSION)")
         if build.family and version != build.measured:
             logger.warning("Tiled at %s reports %s, in the accepted family %s* (measured %s)", self.base_url, version,
                            build.version, build.measured)

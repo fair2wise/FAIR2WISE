@@ -476,6 +476,8 @@ class RetrievalAgent(Agent):
         tiled_uri: str | None = None,
         chat_client: krag.ChatClient | None = None,
         retrieval_backend: str | None = None,
+        materials_project: bool | None = None,
+        materials_project_api_key: str | None = None,
     ) -> None:
         """Configure graph paths, LLM backend, query caps, hybrid RAG, and live Tiled.
 
@@ -483,6 +485,9 @@ class RetrievalAgent(Agent):
         injects its own model through it, forge task F4; no CBORG or Ollama client is then built).
         ``retrieval_backend`` (``"lexical"``/``"semantic"``) overrides the process default for the graphs this agent
         loads.
+        ``materials_project`` switches the Materials Project lookup: ``None`` (default) keeps the process
+        behaviour (on when ``MP_API_KEY`` is set), ``False`` never calls it, ``True`` calls it with
+        ``materials_project_api_key`` (or ``MP_API_KEY`` when that is ``None``).
         """
         super().__init__()
         files = unique_graph_paths(list(graph_files or []))
@@ -497,6 +502,8 @@ class RetrievalAgent(Agent):
         self._model = model
         self._chat_client = chat_client
         self._retrieval_backend = retrieval_backend
+        self._materials_project = materials_project
+        self._materials_project_api_key = materials_project_api_key
         self._kg_query_hops = clamp_kg_query_hops(kg_query_hops)
         self._kg_query_max_nodes = clamp_kg_query_max_nodes(kg_query_max_nodes)
         self._kg: krag.KnowledgeGraph | None = None
@@ -1383,7 +1390,14 @@ class RetrievalAgent(Agent):
             }
         source_context = str(hybrid.get("source_context") or "")
         chunk_count = int(hybrid.get("chunk_count") or 0)
-        mp_pack = await loop.run_in_executor(None, lambda: lookup_materials_project(question))
+        if self._materials_project is False:
+            mp_pack: dict[str, Any] = {"triggered": False, "queries": [], "records": [], "context": "",
+                                       "skipped": "disabled"}
+        else:
+            mp_key = self._materials_project_api_key
+            mp_pack = await loop.run_in_executor(
+                None, lambda: lookup_materials_project(question) if mp_key is None
+                else lookup_materials_project(question, api_key=mp_key))
         self._last_mp_meta = {
             "triggered": bool(mp_pack.get("triggered")),
             "queries": list(mp_pack.get("queries") or []),

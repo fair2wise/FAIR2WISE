@@ -44,9 +44,11 @@ from .tiled_config import (
     PINNED_TILED_VERSION,
     AuthnSpec,
     ManagedTiledConfig,
+    TiledBuild,
     TiledConfigError,
     TiledDeploymentError,
     generate_api_key,
+    profile_build,
     read_secret_file,
     write_private_file,
 )
@@ -184,15 +186,19 @@ def _port_listening(host: str, port: int) -> bool:
         return sock.connect_ex((host, port)) == 0
 
 
-def probe_environment(tiled_python: Path, expected_version: str = PINNED_TILED_VERSION) -> dict[str, str]:
+def probe_environment(tiled_python: Path, expected_version: str = PINNED_TILED_VERSION,
+                      build: TiledBuild | None = None) -> dict[str, str]:
     """Check the isolated Tiled interpreter before launching anything.
+
+    The installed version must be ``expected_version`` or, when ``build`` is given, one ``build`` accepts (the
+    ``local``/``test`` range ``>=0.2.21,<0.3``).
 
     Returns:
         ``{"prefix", "version", "python"}`` of the Tiled environment.
 
     Raises:
         TiledEnvironmentError: Missing interpreter, the app's own environment, or tiled
-            missing / not ``expected_version``.
+            missing / not accepted.
     """
     import sys
 
@@ -212,9 +218,10 @@ def probe_environment(tiled_python: Path, expected_version: str = PINNED_TILED_V
         raise TiledEnvironmentError(
             f"Tiled must run in its own environment, not the app's ({prefix}); see optional-dependencies.md"
         )
-    if version != expected_version:
+    if version != expected_version and not (build is not None and build.accepts(version)):
+        wanted = build.describe() if build is not None else f"exactly {expected_version}"
         raise TiledEnvironmentError(
-            f"{path} has tiled {version}; F2W requires exactly {expected_version} (O-T1)",
+            f"{path} has tiled {version}; F2W requires {wanted} (O-T1)",
             code="unsupported_version",
             detail={"found": version, "expected": expected_version},
         )
@@ -286,11 +293,17 @@ def _prepare_secrets(cfg: ManagedTiledConfig) -> None:
         raise
 
 
+def _probe(cfg: ManagedTiledConfig) -> dict[str, str]:
+    """:func:`probe_environment` for ``cfg``: its expected version or any version its profile's range accepts."""
+    return probe_environment(cfg.tiled_python, cfg.expected_version, profile_build(cfg.profile))
+
+
 def _compile_access_tags(cfg: ManagedTiledConfig) -> None:
     """Compile ``cfg.authn.access_tags`` into the catalog's tag tables with the isolated Tiled interpreter."""
+    version = _probe(cfg)["version"]
     cfg.run_dir.mkdir(parents=True, exist_ok=True)
     cfg.access_tags_source.write_text(json.dumps(cast(AuthnSpec, cfg.authn).access_tags, indent=2), encoding="utf-8")
-    argv = [str(cfg.tiled_python), "-I", str(ENTRY_SCRIPT), "--expected-version", cfg.expected_version,
+    argv = [str(cfg.tiled_python), "-I", str(ENTRY_SCRIPT), "--expected-version", version,
             "--instance", "compile-tags", "--compile-tags", str(cfg.access_tags_source),
             "--catalog-db", str(cfg.catalog_path)]
     out = subprocess.run(argv, capture_output=True, text=True, timeout=120, cwd=str(cfg.run_dir),
@@ -364,7 +377,7 @@ def start_managed(
             f"Tiled data directory {cfg.data_dir} does not exist; mount persistent storage there "
             "(it is never created inside the image)"
         )
-    env_info = probe_environment(cfg.tiled_python, cfg.expected_version)
+    env_info = _probe(cfg)
     previous = _read_manifest(cfg.manifest_path)
     if previous and previous.get("state") in ("starting", "running"):
         if _owns(int(previous.get("pid") or 0), str(previous.get("nonce") or "")):
@@ -428,7 +441,7 @@ def _spawn(cfg: ManagedTiledConfig, port: int, env_info: dict[str, str], init_ca
     }
     _write_json(cfg.manifest_path, manifest)  # recorded before the process exists
     argv = [str(cfg.tiled_python), "-I", str(ENTRY_SCRIPT), "--config", str(cfg.server_config_path),
-            "--expected-version", cfg.expected_version, "--instance", nonce]
+            "--expected-version", env_info["version"], "--instance", nonce]
     if cfg.authn is None:
         argv += ["--api-key-file", str(cfg.effective_writer_secret_file)]
     else:
@@ -472,7 +485,7 @@ def wait_until_ready(server: ManagedServer, *, timeout: float = DEFAULT_READY_TI
                                     detail={"log_tail": _log_tail(server.log_path)})
         time.sleep(0.25)
     report = check_capabilities(server.url, expected_version=server.config.expected_version,
-                                credential=writer_credential(server.config), timeout=10.0)
+                                build=profile_build(server.config.profile), credential=writer_credential(server.config), timeout=10.0)
     server.capabilities = report
     manifest = _read_manifest(server.config.manifest_path) or {}
     if manifest.get("nonce") == server.nonce:
@@ -611,7 +624,7 @@ def upgrade_catalog(cfg: ManagedTiledConfig, *, timeout: float = 300.0) -> dict[
         raise TiledAlreadyRunning(f"Stop Tiled for {cfg.data_dir} before upgrading its catalog")
     if not cfg.catalog_path.exists():
         raise TiledConfigError(f"No catalog at {cfg.catalog_path}")
-    probe_environment(cfg.tiled_python, cfg.expected_version)
+    _probe(cfg)
     argv = [str(cfg.tiled_python), "-I", "-m", "tiled", "catalog", "upgrade-database",
             f"sqlite+aiosqlite:///{cfg.catalog_path}"]
     out = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, cwd=str(cfg.data_dir),

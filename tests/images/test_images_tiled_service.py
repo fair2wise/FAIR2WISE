@@ -112,7 +112,7 @@ def test_managed_tiled_starts_supervised_and_stops_on_sigterm_keeping_data(tmp_p
         key = (data / "secrets" / "writer.key").read_text(encoding="utf-8")
         manifest = json.loads((data / "run" / "manifest.json").read_text(encoding="utf-8"))
         assert manifest["state"] == "running" and manifest["port"] == port
-        assert manifest["tiled_version"] == "0.2.23" and manifest["owner"] == "f2w-local"
+        assert manifest["tiled_version"] == (os.environ.get("F2W_TILED_EXPECTED_VERSION") or "0.2.23") and manifest["owner"] == "f2w-local"
         assert key not in (tmp_path / "sup.err").read_text(encoding="utf-8")
 
         # The Tiled process dies: the wrapper exits 1 and the supervisor restarts it once.

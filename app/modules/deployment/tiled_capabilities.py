@@ -4,7 +4,7 @@ Implements checks C1-C4 and C6 of ``docs/adr/tiled-deployment.md`` section 3.4 a
 pinned ``tiled==0.2.23`` surface (0.2.18 observed in T20B, ``docs/adr/evidence/tiled/
 capabilities_0.2.18.md``; re-checked on 0.2.21 where noted below):
 
-* C1 ``GET /api/v1/`` -> ``library_version`` must equal the pin exactly.
+* C1 ``GET /api/v1/`` -> ``library_version`` must be accepted by the profile's build (its pin, family or range).
 * C2 ``POST /api/graphql {__typename}`` -> ``Query`` (the graph router is mounted only for
   a catalog-backed tree).
 * C3 introspection of ``Mutation``/``Query``/``UpdateEntityInput``/``UpdateLinkInput``:
@@ -343,7 +343,7 @@ def check_capabilities(
             )
         if not build.accepts(version):
             raise TiledUnsupportedVersion(
-                f"Tiled at {base} runs {version}; F2W requires {build.version}{'*' if build.family else ''}",
+                f"Tiled at {base} runs {version}; F2W requires {build.describe()}",
                 detail={"url": base, "found": version, "expected": build.version},
             )
         if build.family and version != build.measured:

@@ -14,7 +14,7 @@ pip install "fair2wise[agents] @ git+https://github.com/fair2wise/FAIR2WISE@v0.1
 * Python 3.12. The import name is `f2w`.
 * `[agents]` adds `langchain-core`, `langchain-openai` and `langgraph`. No other extra is needed for `make_client`.
   `[parser]` (Docling, pypdfium2) is needed only to read PDFs (`read_paper`, `read_section`). `[semantic]` is
-  needed only for `retrieval_backend="semantic"`. `[tiled]` pins the Tiled client at `tiled[client]==0.2.23`.
+  needed only for `retrieval_backend="semantic"`. `[tiled]` installs the Tiled client in the range `tiled[client]>=0.2.21,<0.3` (the ALS Computing Hub runs 0.2.21; CI and the managed server run 0.2.23).
 * `fair2wise[agents,tiled]` resolves alongside forge's stack: tiled 0.2.23, pydantic 2.14, pydantic-settings 2.11,
   langchain-core 1.8, langchain-openai 1.8, langgraph 1.2, openai 3.62, fastapi 0.165, numpy 2.5.
 
@@ -47,12 +47,15 @@ client = make_client(
     http_client=None,              # optional httpx.Client for OpenAlex/PDF lookups (tests: MockTransport)
     evidence=None,                 # optional candidate evidence source (evidence/quantities mappings)
     retrieval_backend="lexical",   # "lexical" (no embedding model) | "semantic" (needs [semantic])
+    materials_project=False,       # opt in to Materials Project lookups in graph answers (network)
+    materials_project_api_key=None,  # required when materials_project=True; MP_API_KEY is never read
 )  # -> EmbeddedClient
 agent = create_literature_agent(client=client, chat_model=chat_model)  # -> EmbeddedLiteratureAgent
 ```
 
 Errors at construction: `TypeError` (the model has no `invoke`), `ValueError` (unknown or unavailable
-`graph_source`, `graph_paths` without `"json"`, `"json"` without `graph_paths`), `FileNotFoundError` (a missing
+`graph_source`, `graph_paths` without `"json"`, `"json"` without `graph_paths`, `materials_project=True` without
+a key or without `"json"`), `FileNotFoundError` (a missing
 graph file). `create_literature_agent(client=..., chat_model=other)` raises `ValueError` when `other` is not the
 model the client was built with.
 
@@ -73,7 +76,7 @@ returns a `ToolResult` (section 5).
 | `client.query_knowledge(question, *, graphs=(), limit=10)` | `kg_query_knowledge` | Lexical node lookup without any model call (`data["hits"]`). |
 | `client.trace_provenance(record_id)` | `kg_trace_provenance` | An evidence id gives `data["kind"]="evidence"`; a graph node id gives `"graph_node"` with source papers, publications and statements. |
 | `agent.delegate(task, *, thread_id=None, tools=None)` (async: `adelegate`) | `f2w_delegate` | F2W's LangGraph agent plans with the host's model. `data`: `thread_id` (pass it back to continue), `answer`, `tool_calls` (tool and status, in order), `open_approvals`, `stopped`. `tools` narrows the tools offered. With `graph_source="none"` the agent is not offered `answer_from_knowledge`. |
-| `client.info()` | — | `version`, `graph_source`, `graph_ids`, `graph_paths`, `model`, `state_dir`, `paper_reading`, `tools`. Reads no file and calls no model (for a status endpoint). |
+| `client.info()` | — | `version`, `graph_source`, `graph_ids`, `graph_paths`, `model`, `state_dir`, `paper_reading`, `materials_project`, `tools`. Reads no file and calls no model (for a status endpoint). |
 | `client.disclose(result)` | — | The person-facing projection (private keys dropped, paths made opaque). Results are agent-private until disclosed. |
 | `client.close()` / `with make_client(...) as client:` | — | Closes the in-memory checkpointer and the HTTP client the factory built. |
 
@@ -129,9 +132,11 @@ warnings joined), `warnings`, `error_code`, `retryable`, `citations` (evidence i
 |---|---|
 | `KG_RAG_LLM_TIMEOUT` (default 120) | Timeout in seconds for one judge/leeway call. |
 | `KG_RAG_TOPK`, `KG_RAG_MAX_HOPS`, `KG_RAG_CTX_CHARS` and the other `KG_RAG_*` retrieval tunables | Retrieval breadth and context size. |
-| `MP_API_KEY` | When set, each graph answer also looks the question up in the Materials Project (a network call). Leave it unset in the host to avoid that. |
 | `F2W_TRACE_ENABLED`, `F2W_TRACE_DIR` | Opt-in run traces, written to `F2W_TRACE_DIR` (default `runs/traces` under the working directory). Off unless set. |
 | `F2W_RESOURCE_ROOT`, `FAIR2WISE_CONFIG` | Override the packaged resources and `config.yml`. |
+
+`MP_API_KEY` is not read on this path. The Materials Project lookup runs only when the host passes
+`materials_project=True` with `materials_project_api_key`; it is off by default.
 
 ## 7. Where this differs from the forge plan's section 2
 

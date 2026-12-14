@@ -16,6 +16,7 @@ writes), LOCAL-06 (a missing or revoked writer is a graph-operation error, never
 """
 from __future__ import annotations
 
+import os
 import pytest
 
 from live_apps import build_live_als
@@ -125,12 +126,14 @@ def test_revoked_writer_key_fails_graph_operations_and_leaves_chat(monkeypatch, 
     # The app is configured with this writer; its key is revoked while the app is running.
     als = build_live_als(monkeypatch, tmp_path, live_auth, writer=writer)
     reader = als.client("reader")
-    assert caps.check_capabilities(live_auth.url, credential=writer.key, require_writer_role="admin") \
+    assert caps.check_capabilities(live_auth.url, credential=writer.key, require_writer_role="admin",
+                                expected_version=(os.environ.get("F2W_TILED_EXPECTED_VERSION") or "0.2.23")) \
         .writer_principal == writer.uuid
     revoke_service_key(live_auth, writer)
 
     with pytest.raises(caps.TiledWriterUnauthorized) as exc:
-        caps.check_capabilities(live_auth.url, credential=writer.key, require_writer_role="admin")
+        caps.check_capabilities(live_auth.url, credential=writer.key, require_writer_role="admin",
+                                expected_version=(os.environ.get("F2W_TILED_EXPECTED_VERSION") or "0.2.23"))
     assert exc.value.code == "writer_unauthorized"
     snap = _snapshot(tmp_path, registry)
     before = entity_count(live_auth)

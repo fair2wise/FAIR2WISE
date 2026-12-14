@@ -75,7 +75,7 @@
     "F2W_TILED_URL": "the hub's Tiled base URL, a non-public service name or private address (never *.als.lbl.gov), for example http://tiled:8000",
     "F2W_TILED_WRITER_SECRET_FILE": "path of a regular file (mode 0600 or 0400, owned by uid 10001) holding the Tiled API key of the F2W service principal; never an environment value",
     "F2W_TILED_WRITER_IDENTITY": "name recorded as executed_as in receipts (default f2w-writer)",
-    "F2W_TILED_EXPECTED_VERSION": "Tiled library_version the server must report; this image defaults to 0.2.23 (the hub's Tiled) and refuses to write to any other",
+    "F2W_TILED_EXPECTED_VERSION": "Tiled library_version this image is configured for (default 0.2.23); the server may report any final release >=0.2.21,<0.3 (the hub runs 0.2.21), and anything else is refused",
     "F2W_METRICS_ENABLED": "set to 1 to export metrics (OTLP/HTTP, needs OTEL_EXPORTER_OTLP_ENDPOINT)",
     "F2W_OTEL_ENABLED": "set to 1 to export OpenTelemetry traces (OTLP/HTTP); off when unset",
     "OTEL_EXPORTER_OTLP_ENDPOINT": "collector base URL, for example http://jaeger-collector.observability.svc:4318; a non-public host is added to NO_PROXY by the supervisor",

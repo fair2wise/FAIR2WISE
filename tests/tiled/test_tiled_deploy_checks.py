@@ -236,6 +236,17 @@ def test_probe_environment_rejects_wrong_version_and_app_env(tmp_path):
         lc.probe_environment(Path(sys.executable))
 
 
+def test_probe_environment_accepts_the_profile_range(tmp_path):
+    local = tc.profile_build("local")
+    for version in ("0.2.21", "0.2.23", "0.2.24"):
+        assert lc.probe_environment(_fake_python(tmp_path, "/opt/tiled/venv", version), build=local)["version"] == version
+    for version in ("0.2.19", "0.3.0", "0.2.24rc1"):
+        with pytest.raises(lc.TiledEnvironmentError, match=">=0.2.21,<0.3"):
+            lc.probe_environment(_fake_python(tmp_path, "/opt/tiled/venv", version), build=local)
+    with pytest.raises(lc.TiledEnvironmentError, match="exactly 0.2.23"):  # no build: the exact pin
+        lc.probe_environment(_fake_python(tmp_path, "/opt/tiled/venv", "0.2.21"))
+
+
 def test_start_requires_existing_data_dir(tmp_path):
     cfg = tc.ManagedTiledConfig(profile="local", data_dir=tmp_path / "absent", tiled_python=Path(sys.executable))
     with pytest.raises(tc.TiledConfigError, match="does not exist"):

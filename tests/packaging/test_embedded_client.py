@@ -237,6 +237,41 @@ def test_query_knowledge_and_trace_provenance(graph, no_provider_clients):
         assert bare.trace_provenance("matkg:RSoXS").status is ToolStatus.EMPTY  # evidence sink only, no graph
 
 
+@pytest.fixture
+def mp_calls(monkeypatch):
+    """Record Materials Project lookups (``MP_API_KEY`` set in the environment) instead of calling the network."""
+    from app.modules.f2w_agent import retrieval_agent
+
+    calls: list[str | None] = []
+
+    def fake_lookup(question, *, limit=3, api_key=None):
+        calls.append(api_key)
+        return {"triggered": True, "queries": ["TiO2"], "records": [], "context": "", "skipped": None}
+
+    monkeypatch.setenv("MP_API_KEY", "from-the-environment")
+    monkeypatch.setattr(retrieval_agent, "lookup_materials_project", fake_lookup)
+    return calls
+
+
+def test_materials_project_is_off_by_default_even_with_mp_api_key_set(graph, no_provider_clients, mp_calls):
+    with public.make_client(RuleModel(), graph_source="json", graph_paths=[graph], http_client=_http()) as client:
+        assert client.info()["materials_project"] is False
+        assert client.answer_from_knowledge_sync("What does RSoXS probe in TiO2?").status is ToolStatus.OK
+    assert mp_calls == []
+
+
+def test_materials_project_runs_only_when_enabled_with_an_explicit_key(graph, no_provider_clients, mp_calls):
+    with public.make_client(RuleModel(), graph_source="json", graph_paths=[graph], http_client=_http(),
+                            materials_project=True, materials_project_api_key="host-key") as client:
+        assert client.info()["materials_project"] is True
+        assert client.answer_from_knowledge_sync("What does RSoXS probe in TiO2?").status is ToolStatus.OK
+    assert mp_calls == ["host-key"]
+    with pytest.raises(ValueError, match="materials_project_api_key"):
+        public.make_client(RuleModel(), graph_source="json", graph_paths=[graph], materials_project=True)
+    with pytest.raises(ValueError, match="graph_source='json'"):
+        public.make_client(RuleModel(), materials_project=True, materials_project_api_key="host-key")
+
+
 # ------------------------------------------------------------------------------------------- statuses
 
 

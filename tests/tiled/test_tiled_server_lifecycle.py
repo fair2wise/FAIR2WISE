@@ -28,7 +28,7 @@ def test_launch_health_and_capabilities(tiled_instance):
     inst = tiled_instance
     assert requests.get(f"{inst.url}/healthz", timeout=5).json() == {"status": "ready"}
     report = inst.server.capabilities
-    assert report.library_version == "0.2.23" and report.writer_principal == "single-user-api-key"
+    assert report.library_version == (os.environ.get("F2W_TILED_EXPECTED_VERSION") or "0.2.23") and report.writer_principal == "single-user-api-key"
     assert lc.managed_status(inst.config)["state"] == "running"
     # Runs in its own environment, own process group, with nothing ambient.
     assert os.getpgid(inst.server.pid) == inst.server.pid
@@ -158,4 +158,5 @@ def test_external_outage_never_starts_a_server(tiled_base, monkeypatch):
 def test_running_server_with_unexpected_version_is_rejected(tiled_session_instance):
     with pytest.raises(caps.TiledUnsupportedVersion) as err:
         caps.check_capabilities(tiled_session_instance.url, expected_version="0.2.19")
-    assert err.value.detail == {"url": tiled_session_instance.url, "found": "0.2.23", "expected": "0.2.19"}
+    found = os.environ.get("F2W_TILED_EXPECTED_VERSION") or "0.2.23"
+    assert err.value.detail == {"url": tiled_session_instance.url, "found": found, "expected": "0.2.19"}
