@@ -2920,6 +2920,11 @@ names.</p>
 <td><code>commands.doctor</code></td>
 <td>Check CBORG (one keyed call), OpenAlex, arXiv, Ollama and the library/state directories; prints one <code>name: state</code> line per check, never a key, host or path; <code>--json</code>, <code>--timeout</code>, <code>--only</code>, <code>--skip</code>; exit 0/1/2; see <a href="../standalone-install/#5-f2w-doctor-implemented">Standalone install</a></td>
 </tr>
+<tr>
+<td><code>f2w-fetch-kg</code></td>
+<td><code>commands.fetch_kg</code></td>
+<td>Download the bundled JSON knowledge graphs of a release (the wheel never ships <code>storage/kg</code>) into <code>--dest</code>, each verified against its git blob id at the tag; default <code>matkg_rsoxs_v4.json</code>, <code>--all</code>, <code>--list</code>, <code>--ref</code>; see <code>docs/public-api.md</code></td>
+</tr>
 </tbody>
 </table>
 <p>In the images the project is not pip-installed, so the same twelve commands are installed as launchers in
