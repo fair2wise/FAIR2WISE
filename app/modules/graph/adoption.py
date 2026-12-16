@@ -36,13 +36,12 @@ import shutil
 from typing import Any, Literal, cast
 import uuid
 
-from app.modules import json2kg
-from app.modules.f2w_agent.multi_kg import graph_id_for_path
-from app.modules.resources import resource_root
-from app.modules.schema.loading import closure_fingerprint
-from app.modules.schema.registry import DEFAULT_SCHEMA_ID, SchemaEntry, SchemaRegistry
-from app.modules.schema.validation import validate_graph
-
+from .. import json2kg
+from ..f2w_agent.multi_kg import graph_id_for_path
+from ..resources import resource_root
+from ..schema.loading import closure_fingerprint
+from ..schema.registry import DEFAULT_SCHEMA_ID, SchemaEntry, SchemaRegistry
+from ..schema.validation import validate_graph
 from .releases import (
     SNAPSHOT_FILES,
     ReleaseVerificationError,

@@ -18,8 +18,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from app.modules.contracts.changes import ImportReceipt
-
+from ...contracts.changes import ImportReceipt
 from ..ports import ContractError, ErrorCode
 
 logger = logging.getLogger(__name__)

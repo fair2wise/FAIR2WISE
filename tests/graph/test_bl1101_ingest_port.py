@@ -295,7 +295,8 @@ def test_no_bl1101_module_imports_a_transport() -> None:
         assert "urllib.request" not in imported, module.__name__
         if hit:
             found[module.__name__.rsplit(".", 1)[1]] = hit
-        if "app.modules.literature.legacy_download" in imported:
+        relative = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module and n.level > 0}
+        if "app.modules.literature.legacy_download" in imported or "literature.legacy_download" in relative:
             http_users.add(module.__name__.rsplit(".", 1)[1])
     assert found == {}
     assert http_users == {"fetch"}

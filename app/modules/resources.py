@@ -1,23 +1,26 @@
 """Resource-root discovery for schemas, vocabularies and ``config.yml`` (T04).
 
-Schema/vocabulary assets (``storage/schema/*.yaml``), ``config.yml`` and the
-data trees under ``storage/`` live outside the ``app/`` package and are not
-shipped as package data: copying them into the wheel would create a second,
-unreviewed copy of owner-governed scientific schemas (T22A/H3). They resolve
-from one explicit resource root instead:
+Schema/vocabulary assets (``storage/schema/**``), ``config.yml`` and the
+data trees under ``storage/`` live outside the ``app/`` package. The source tree
+keeps one copy of the owner-governed schemas (T22A/H3); the wheel build
+(``setup.py``, forge task F3) copies ``config.yml`` and ``storage/schema`` into
+``f2w/_resources``, byte for byte. The graphs (``storage/kg``) and corpora
+(``storage/terminology``) are never packaged. Resources resolve from one root:
 
-1. ``F2W_RESOURCE_ROOT`` when set (required for an installed wheel that needs
-   schemas or ``config.yml``);
+1. ``F2W_RESOURCE_ROOT`` when set (an operator-chosen tree, for example one
+   holding ``storage/kg`` as well);
 2. otherwise, in a checkout (``app/`` tree, including an editable install),
    the repository root, i.e. exactly the paths used before T04;
-3. otherwise (installed wheel, no root configured) ``None``: config lookups
-   fall back to their defaults, and resolving a missing asset raises
-   :class:`ResourceRootError` naming the variable.
+3. otherwise, in an installed wheel, the packaged ``f2w/_resources`` tree
+   (read through ``importlib.resources``; schemas and ``config.yml`` only);
+4. otherwise ``None``: config lookups fall back to their defaults, and
+   resolving a missing asset raises :class:`ResourceRootError` naming the variable.
 
 The root is read at call time, never at import.
 """
 from __future__ import annotations
 
+from importlib import resources as _importlib_resources
 import os
 from pathlib import Path
 
@@ -34,14 +37,26 @@ def is_checkout() -> bool:
     return _PACKAGE_DIR.name == "app"
 
 
+def packaged_resource_root() -> Path | None:
+    """The ``_resources`` tree shipped inside an installed wheel, or ``None`` (checkouts have none)."""
+    package = __name__.split(".", 1)[0]  # ``f2w`` when installed, ``app`` in a checkout
+    try:
+        candidate = _importlib_resources.files(package).joinpath("_resources")
+    except (ModuleNotFoundError, TypeError):  # not importable as a package (should not happen)
+        return None
+    if not candidate.is_dir():
+        return None
+    return Path(str(candidate))
+
+
 def resource_root() -> Path | None:
-    """Return the configured resource root, the checkout root, or ``None``."""
+    """Return the configured resource root, the checkout root, the packaged resources, or ``None``."""
     explicit = os.environ.get(RESOURCE_ROOT_VAR, "").strip()
     if explicit:
         return Path(explicit).expanduser().resolve()
     if is_checkout():
         return _PACKAGE_DIR.parent
-    return None
+    return packaged_resource_root()
 
 
 def resolve_resource(path: str | Path) -> Path:

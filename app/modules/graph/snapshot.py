@@ -40,13 +40,12 @@ import threading
 from typing import Any, Literal, cast
 import uuid
 
-from app.modules import json2kg
-from app.modules.contracts.changes import SnapshotManifest
-from app.modules.resources import resource_root
-from app.modules.schema.loading import closure_fingerprint, load_helper
-from app.modules.schema.registry import DEFAULT_SCHEMA_ID, SchemaEntry, SchemaRegistry
-from app.modules.schema.validation import validate_graph
-
+from .. import json2kg
+from ..contracts.changes import SnapshotManifest
+from ..resources import resource_root
+from ..schema.loading import closure_fingerprint, load_helper
+from ..schema.registry import DEFAULT_SCHEMA_ID, SchemaEntry, SchemaRegistry
+from ..schema.validation import validate_graph
 from .edit_journal import EditJournal, EditRecord, unreconciled
 from .edit_replay import ReplayResult, record_conflicts, replay_journal
 from .releases import (

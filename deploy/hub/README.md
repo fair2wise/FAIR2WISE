@@ -12,6 +12,9 @@ Written against the hub's `main` with Traefik on `127.0.0.1:8000` and the provid
 0.2.21 started from the hub's own `config/tiled/config.yml`, and the compose file was checked with
 `docker compose config`.
 
+The image accepts any final Tiled release from 0.2.21 up to, not including, 0.3 (F2W's own CI and managed server
+run 0.2.23), so the hub can upgrade Tiled within 0.2.x without a new F2W image.
+
 ## What you add to the hub compose
 
 `compose.f2w.yaml` has everything:

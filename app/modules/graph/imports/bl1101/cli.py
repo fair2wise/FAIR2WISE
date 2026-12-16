@@ -13,9 +13,8 @@ import subprocess
 import sys
 from typing import Any
 
-from app.modules import json2kg
-from app.modules.cli_output import output
-
+from .... import json2kg
+from ....cli_output import output
 from .common import LOGGER, sha256_bytes, sha256_file, utc_now
 from .fetch import fetch_url, git_sha, sync_repo
 from .parse_als import parse_als_contact_people, parse_als_page

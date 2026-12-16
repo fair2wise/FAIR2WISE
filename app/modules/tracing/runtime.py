@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 #: Used only when the project is not installed as a distribution (the images set ``PYTHONPATH=/app``).
-FALLBACK_VERSION = "0.1.0.dev0"
+FALLBACK_VERSION = "0.1.4"  # keep equal to pyproject [project].version (tests/packaging/test_embedded_client.py)
 TRACER_NAME = "app.modules.tracing"
 _TRACEPARENT = re.compile(r"^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$")
 _ZERO_TRACE = "0" * 32

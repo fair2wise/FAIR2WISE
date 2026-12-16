@@ -14,9 +14,8 @@ import subprocess
 from typing import Any
 
 # Re-exported (``X as X``): the legacy ``bl1101_ingest`` path exposes both so tests can fake the getter.
-from app.modules.literature.legacy_download import JSONFetchError as JSONFetchError
-from app.modules.literature.legacy_download import hardened_get_bytes as hardened_get_bytes
-
+from ....literature.legacy_download import JSONFetchError as JSONFetchError
+from ....literature.legacy_download import hardened_get_bytes as hardened_get_bytes
 from .common import LOGGER, sha256_bytes, utc_now
 from .paths import REPO_ROOT
 from .specs import USER_AGENT, RepoSpec

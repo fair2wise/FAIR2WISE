@@ -2,7 +2,7 @@
 
 Operator page: ``mkdocs/docs/observability.md``. Typical use::
 
-    from app.modules import tracing
+    from f2w.modules import tracing  # ``app.modules`` in a checkout
 
     tracing.init(process="api")                 # once per process; no-op unless F2W_OTEL_ENABLED
     with tracing.span("library.estimate", f2w_corpus="x") as s:

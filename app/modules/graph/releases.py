@@ -858,12 +858,12 @@ def check_schema_binding(repo: Path, manifest: KGManifest, validation_doc: Mappi
     ``schema_pending_review`` (a schema set such as 0.3.0 that binds only with explicit selection),
     ``schema_unselectable``, ``schema_user_unsupported`` (a user schema, not enabled for release binding), ``validation_mismatch`` (validation.json records another fingerprint or a failure).
     """
-    from app.modules.schema.loading import SchemaLoadError, closure_fingerprint  # lazy import
-    from app.modules.schema.registry import RegistryError, SchemaRegistry
+    from ..schema.loading import SchemaLoadError, closure_fingerprint  # lazy import
+    from ..schema.registry import RegistryError, SchemaRegistry
 
     block = manifest.schema_block
     if str(block.name).startswith("user/"):
-        from app.modules.graph.adoption import USER_SCHEMA_NOT_PUBLISHABLE
+        from .adoption import USER_SCHEMA_NOT_PUBLISHABLE
 
         raise ReleaseRefused("schema_user_unsupported", USER_SCHEMA_NOT_PUBLISHABLE)
     if not block.import_fingerprint:

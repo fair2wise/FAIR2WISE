@@ -24,9 +24,8 @@ from pathlib import Path
 import re
 from typing import Any
 
-from app.modules.graph.snapshot import SnapshotRequest, SnapshotResult, create_snapshot
-from app.modules.schema.registry import SchemaRegistry
-
+from ....schema.registry import SchemaRegistry
+from ...snapshot import SnapshotRequest, SnapshotResult, create_snapshot
 from .common import LOGGER, _rel_to_repo, sha256_file, utc_now
 from .paths import KG_DIR, MOTOR_STAGE_MAP_PATH, REPO_ROOT, TERMS_DIR
 from .specs import INGEST_VERSION, SCHEMA_VERSION, SNAPSHOT_RE

@@ -40,9 +40,8 @@ from urllib.parse import urlparse, urlunparse
 
 import requests
 
-from app.modules.contracts.json_types import JsonObject, JsonValue, Untyped
-from app.modules.f2w_agent.multi_kg import ScoredHit
-
+from ...contracts.json_types import JsonObject, JsonValue, Untyped
+from ...f2w_agent.multi_kg import ScoredHit
 from .tiled_client import GRAPHQL_PATH, graphql_endpoint_for
 
 LOGGER = logging.getLogger("tiled_graph")

@@ -21,10 +21,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from app.modules.contracts.context import RequestContext
-from app.modules.contracts.errors import CapabilityError, ContractError, ErrorCode
-from app.modules.contracts.ports import GraphCapabilities, GraphPort
-from app.modules.f2w_agent.multi_kg import MAX_KG_QUERY_HOPS
+from ..contracts.context import RequestContext
+from ..contracts.errors import CapabilityError, ContractError, ErrorCode
+from ..contracts.ports import GraphCapabilities, GraphPort
+from ..f2w_agent.multi_kg import MAX_KG_QUERY_HOPS
 
 __all__ = [
     "CapabilityError",

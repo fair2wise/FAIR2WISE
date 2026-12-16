@@ -25,7 +25,7 @@ had to move.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import threading
 from typing import TYPE_CHECKING, Any
 
@@ -47,6 +47,11 @@ class RetrievalSettings:
         source_rag: Source-document RAG default.
         live_tiled: Live Tiled lookup default.
         tiled_uri: Tiled URI for live lookup.
+        chat_client: Injected judge/leeway chat client (``kg_rag_api.ChatClient``); replaces ``backend``/``model``.
+        retrieval_backend: ``"lexical"`` or ``"semantic"`` for the loaded graphs; ``None`` keeps the process default.
+        materials_project: Materials Project lookup: ``None`` keeps the process default (on when ``MP_API_KEY`` is
+            set), ``False`` disables it, ``True`` enables it with ``materials_project_api_key``.
+        materials_project_api_key: Explicit Materials Project key (never logged).
     """
 
     graph_files: tuple[str, ...] = ()
@@ -58,6 +63,10 @@ class RetrievalSettings:
     source_rag: bool | None = None
     live_tiled: bool | None = None
     tiled_uri: str | None = None
+    chat_client: object | None = None
+    retrieval_backend: str | None = None
+    materials_project: bool | None = None
+    materials_project_api_key: str | None = field(default=None, repr=False)
 
 
 def build_retrieval_agent(settings: RetrievalSettings) -> RetrievalAgent:
@@ -73,6 +82,14 @@ def build_retrieval_agent(settings: RetrievalSettings) -> RetrievalAgent:
         "live_tiled": settings.live_tiled,
         "tiled_uri": settings.tiled_uri,
     }
+    if settings.chat_client is not None:
+        kwargs["chat_client"] = settings.chat_client
+    if settings.retrieval_backend is not None:
+        kwargs["retrieval_backend"] = settings.retrieval_backend
+    if settings.materials_project is not None:
+        kwargs["materials_project"] = settings.materials_project
+    if settings.materials_project_api_key is not None:
+        kwargs["materials_project_api_key"] = settings.materials_project_api_key
     if settings.kg_query_hops is not None:
         kwargs["kg_query_hops"] = settings.kg_query_hops
     if settings.kg_query_max_nodes is not None:

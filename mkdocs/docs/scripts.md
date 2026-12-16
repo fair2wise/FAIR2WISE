@@ -37,6 +37,7 @@ names.
 | `f2w-kg-adopt` | `commands.adopt_legacy_kg` | `adopt` (flat `matkg_*.json` to `<corpus>/v<N>/` releases; `--dry-run`, `--only`, `--code-commit`) and `descriptor` (candidate data-release descriptor from Git objects); no Git write, no network, no Tiled |
 | `f2w-library-backfill` | `commands.backfill_library_metadata` | Fill missing authors/abstracts (and with `--repair` junk titles, venue and year) in the library manifests from OpenAlex (DOI) and arXiv (id); dry run by default, `--apply`, `--limit`, `--delay`; see [Library tab](ui-library.md#backfill-authors-and-abstracts) |
 | `f2w-doctor` | `commands.doctor` | Check CBORG (one keyed call), OpenAlex, arXiv, Ollama and the library/state directories; prints one `name: state` line per check, never a key, host or path; `--json`, `--timeout`, `--only`, `--skip`; exit 0/1/2; see [Standalone install](standalone-install.md#5-f2w-doctor-implemented) |
+| `f2w-fetch-kg` | `commands.fetch_kg` | Download the bundled JSON knowledge graphs of a release (the wheel never ships `storage/kg`) into `--dest`, each verified against its git blob id at the tag; default `matkg_rsoxs_v4.json`, `--all`, `--list`, `--ref`; see `docs/public-api.md` |
 
 In the images the project is not pip-installed, so the same twelve commands are installed as launchers in
 `/usr/local/bin` at build time (`docker/entrypoint/install_console_scripts.py`, one launcher per

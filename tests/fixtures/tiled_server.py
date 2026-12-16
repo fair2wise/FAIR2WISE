@@ -1,4 +1,4 @@
-"""Disposable Tiled 0.2.21 test servers (T20B; ``docs/adr/tiled-deployment.md`` section 7).
+"""Disposable Tiled 0.2.23 test servers (T20B; ``docs/adr/tiled-deployment.md`` section 7).
 
 Each instance runs the same :func:`tiled_lifecycle.start_managed` path that ``:local`` uses,
 with the ``test`` profile:
@@ -42,14 +42,17 @@ import requests
 from app.modules.deployment import tiled_lifecycle as lifecycle
 from app.modules.deployment.tiled_config import (
     OWNER_TEST,
+    PINNED_TILED_VERSION,
     AuthnSpec,
     ManagedTiledConfig,
     validate_external_url,
 )
 
 ENV_VAR = "F2W_TILED_PYTHON"
+#: Run the suite against another supported Tiled (e.g. the hub's 0.2.21): the version in ``F2W_TILED_PYTHON``.
+VERSION_VAR = "F2W_TILED_EXPECTED_VERSION"
 SKIP_REASON = (
-    f"{ENV_VAR} is not set: Tiled server tests need an isolated tiled[server]==0.2.21 "
+    f"{ENV_VAR} is not set: Tiled server tests need an isolated tiled[server]==0.2.23 "
     "environment (never the app venv); see tests/fixtures/tiled_server.py"
 )
 SEED = 20260916
@@ -196,7 +199,8 @@ def start_tiled_instance(base: Path, *, auth: bool = False, seed: bool = True, p
         if access_tags:
             authn = AuthnSpec(users=("admin", "reader", "owner"), access_tags=access_tags)
     cfg = ManagedTiledConfig(profile="test", data_dir=root, tiled_python=interpreter, port=port,
-                             owner=OWNER_TEST, authn=authn)
+                             owner=OWNER_TEST, authn=authn,
+                             expected_version=os.environ.get(VERSION_VAR) or PINNED_TILED_VERSION)
     server = lifecycle.start_managed(cfg, ready_timeout=READY_TIMEOUT)
     instance = TiledTestInstance(server=server, base=base)
     _LIVE[server.nonce] = instance

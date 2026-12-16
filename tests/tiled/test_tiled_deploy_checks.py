@@ -27,10 +27,10 @@ QUERIES = ["entity", "entities", "link", "links", "namespaces"]
 
 
 class FakeTiled:
-    """Configurable imitation of the endpoints used by the checks (the 0.2.21 schema shape unless ``shape == "blob"``)."""
+    """Configurable imitation of the endpoints used by the checks (the 0.2.23 schema shape unless ``shape == "blob"``)."""
 
     def __init__(self):
-        self.version = "0.2.21"
+        self.version = "0.2.23"
         self.shape = "tags"
         self.graph = True
         self.mutations = list(MUTATIONS)
@@ -112,7 +112,7 @@ def fake():
 
 def test_capabilities_pass_and_are_read_only(fake):
     report = caps.check_capabilities(fake.url, credential="goodkey")
-    assert report.library_version == "0.2.21"
+    assert report.library_version == "0.2.23"
     assert report.writer_principal == "single-user-api-key"
     assert report.entity_properties_updatable is False and report.link_properties_updatable is False
     assert report.read_probe == "empty"
@@ -129,7 +129,7 @@ def test_unsupported_version_is_a_clear_error(fake):
     with pytest.raises(caps.TiledUnsupportedVersion) as err:
         caps.check_capabilities(fake.url)
     assert err.value.code == "unsupported_version"
-    assert "0.2.19" in str(err.value) and "0.2.21" in str(err.value)
+    assert "0.2.19" in str(err.value) and "0.2.23" in str(err.value)
 
 
 def test_missing_graph_and_missing_operation(fake):
@@ -194,13 +194,13 @@ def test_connect_external_accepts_the_dev_build_family_in_its_own_shape(fake, ca
     with pytest.raises(caps.TiledCapabilityMissing, match="requires 'blob'"):
         caps.check_capabilities(fake.url, build=build, credential="goodkey")
     fake.shape = "blob"
-    fake.version = "0.2.21"
+    fake.version = "0.2.23"
     with pytest.raises(caps.TiledUnsupportedVersion, match="F2W requires 0.2.11.dev"):
         caps.check_capabilities(fake.url, build=build)
 
 
 def test_als_prod_refuses_every_server_until_it_is_measured(fake):
-    for version, shape in (("0.2.21", "tags"), ("0.2.11.dev104+gb190747be", "blob")):
+    for version, shape in (("0.2.23", "tags"), ("0.2.11.dev104+gb190747be", "blob")):
         fake.version, fake.shape = version, shape
         with pytest.raises(caps.TiledUnsupportedVersion, match="has not been measured"):
             caps.check_capabilities(fake.url, build=tc.profile_build("als-prod"))
@@ -228,12 +228,23 @@ def test_probe_environment_rejects_wrong_version_and_app_env(tmp_path):
         lc.probe_environment(_fake_python(tmp_path, "/opt/tiled/venv", "0.2.19"))
     assert err.value.code == "unsupported_version"
     with pytest.raises(lc.TiledEnvironmentError, match="own environment"):
-        lc.probe_environment(_fake_python(tmp_path, sys.prefix, "0.2.21"))
+        lc.probe_environment(_fake_python(tmp_path, sys.prefix, "0.2.23"))
     with pytest.raises(lc.TiledEnvironmentError, match="does not exist"):
         lc.probe_environment(tmp_path / "missing-python")
     # The app interpreter itself has no tiled (pydantic-settings conflict keeps it out).
     with pytest.raises(lc.TiledEnvironmentError):
         lc.probe_environment(Path(sys.executable))
+
+
+def test_probe_environment_accepts_the_profile_range(tmp_path):
+    local = tc.profile_build("local")
+    for version in ("0.2.21", "0.2.23", "0.2.24"):
+        assert lc.probe_environment(_fake_python(tmp_path, "/opt/tiled/venv", version), build=local)["version"] == version
+    for version in ("0.2.19", "0.3.0", "0.2.24rc1"):
+        with pytest.raises(lc.TiledEnvironmentError, match=">=0.2.21,<0.3"):
+            lc.probe_environment(_fake_python(tmp_path, "/opt/tiled/venv", version), build=local)
+    with pytest.raises(lc.TiledEnvironmentError, match="exactly 0.2.23"):  # no build: the exact pin
+        lc.probe_environment(_fake_python(tmp_path, "/opt/tiled/venv", "0.2.21"))
 
 
 def test_start_requires_existing_data_dir(tmp_path):

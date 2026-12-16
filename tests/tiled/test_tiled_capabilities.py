@@ -6,13 +6,14 @@ Each test pins one observation. Moved from 0.2.18: ``accessBlob`` became ``acces
 If the pin changes, failures here show exactly which assumption moved.
 Skips with a reason unless ``F2W_TILED_PYTHON`` is set.
 """
+import os
 import pytest
 import requests
 from tiled_server import GraphQLFailed, tiled_python
 
 from app.modules.deployment import tiled_capabilities as caps
 
-pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.21)")
+pytestmark = pytest.mark.skipif(tiled_python() is None, reason="F2W_TILED_PYTHON is not set (needs tiled 0.2.23)")
 
 CREATE_ENTITY = "mutation($i: CreateEntityInput!) { createEntity(input: $i) { id isNodeBound properties createdAt } }"
 CREATE_LINK = "mutation($i: CreateLinkInput!) { createLink(input: $i) { id predicate properties accessTags } }"
@@ -125,7 +126,7 @@ def test_single_user_mode_has_no_whoami_and_anonymous_listing_leaks(tiled_sessio
     assert about == {"required": True, "providers": [], "links": None}
     assert requests.get(f"{inst.url}/api/v1/auth/whoami", headers=inst.headers(), timeout=5).status_code == 404
     sentinel = inst.seed_receipt["sentinel_id"]
-    # allow_anonymous_access: false blocks REST and single-entity reads, but 0.2.21's
+    # allow_anonymous_access: false blocks REST and single-entity reads, but 0.2.23's
     # entities/links listing applies only access-policy filters, never the caller's
     # read:metadata scope. With no access policy, anonymous listing returns everything.
     assert inst.graphql("query($i: ID!) { entity(id: $i) { id } }", {"i": sentinel}, credential=None) == {
@@ -179,7 +180,8 @@ def test_auth_variant_service_writer_key_and_revocation(tiled_auth_instance):
     issued = requests.post(f"{inst.url}/api/v1/auth/principal/{svc['uuid']}/apikey",
                            json={"expires_in": 600, "scopes": ["inherit"]}, headers=admin, timeout=5).json()
     key = issued["secret"]
-    report = caps.check_capabilities(inst.url, credential=key, require_writer_role="admin")
+    report = caps.check_capabilities(inst.url, credential=key, require_writer_role="admin",
+                                    expected_version=(os.environ.get("F2W_TILED_EXPECTED_VERSION") or "0.2.23"))
     assert report.writer_principal == svc["uuid"] and "admin" in report.writer_roles
     assert key not in str(report.to_dict())
     inst.graphql('mutation { createEntity(input: {entityType: "T", name: "by-service"}) { id } }', credential=key)
@@ -187,11 +189,12 @@ def test_auth_variant_service_writer_key_and_revocation(tiled_auth_instance):
                            params={"first_eight": issued["first_eight"]}, headers=admin, timeout=5)
     assert gone.status_code == 204
     with pytest.raises(caps.TiledWriterUnauthorized):
-        caps.check_capabilities(inst.url, credential=key)
+        caps.check_capabilities(inst.url, credential=key, expected_version=(os.environ.get("F2W_TILED_EXPECTED_VERSION") or "0.2.23"))
     # A non-admin writer fails the role requirement instead of silently writing.
     reader_token = inst.login("reader")["access_token"]
     with pytest.raises(caps.TiledWriterUnauthorized, match="lacks the 'admin' role"):
-        caps.check_capabilities(inst.url, credential=reader_token, scheme="Bearer", require_writer_role="admin")
+        caps.check_capabilities(inst.url, credential=reader_token, scheme="Bearer", require_writer_role="admin",
+                                expected_version=(os.environ.get("F2W_TILED_EXPECTED_VERSION") or "0.2.23"))
     with pytest.raises(GraphQLFailed):
         inst.graphql("{ entities { nodeId } }", credential=reader_token, scheme="Bearer")
 

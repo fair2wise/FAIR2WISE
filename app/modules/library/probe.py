@@ -111,8 +111,10 @@ def isolated_probe(path: str | Path, *, timeout: float = DEFAULT_TIMEOUT_SECONDS
     The child gets no credentials (minimal environment) and is killed at ``timeout``; a crash, a
     timeout or unparsable output is a status (``timeout`` / ``error``), never an exception.
     """
-    root = str(Path(__file__).resolve().parents[3])
-    cmd = [sys.executable, "-I", str(Path(__file__).resolve()), root, str(path), str(int(timeout))]
+    here = Path(__file__).resolve()
+    root = str(here.parents[3])
+    package = here.parents[2].name  # ``app`` in a checkout, ``f2w`` when installed
+    cmd = [sys.executable, "-I", str(here), root, str(path), str(int(timeout)), package]
     try:
         done = subprocess.run(cmd, capture_output=True, timeout=timeout, env=_child_env(), cwd=root,  # noqa: S603 - fixed argv list (own interpreter and script), no shell
                               stdin=subprocess.DEVNULL, check=False)
@@ -144,11 +146,19 @@ def _limit_resources(timeout: int) -> None:
 
 
 def _child_main(argv: list[str]) -> int:
-    """Child entry: ``probe.py <repo-root> <pdf> <timeout>``; prints one JSON object."""
+    """Child entry: ``probe.py <root> <pdf> <timeout> [<package>]``; prints one JSON object.
+
+    ``<root>`` is the directory holding the package (the checkout or site-packages) and ``<package>`` its
+    import name (``app`` or ``f2w``; default ``app``).
+    """
+    import importlib
+
     root, pdf, timeout = argv[1], argv[2], int(argv[3])
+    package = argv[4] if len(argv) > 4 else "app"
     sys.path.insert(0, root)
     _limit_resources(timeout)
-    from app.modules.library.probe import probe_pdf as run  # the package import, not this script's ``__main__``
+    # The package import, not this script's ``__main__``.
+    run = importlib.import_module(f"{package}.modules.library.probe").probe_pdf
 
     result = run(pdf)
     sys.stdout.write(json.dumps({"status": result.status, "title": result.title, "pages": result.pages,

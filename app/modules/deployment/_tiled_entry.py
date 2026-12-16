@@ -11,7 +11,7 @@ reads the key and authentication secrets from files, injects them into the parse
 configuration, and starts uvicorn without printing them.
 
 ``--compile-tags SRC --catalog-db PATH`` compiles access-tag definitions (JSON) into the catalog database
-``TagBasedAccessPolicy`` reads (Tiled 0.2.21 keeps tags in the catalog and has no CLI for this), then exits. It creates the
+``TagBasedAccessPolicy`` reads (Tiled 0.2.23 keeps tags in the catalog and has no CLI for this), then exits. It creates the
 tag tables of a catalog that does not exist yet; the server's own start-up initialisation then completes it.
 
 Exit codes: 3 = installed tiled is not the expected version; 4 = configuration rejected.

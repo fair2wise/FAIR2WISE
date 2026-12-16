@@ -329,7 +329,7 @@ rdflib = ">=7.6.0"
 python = "3.12.*"
 
 [feature.tiled-server.pypi-dependencies]
-tiled = { version = "==0.2.21", extras = ["server"] }
+tiled = { version = "==0.2.23", extras = ["server"] }
 
 [environments]
 dev = { features = ["dev", "quality", "docs"] }

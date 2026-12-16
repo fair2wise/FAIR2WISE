@@ -1,4 +1,4 @@
-"""Tiled graph write shapes (``accessTags`` 0.2.21, ``accessBlob`` 0.2.18 / the ALS dev build): payloads, tag validation,
+"""Tiled graph write shapes (``accessTags`` 0.2.23, ``accessBlob`` 0.2.18 / the ALS dev build): payloads, tag validation,
 schema detection, the per-profile version guard, error mapping and the blind cascade."""
 import logging
 
@@ -23,7 +23,7 @@ class _Resp:
 class _Session:
     """Records every request; answers the version probe, the schema probe and the mutations."""
 
-    def __init__(self, version="0.2.21", shape="tags", mutation=None):
+    def __init__(self, version="0.2.23", shape="tags", mutation=None):
         self.version, self.shape, self.mutation = version, shape, mutation
         self.posts, self.gets, self.schema_probes = [], [], 0
 
@@ -119,12 +119,20 @@ def test_links_are_read_with_the_servers_own_access_field():
     assert "accessTags" in s2.posts[-1]["query"]
 
 
+@pytest.mark.parametrize("version", ["0.2.21", "0.2.23", "0.2.30"])
+def test_the_local_profile_writes_to_any_tiled_in_its_range(version):
+    s = _Session(version=version)
+    _client(s).scan_links()
+    assert "accessTags" in s.posts[-1]["query"]
+
+
 @pytest.mark.parametrize("profile,version,shape,message", [
-    ("local", "0.2.18", "tags", "runs 0.2.18; F2W is configured for 0.2.21"),
-    ("als-dev", "0.2.21", "tags", "runs 0.2.21; F2W is configured for 0.2.11.dev*"),
+    ("local", "0.2.18", "tags", "runs 0.2.18; F2W is configured for >=0.2.21,<0.3"),
+    ("local", "0.3.0", "tags", "runs 0.3.0; F2W is configured for >=0.2.21,<0.3"),
+    ("als-dev", "0.2.23", "tags", "runs 0.2.23; F2W is configured for 0.2.11.dev*"),
     ("als-dev", DEV_BUILD, "tags", "has the 'tags' graph schema; this profile requires 'blob'"),
-    ("local", "0.2.21", "blob", "has the 'blob' graph schema; this profile requires 'tags'"),
-    ("als-prod", "0.2.21", "tags", "has not been measured"),
+    ("local", "0.2.23", "blob", "has the 'blob' graph schema; this profile requires 'tags'"),
+    ("als-prod", "0.2.23", "tags", "has not been measured"),
     ("als-prod", DEV_BUILD, "blob", "has not been measured"),
 ])
 def test_the_profile_guard_refuses_before_any_read_or_write(profile, version, shape, message):

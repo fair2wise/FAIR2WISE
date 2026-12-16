@@ -1,0 +1,7 @@
+# sdist contents beyond the packages (forge embedding task F3). setup.py copies these into the wheel as
+# f2w/_resources/; storage/kg (graphs) and storage/terminology (corpora) are data, never packaged.
+include setup.py
+include config.yml
+recursive-include storage/schema *.yaml *.md
+prune storage/kg
+prune storage/terminology

@@ -39,12 +39,11 @@ import logging
 from pathlib import Path
 from typing import Any, cast
 
-from app.modules.contracts.context import RequestContext
-from app.modules.security.authorization import DeploymentSettings, require_any
-
 from .. import edit_journal as ej
 from .. import identity_adapter as ida
 from .. import literature_writer as lw
+from ...contracts.context import RequestContext
+from ...security.authorization import DeploymentSettings, require_any
 from ..backends.tiled_mutations import TiledMutationClient
 from ..ports import ContractError, ErrorCode
 from .corpus_scope import ReleaseState, ScopeState, read_scope_state, scope_dir

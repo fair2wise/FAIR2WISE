@@ -114,7 +114,7 @@ def test_check_managed_reads_the_writer_credential_in_process_not_from_argv(monk
     monkeypatch.setattr(lifecycle, "managed_status", lambda cfg: {"state": "running", "url": "http://127.0.0.1:1"})
     monkeypatch.setattr(lifecycle, "writer_credential", lambda cfg: "writer-key-value")
     got = {}
-    monkeypatch.setattr(caps, "check_capabilities", lambda url, credential, expected_version: got.update(
+    monkeypatch.setattr(caps, "check_capabilities", lambda url, credential, expected_version, build: got.update(
         url=url, credential=credential, version=expected_version) or Report("managed"))
     out = cli.run(["check"], environ=managed_env)
     assert out == {"mode": "managed", "capabilities": {"library_version": "0.2.18", "tag": "managed"}}

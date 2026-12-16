@@ -98,7 +98,7 @@ def test_isolated_probe_runs_an_isolated_child_with_a_minimal_environment(monkey
     result = probe.isolated_probe(tmp_path / "a.pdf", timeout=7.9)
     assert result == probe.ProbeResult(status="ok", title="T", pages=2, meta_text="m", page_text="p")
     cmd, kw = seen["cmd"], seen["kw"]
-    assert cmd[0] == sys.executable and cmd[1] == "-I" and cmd[-3:] == [cmd[-3], str(tmp_path / "a.pdf"), "7"]
+    assert cmd[0] == sys.executable and cmd[1] == "-I" and cmd[-4:] == [cmd[-4], str(tmp_path / "a.pdf"), "7", "app"]
     assert kw["timeout"] == 7.9 and kw["stdin"] == subprocess.DEVNULL and kw["env"] == probe._child_env()
     assert "shell" not in kw and "sk-secret" not in " ".join(cmd) + json.dumps(kw["env"])
 

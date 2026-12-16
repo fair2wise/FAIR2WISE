@@ -1,0 +1,76 @@
+# Forge embedding task F2 (v0.1.4): the fair2wise wheel installed the way a consumer (forge) installs it.
+#
+# This is the one workflow that resolves dependencies from PyPI instead of the hash-locked pixi environments
+# (forge-merge-ci.yml installs only `pixi install --locked`, AUD-08): its purpose is to prove that
+# `pip install "fair2wise[agents]"` works in a clean Python 3.12 venv with no checkout on the path, exactly as forge
+# will run it. The smoke itself runs offline (every socket blocked; OpenAlex on a mock transport; a fake model).
+# Tests only: no publishing, no secrets, read-only token.
+name: package smoke
+
+on:
+  push:
+    branches: [ main, forge_agent ]
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ main, forge_merge ]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package-smoke:
+    # Forge embedding task F2 (v0.1.4): the wheel forge installs, tested the way forge uses it. Builds the sdist and the
+    # wheel from it (so MANIFEST.in and the setup.py resource copy are exercised), checks the wheel ships f2w/_resources
+    # and no storage/kg, installs fair2wise[agents] into a clean Python 3.12 venv (the runner's system Python; no
+    # checkout on the path) and runs tests/packaging/smoke_installed_client.py from /tmp with every socket blocked:
+    # import f2w.public, make_client with a fake LangChain model over the real retrieval path, search_literature,
+    # answer_from_knowledge_sync and one delegate. Only the pip installs reach the network.
+    name: Package smoke (clean-venv fair2wise[agents], offline smoke)
+    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with: { persist-credentials: false }
+      - name: On a release tag, the package version is the tag
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          echo "tag=$TAG pyproject=$version"
+          test "v$version" = "$TAG"
+      - name: Build the sdist and the wheel from it
+        run: |
+          python3 --version | grep -q "Python 3.12"
+          python3 -m venv /tmp/build-venv
+          /tmp/build-venv/bin/pip install --quiet build
+          /tmp/build-venv/bin/python -m build --outdir dist .
+          ls -l dist
+      - name: Wheel contents (resources in, graphs and the checkout name out)
+        run: |
+          /tmp/build-venv/bin/python - <<'PY'
+          import glob, zipfile
+          names = zipfile.ZipFile(glob.glob("dist/fair2wise-*.whl")[0]).namelist()
+          assert "f2w/_resources/config.yml" in names, "config.yml is not packaged"
+          assert "f2w/_resources/storage/schema/matkg_schema.yaml" in names, "storage/schema is not packaged"
+          assert not [n for n in names if "/storage/kg/" in n or "/storage/terminology/" in n], "data in the wheel"
+          assert not [n for n in names if n.startswith("app/")], "the checkout package name is in the wheel"
+          print(len(names), "files; resources present, no graph data")
+          PY
+      - name: Install fair2wise[agents] into a clean venv
+        run: |
+          python3 -m venv /tmp/smoke-venv
+          wheel="$(ls "$PWD"/dist/fair2wise-*.whl)"
+          /tmp/smoke-venv/bin/pip install --quiet "${wheel}[agents]"
+          /tmp/smoke-venv/bin/pip check
+      - name: Offline smoke from outside the checkout
+        run: |
+          cp tests/packaging/smoke_installed_client.py /tmp/smoke_installed_client.py
+          cd /tmp
+          env -i PATH=/usr/bin:/bin HOME=/tmp/smoke-home /tmp/smoke-venv/bin/python -I smoke_installed_client.py \
+            --workdir /tmp/smoke-work | tail -n 1

@@ -13,6 +13,6 @@ from __future__ import annotations
 
 import sys
 
-from app.modules.graph.backends import tiled_lookup as _tiled_lookup
+from .graph.backends import tiled_lookup as _tiled_lookup
 
 sys.modules[__name__] = _tiled_lookup

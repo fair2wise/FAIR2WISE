@@ -21,7 +21,7 @@ from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.modules.contracts.changes import SnapshotManifest
+from ..contracts.changes import SnapshotManifest
 
 MANIFEST_VERSION: Final = "1"
 ARTIFACT_TYPE: Final = "f2w.kg_snapshot"

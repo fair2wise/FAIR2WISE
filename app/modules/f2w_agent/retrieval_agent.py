@@ -474,8 +474,21 @@ class RetrievalAgent(Agent):
         source_rag: bool | None = None,
         live_tiled: bool | None = None,
         tiled_uri: str | None = None,
+        chat_client: krag.ChatClient | None = None,
+        retrieval_backend: str | None = None,
+        materials_project: bool | None = None,
+        materials_project_api_key: str | None = None,
     ) -> None:
-        """Configure graph paths, LLM backend, query caps, hybrid RAG, and live Tiled."""
+        """Configure graph paths, LLM backend, query caps, hybrid RAG, and live Tiled.
+
+        ``chat_client`` replaces the ``backend``/``model`` client for the judge and leeway calls (an embedding host
+        injects its own model through it, forge task F4; no CBORG or Ollama client is then built).
+        ``retrieval_backend`` (``"lexical"``/``"semantic"``) overrides the process default for the graphs this agent
+        loads.
+        ``materials_project`` switches the Materials Project lookup: ``None`` (default) keeps the process
+        behaviour (on when ``MP_API_KEY`` is set), ``False`` never calls it, ``True`` calls it with
+        ``materials_project_api_key`` (or ``MP_API_KEY`` when that is ``None``).
+        """
         super().__init__()
         files = unique_graph_paths(list(graph_files or []))
         if graph_file and graph_file not in files:
@@ -487,6 +500,10 @@ class RetrievalAgent(Agent):
         self._graph_source = graph_source
         self._backend = backend or krag.LLM_BACKEND
         self._model = model
+        self._chat_client = chat_client
+        self._retrieval_backend = retrieval_backend
+        self._materials_project = materials_project
+        self._materials_project_api_key = materials_project_api_key
         self._kg_query_hops = clamp_kg_query_hops(kg_query_hops)
         self._kg_query_max_nodes = clamp_kg_query_max_nodes(kg_query_max_nodes)
         self._kg: krag.KnowledgeGraph | None = None
@@ -505,7 +522,8 @@ class RetrievalAgent(Agent):
 
     def _build_kg(self) -> krag.KnowledgeGraph:
         """Build a KnowledgeGraph honoring the configured source (json/splash)."""
-        return krag.KnowledgeGraph(str(self._graph_file), graph_source=self._graph_source)
+        return krag.KnowledgeGraph(str(self._graph_file), graph_source=self._graph_source,
+                                   retrieval_backend=self._retrieval_backend)
 
     def _annotate_kg(
         self,
@@ -542,13 +560,15 @@ class RetrievalAgent(Agent):
         """Build the KG of *path*, or return the cached one when the file is unchanged (cache enabled only)."""
         cache = self._kg_cache
         if cache is None:
-            return krag.KnowledgeGraph(str(path), graph_source=self._graph_source)
+            return krag.KnowledgeGraph(str(path), graph_source=self._graph_source,
+                                       retrieval_backend=self._retrieval_backend)
         stat = Path(path).stat()
         key = (stat.st_mtime_ns, stat.st_size, self._graph_source)
         held = cache.get(path)
         if held is not None and held[0] == key:
             return held[1]
-        kg = krag.KnowledgeGraph(str(path), graph_source=self._graph_source)
+        kg = krag.KnowledgeGraph(str(path), graph_source=self._graph_source,
+                                 retrieval_backend=self._retrieval_backend)
         cache[path] = (key, kg)
         return kg
 
@@ -1370,7 +1390,14 @@ class RetrievalAgent(Agent):
             }
         source_context = str(hybrid.get("source_context") or "")
         chunk_count = int(hybrid.get("chunk_count") or 0)
-        mp_pack = await loop.run_in_executor(None, lambda: lookup_materials_project(question))
+        if self._materials_project is False:
+            mp_pack: dict[str, Any] = {"triggered": False, "queries": [], "records": [], "context": "",
+                                       "skipped": "disabled"}
+        else:
+            mp_key = self._materials_project_api_key
+            mp_pack = await loop.run_in_executor(
+                None, lambda: lookup_materials_project(question) if mp_key is None
+                else lookup_materials_project(question, api_key=mp_key))
         self._last_mp_meta = {
             "triggered": bool(mp_pack.get("triggered")),
             "queries": list(mp_pack.get("queries") or []),
@@ -1476,7 +1503,7 @@ class RetrievalAgent(Agent):
                 }
 
         try:
-            cli = krag.make_chat_client(backend=self._backend, model=self._model)
+            cli = self._chat_client or krag.make_chat_client(backend=self._backend, model=self._model)
             raw = await krag.call_llm(
                 cli,
                 krag.Conversation(JUDGE_SYSTEM).build(

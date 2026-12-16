@@ -41,14 +41,18 @@ import stat
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-#: Exact Tiled version F2W supports (O-T1). Compared as an exact string with
-#: ``about.library_version``.
-PINNED_TILED_VERSION = "0.2.21"
+#: The Tiled version F2W installs for its own managed server and tests against (O-T1).
+PINNED_TILED_VERSION = "0.2.23"
+#: The range of ``about.library_version`` an external Tiled on the ``local``/``test`` profiles may report: from
+#: :data:`MINIMUM_TILED_VERSION` (the ALS Computing Hub's 0.2.21) up to, not including, :data:`TILED_VERSION_CEILING`.
+#: Both ends run the same graph schema shape (``accessTags``), which is still introspected at connect.
+MINIMUM_TILED_VERSION = "0.2.21"
+TILED_VERSION_CEILING = "0.3"
 #: The pinned artifacts (PyPI). Moved from 0.2.18 to 0.2.21 (2026-12-01, owner decision: target the ALS Computing Hub's
-#: Tiled, which runs 0.2.21).
-PINNED_TILED_WHEEL = "tiled-0.2.21-py3-none-any.whl"
-PINNED_TILED_WHEEL_SHA256 = "de34646b0d3463cad4849decdec71bb86b3fbb4679be6bd26da9d4665bdc21b5"
-PINNED_TILED_SDIST_SHA256 = "ba36a7ce96391a10dfdeff08b0962bccf346ec515a20fe1df8b7ef983d12acaa"
+#: Tiled, which ran 0.2.21), then to 0.2.23 (2026-12-04, forge embedding task F0: the stack standardises on 0.2.23).
+PINNED_TILED_WHEEL = "tiled-0.2.23-py3-none-any.whl"
+PINNED_TILED_WHEEL_SHA256 = "449bcc3fd0ca8080f521e484798ac2b696d6e072b7817ea8aa1271cf4d53cb09"
+PINNED_TILED_SDIST_SHA256 = "4a3528de8d38b95540216c849c4af295b2fe0873ccc850d42e9d1c992578ce1b"
 
 PROFILES = ("local", "als-dev", "als-prod", "test")
 
@@ -58,10 +62,13 @@ class TiledBuild:
     """The Tiled build a deployment profile talks to (decision 2026-12-01; amendment to O-T1).
 
     Attributes:
-        version: The exact ``library_version`` (``0.2.21``), or the accepted family prefix when ``family`` is true.
+        version: The exact ``library_version`` (``0.2.23``), or the accepted family prefix when ``family`` is true.
             ``None`` means the profile's Tiled has not been measured: every connect and write refuses, while the
             application itself still starts (the refusal is at connect, never at configuration load).
         family: ``version`` is a prefix (a custom branch build whose git hash changes on every rebuild).
+        minimum: With ``below``, also accept any final release ``minimum <= v < below`` (pre-releases and
+            dev builds are refused).
+        below: The exclusive upper end of the accepted range.
         measured: The exact string measured on the server; logged when a reported version differs from it.
         shape: The graph schema shape the profile requires (``tags``: ``accessTags``; ``blob``: ``accessBlob``). The write
             shape itself is taken from the introspected schema; a server whose schema differs is refused.
@@ -71,21 +78,56 @@ class TiledBuild:
     family: bool = False
     measured: str | None = None
     shape: str | None = None
+    minimum: str | None = None
+    below: str | None = None
 
     def accepts(self, reported: str) -> bool:
-        """True when ``reported`` is this build's version (exact) or in its family (prefix)."""
+        """True when ``reported`` is this build's version (exact), in its family (prefix) or in its range."""
         if self.version is None:
             return False
-        return reported.startswith(self.version) if self.family else reported == self.version
+        if self.family:
+            return reported.startswith(self.version)
+        if reported == self.version:
+            return True
+        if self.minimum is None or self.below is None:
+            return False
+        release = _final_release(reported)
+        return release is not None and _release(self.minimum) <= release < _release(self.below)
+
+    def describe(self) -> str:
+        """The accepted versions in words, for error messages."""
+        if self.version is None:
+            return "nothing (the build is not measured)"
+        if self.family:
+            return f"{self.version}*"
+        if self.minimum is not None and self.below is not None:
+            return f">={self.minimum},<{self.below}"
+        return self.version
 
 
-#: Per profile. ``local`` and ``test`` (the managed server) and ``als-hub-dev`` (profile ``local``, external) expect
-#: Tiled 0.2.21. ``als-dev`` expects the measured custom build ``ghcr.io/als-computing/splash_tiled:inherited_access``
+def _release(text: str) -> tuple[int, ...]:
+    """``"0.2.21"`` -> ``(0, 2, 21)``; trailing zeros dropped so ``0.3`` equals ``0.3.0``."""
+    parts = [int(p) for p in text.split(".")]
+    while len(parts) > 1 and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts)
+
+
+def _final_release(reported: str) -> tuple[int, ...] | None:
+    """The release tuple of a final version (``0.2.24``, ``0.2.24+local``), or ``None`` for a pre-release/dev build."""
+    public = reported.split("+", 1)[0]
+    if not public or not all(p.isdigit() for p in public.split(".")):
+        return None
+    return _release(public)
+
+
+#: Per profile. ``local`` and ``test`` (the managed server) and ``als-hub-dev`` (profile ``local``, external) default
+#: to Tiled 0.2.23 and accept any final 0.2.x release from 0.2.21 (the hub's version) on. ``als-dev`` expects the measured custom build ``ghcr.io/als-computing/splash_tiled:inherited_access``
 #: (stock 0.2.18 plus an inherited tag policy; waiting for an upstream release), accepted by prefix. ``als-prod`` has not
 #: been probed and refuses until it is.
 PROFILE_TILED_BUILD: dict[str, TiledBuild] = {
-    "local": TiledBuild(PINNED_TILED_VERSION, shape="tags"),
-    "test": TiledBuild(PINNED_TILED_VERSION, shape="tags"),
+    "local": TiledBuild(PINNED_TILED_VERSION, shape="tags", minimum=MINIMUM_TILED_VERSION, below=TILED_VERSION_CEILING),
+    "test": TiledBuild(PINNED_TILED_VERSION, shape="tags", minimum=MINIMUM_TILED_VERSION, below=TILED_VERSION_CEILING),
     "als-dev": TiledBuild("0.2.11.dev", family=True, measured="0.2.11.dev104+gb190747be", shape="blob"),
     "als-prod": TiledBuild(None),
 }
@@ -192,7 +234,7 @@ class ManagedTiledConfig:
         tiled_python: Interpreter of the isolated Tiled environment.
         port: TCP port on ``host``; ``0`` picks a free ephemeral port at start.
         host: Always loopback.
-        expected_version: Must equal the profile's :data:`PROFILE_TILED_BUILD` entry.
+        expected_version: Must be accepted by the profile's :data:`PROFILE_TILED_BUILD` entry.
         writer_secret_file: Writer API key file; ``None`` uses ``secrets/writer.key``,
             generated at first provisioning.
         owner: ``f2w-local`` or ``f2w-test``; only ``f2w-test`` instances may be destroyed.
@@ -285,7 +327,7 @@ class ExternalTiledConfig:
     Attributes:
         profile: ``als-dev``, ``als-prod`` or ``test``.
         url: Normalized base URL (no trailing slash).
-        expected_version: Must equal the profile's :data:`PROFILE_TILED_BUILD` entry.
+        expected_version: Must be accepted by the profile's :data:`PROFILE_TILED_BUILD` entry.
         writer_secret_file: File holding the writer credential (runtime secret).
         writer_scheme: ``Apikey`` or ``Bearer``.
         ca_bundle: Optional CA bundle for TLS verification.
@@ -417,11 +459,10 @@ def validate_external_url(profile: str, url: str) -> str:
 def _require_expected(profile: str, version: str) -> None:
     """The configured expectation must be the profile's own (``""`` for a profile whose build is not measured)."""
     build = profile_build(profile)
-    if version != (build.version or ""):
-        want = build.version or "nothing (the build is not measured)"
+    if version != (build.version or "") and not build.accepts(version):
         raise TiledConfigError(
-            f"Tiled version for profile {profile} is pinned to {want} (O-T1); {version!r} is not supported. "
-            "Changing the pin needs a new H1 record."
+            f"Tiled version for profile {profile} is pinned to {build.describe()} (O-T1); {version!r} is not "
+            "supported. Changing the pin needs a new H1 record."
         )
 
 

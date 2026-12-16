@@ -40,19 +40,18 @@ from pathlib import Path
 import re
 from typing import Any, cast
 
-from app.modules.contracts.changes import ApprovalRecord, ChangePlan, ImportReceipt
-from app.modules.contracts.context import DeploymentProfile, RequestContext
-from app.modules.security.authorization import (
+from .. import edit_journal as ej
+from .. import identity_adapter as ida
+from .. import literature_writer as lw
+from ...contracts.changes import ApprovalRecord, ChangePlan, ImportReceipt
+from ...contracts.context import DeploymentProfile, RequestContext
+from ...security.authorization import (
     DeploymentSettings,
     require,
     target_in_deployment,
     verify_approval,
 )
-from app.modules.security.tiled_identity import normalize_tiled_target
-
-from .. import edit_journal as ej
-from .. import identity_adapter as ida
-from .. import literature_writer as lw
+from ...security.tiled_identity import normalize_tiled_target
 from ..backends.tiled_client import TiledCredentialRejected
 from ..backends.tiled_mutations import TiledMutationClient
 from ..identity_adapter import IdentityLedger, assign_edge_ids
@@ -149,8 +148,8 @@ def default_supported_schema_fingerprints(registry: Any = None) -> frozenset[str
     before T22C still imports. Excludes schema sets pending owner review (T22C): publishing a graph bound to
     one needs an explicit ``supported_schema_fingerprints`` from the caller.
     """
-    from app.modules.schema.loading import closure_fingerprint, pre_s4_fingerprint
-    from app.modules.schema.registry import SchemaRegistry
+    from ...schema.loading import closure_fingerprint, pre_s4_fingerprint
+    from ...schema.registry import SchemaRegistry
 
     registry = registry or SchemaRegistry.discover()
     usable = [e for e in registry if e.is_linkml and not e.known_broken and not e.pending_review]
