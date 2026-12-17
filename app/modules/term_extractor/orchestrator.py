@@ -270,11 +270,15 @@ class Orchestrator:
         self._bounded_context = None
         self.store = TermStore(output_file)
         self.services = services if services is not None else build_services(chebi_obo_path=chebi_obo_path)
+        merge_options: dict[str, Any] = {}  # only what is set: a legacy construction is unchanged
+        if merge_use_faiss is not None:
+            merge_options["use_faiss"] = merge_use_faiss
+        if merge_encoder is not None:
+            merge_options["encoder"] = merge_encoder
         self.merge_index = TermMergeIndex(
             model_name=merge_embed_model or None,
             top_k=merge_top_k,
-            use_faiss=merge_use_faiss,
-            **({"encoder": merge_encoder} if merge_encoder is not None else {}),
+            **merge_options,
         )
         logger.info("Building term merge index from %d existing names", len(self.store))
         try:
