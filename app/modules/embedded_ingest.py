@@ -54,7 +54,7 @@ import uuid
 
 from .agent_runtime.skills import Skill
 from .contracts.context import RequestContext
-from .contracts.errors import ContractError, ErrorCode
+from .contracts.errors import BudgetExhausted, ContractError, ErrorCode
 from .contracts.tools import CostClass, Effect, ToolResult, ToolSpec, ToolStatus
 
 logger = logging.getLogger(__name__)
@@ -94,10 +94,6 @@ DONE = ("ingested", "updated", "removed", "rebuilt", "merged")
 #: first DOI the PDF prints, unchecked.
 DOI_CHECKS = {"openalex": "openalex", "filename": "filename", "none": "pdf_text"}
 RETRYABLE_INTAKE = frozenset({"skipped:openalex_unreachable", "skipped:openalex_quota_paused"})
-
-
-class BudgetExhausted(RuntimeError):  # noqa: N818 - the public name forge raises from its model wrapper
-    """The model's spending cap is spent: raise it from the host's model and the ingest job pauses (resumable)."""
 
 
 _BUDGET_WORDS = ("quota", "budget", "daily", "credit", "insufficient", "spend", "cap reached", "billing")

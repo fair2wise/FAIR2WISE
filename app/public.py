@@ -65,6 +65,7 @@ import uuid
 
 from .modules.application import DelegatedOutcome, F2WApplication
 from .modules.contracts import RequestContext, ToolResult
+from .modules.contracts.errors import BudgetExhausted
 from .modules.contracts.json_types import JsonValue
 from .modules.embedded import contract_status, envelope
 from .modules.security.authorization import DeploymentSettings
@@ -98,15 +99,6 @@ __all__ = (
     "envelope",
     "make_client",
 )
-
-
-def __getattr__(name: str) -> object:
-    """``BudgetExhausted`` (raise it from the host's model when its spending cap is spent), imported on first use."""
-    if name == "BudgetExhausted":
-        from .modules.embedded_ingest import BudgetExhausted
-
-        return BudgetExhausted
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 #: The graph lookup :meth:`F2WClient.query_knowledge` and :meth:`F2WClient.trace_provenance` need.
