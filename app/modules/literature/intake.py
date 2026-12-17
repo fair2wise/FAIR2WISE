@@ -363,7 +363,8 @@ def prepare_local_pdf(
         text_extractor: First-pages text extractor (pluggable; pypdfium2 default).
         apply: Store bytes and record the alias. ``False`` writes nothing.
         force: Proceed although the store already holds these bytes.
-        verify: ``"openalex"`` (title check) or ``"filename"`` (offline).
+        verify: ``"openalex"`` (title check), ``"filename"`` (offline: the DOI is in the text and folds to the file
+            name) or ``"pdf_text"`` (offline, unchecked: the first DOI the PDF prints).
         doi: A caller-asserted DOI (waives the title check; recorded as such).
         max_bytes: Size limit (giant uploads are refused before hashing).
         allowed: Containment check returning the resolved path or raising
@@ -376,8 +377,8 @@ def prepare_local_pdf(
     """
     report = IntakeReport(source=str(path), status="ready")
     report.identity.asserted_doi = doi_only(doi)
-    if verify not in {"openalex", "filename"}:
-        raise ValueError(f"verify must be 'openalex' or 'filename', not {verify!r}")
+    if verify not in {"openalex", "filename", "pdf_text"}:
+        raise ValueError(f"verify must be 'openalex', 'filename' or 'pdf_text', not {verify!r}")
     try:
         path = allowed(Path(path)) if allowed is not None else Path(path)
     except ValueError as exc:
@@ -428,7 +429,14 @@ def prepare_local_pdf(
         if not candidates:
             report.status, report.detail = "skipped:no_doi", _detail("skipped:no_doi", [])
             return report
-        if verify == "filename":
+        if verify == "pdf_text":
+            # No check: the first DOI printed in the PDF (else in its name), taken as is. Offline, and wrong when a
+            # cited work's DOI comes first; the report says so.
+            tried = candidates[:1]
+            work, status = {"doi": tried[0], "metadata_source": "pdf_only"}, ""
+            verification = "unverified_pdf_text"
+            report.warnings.append("DOI taken from the PDF without a registry or file-name check")
+        elif verify == "filename":
             in_text = report.identity.pdf_doi_candidates + [
                 c for c in filename_doi_candidates(path.name) if doi_key(c) in text.lower()]
             # Two independent sources: the DOI must be in the text AND fold to the filename.

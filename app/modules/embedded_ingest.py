@@ -4,29 +4,31 @@ What this adds to :func:`f2w.public.make_client` (``ingest=True``):
 
 - **A writable graph under ``state_dir``** (B3). Each ingested paper keeps its own extracted-terms file
   (``state_dir/ingest/papers/<key>/terms.json``); the graph ``state_dir/ingest/graph/f2w_ingested.json`` (graph id
-  ``f2w_ingested``) is rebuilt from all of them and replaced atomically, so a reader sees the old graph or the new
-  one, never half of it (B10). A bundled graph passed in ``graph_paths`` is read alongside and never written.
+  ``f2w_ingested``) is built from all of them in one pass and replaced atomically, so a reader sees the old graph or
+  the new one, never half of it (B10). A bundled graph passed in ``graph_paths`` is read alongside and never written.
 - **One record per DOI** (B8). A paper's key is its DOI reduced by :func:`~.literature.legacy.doi_key` (the
   normalisation F2W shares with forge), or ``sha256:<hex>`` for a PDF without one. Re-ingesting a paper replaces
-  its terms file, so the graph holds one, updated, record. Every ingestion gets a ``provenance_id``, stamped on the
-  paper's publication entries in the graph and kept in ``state_dir/ingest/ledger.json``.
-- **Approval before any write** (B7). ``ingest_paper``, ``ingest_folder(dry_run=False)``, ``update_graph`` and
-  ``rebuild_graph`` only *plan*: they return ``awaiting_review`` with an ``approval_id`` and the estimate. Nothing
-  is extracted or written until the host calls :meth:`IngestService.approve`; :meth:`IngestService.reject` drops
-  the plan. The delegate tools (``ingest_propose_*``) are planning tools too, so a delegated turn can propose an
-  ingest but never run one.
-- **Jobs** (B5). An approved plan runs as a background job: ``job_status``, ``cancel_job`` and ``resume_job``.
-  Progress is checkpointed per paper in an :class:`~.literature.journal.IngestJournal`; a resumed job skips the
-  papers that finished. One job runs at a time per client; others queue.
-- **The cost up front** (B6). A plan carries an estimate of model calls and tokens computed from the PDFs' pages
-  and text; a job reports the calls and tokens used so far.
-- **Per-paper locks** (B10). Two jobs never extract the same paper at once.
+  its terms file, so the graph holds one, updated, record; :meth:`IngestService.plan_remove` takes it out again.
+  Every ingestion gets a ``provenance_id``, stamped on the paper's publication entries in the graph and kept in
+  ``state_dir/ingest/ledger.json``.
+- **Approval before any write** (B7). Every ``plan_*`` call only *plans*: it returns ``awaiting_review`` with an
+  ``approval_id`` and the estimate. Nothing is extracted, merged, removed or written until the host calls
+  :meth:`IngestService.approve`; :meth:`IngestService.reject` drops the plan. The delegate tools
+  (``ingest_propose_*``) are planning tools too, so a delegated turn can propose an ingest but never run one.
+- **Jobs that survive a restart** (B5). Plans and jobs live in ``state_dir/ingest/state.json``. An approved plan
+  runs as a background job; progress is checkpointed per paper in an :class:`~.literature.journal.IngestJournal`.
+  A job that was running when its process ended is listed as ``interrupted``; ``resume`` continues it under its
+  approval and skips the papers that finished. One job runs at a time per ``state_dir``; others queue.
+- **A budget** (B6). A plan carries an estimate of model calls and tokens computed from the PDFs, and an optional
+  ``max_model_calls`` the job never exceeds. When the limit is reached, or the host's model reports that its
+  spending cap is spent (:class:`BudgetExhausted`, HTTP 402, or a 429 about a quota), the job *pauses*: the paper
+  in progress is discarded, not failed, and ``resume`` continues it.
 - **The host's model only** (B2). Extraction is F2W's term extractor
   (:class:`~.term_extractor.orchestrator.Orchestrator`) built with the host's chat model: no CBORG or Ollama
-  client, no environment read for a provider, no SentenceTransformers download (a hashing encoder ranks merge
-  candidates), no Materials Project lookup and no GitHub fetch. Nothing here calls the legacy graph-link server
-  functions of ``graph.kg_update`` (B11).
-- **Trusted folders** (B9). ``ingest_folder`` reads only below the folders the host passed
+  client, no environment read or change (no ``OMP_NUM_THREADS``, no ``F2W_MERGE_*``), no SentenceTransformers
+  download (a hashing encoder ranks merge candidates), no FAISS, no Materials Project lookup and no GitHub fetch.
+  Nothing here calls the legacy graph-link server functions of ``graph.kg_update`` (B11).
+- **Trusted folders** (B9). ``plan_folder`` reads only below the folders the host passed
   (``make_client(ingest_folders=[...])``), with F2W's local intake rules (no symlinks out, no other roots).
 
 Importing this module has no side effects.
@@ -34,12 +36,14 @@ Importing this module has no side effects.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager, suppress
+from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime
 import hashlib
 import json
 import logging
+import os
 from pathlib import Path
 import re
 import shutil
@@ -74,10 +78,48 @@ PROMPT_OVERHEAD_CHARS = 3000
 REPLY_TOKENS = 600
 #: Pages with fewer words are skipped by the extractor (no model call).
 MIN_PAGE_WORDS = 20
+#: Merge: a model check costs about this many prompt characters besides the names (the merge prompt's rules).
+MERGE_PROMPT_CHARS = 2600
+MERGE_REPLY_TOKENS = 20
 
 APPROVAL_PENDING, APPROVAL_APPROVED, APPROVAL_REJECTED = "pending", "approved", "rejected"
-JOB_QUEUED, JOB_RUNNING, JOB_COMPLETED, JOB_CANCELLED, JOB_FAILED = (
-    "queued", "running", "completed", "cancelled", "failed")
+JOB_QUEUED, JOB_RUNNING, JOB_COMPLETED = "queued", "running", "completed"
+JOB_CANCELLED, JOB_FAILED, JOB_PAUSED, JOB_INTERRUPTED = "cancelled", "failed", "paused", "interrupted"
+#: States a job can be resumed from.
+RESUMABLE = frozenset({JOB_CANCELLED, JOB_FAILED, JOB_PAUSED, JOB_INTERRUPTED})
+DONE = ("ingested", "updated", "removed", "rebuilt", "merged")
+
+#: Folder intake: the DOI check. ``openalex`` resolves each candidate and checks its title against the PDF;
+#: ``filename`` (offline) needs the DOI in the text and folded into the file name; ``none`` (offline) takes the
+#: first DOI the PDF prints, unchecked.
+DOI_CHECKS = {"openalex": "openalex", "filename": "filename", "none": "pdf_text"}
+RETRYABLE_INTAKE = frozenset({"skipped:openalex_unreachable", "skipped:openalex_quota_paused"})
+
+
+class BudgetExhausted(RuntimeError):  # noqa: N818 - the public name forge raises from its model wrapper
+    """The model's spending cap is spent: raise it from the host's model and the ingest job pauses (resumable)."""
+
+
+_BUDGET_WORDS = ("quota", "budget", "daily", "credit", "insufficient", "spend", "cap reached", "billing")
+
+
+def is_budget_error(exc: BaseException, extra: Callable[[BaseException], bool] | None = None) -> bool:
+    """Whether a model-call failure means "out of budget" (pause the job) rather than a failed call.
+
+    :class:`BudgetExhausted`; whatever ``extra`` (the host's check) accepts; HTTP 402; HTTP 429 whose message is
+    about a quota, budget, credit or daily cap (a plain rate limit is not).
+    """
+    if isinstance(exc, BudgetExhausted):
+        return True
+    if extra is not None:
+        with suppress(Exception):
+            if extra(exc):
+                return True
+    status = getattr(exc, "status_code", None) or getattr(getattr(exc, "response", None), "status_code", None)
+    if status == 402:
+        return True
+    text = str(exc).lower()
+    return status == 429 and any(word in text for word in _BUDGET_WORDS)
 
 
 def hashing_encoder(texts: Sequence[str], *, dim: int = 512) -> Any:  # noqa: ANN401  # Any: numpy array
@@ -115,16 +157,109 @@ def _now() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat()
 
 
-def _write_json_atomic(path: Path, data: object) -> None:
+def _write_json_atomic(path: Path, data: object, *, indent: int | None = 2) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.write_text(json.dumps(data, indent=indent, ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)
+
+
+def _read_json(path: Path, default: Any) -> Any:  # noqa: ANN401  # Any: parsed JSON
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return default
+    except (OSError, ValueError):
+        logger.warning("%s unreadable; treated as empty", path.name)
+        return default
 
 
 def _sha256_file(path: Path) -> str:
     with path.open("rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _norm(term: str) -> str:
+    """The term store's key of a term (``TermStore.normalize``)."""
+    return str(term or "").strip().lower()
+
+
+# ---------------------------------------------------------------------------------------------
+# Process-wide coordination: one state file, one running job and one live view per state_dir
+# ---------------------------------------------------------------------------------------------
+
+_REGISTRY = threading.Lock()
+_STATE_LOCKS: dict[str, threading.RLock] = {}
+_RUN_LOCKS: dict[str, threading.Lock] = {}
+_PAPER_LOCKS: dict[str, threading.Lock] = {}
+_GRAPH_LOCKS: dict[str, threading.Lock] = {}
+_LIVE: dict[str, _Runtime] = {}
+
+
+def _shared(table: dict[str, Any], key: str, make: Callable[[], Any]) -> Any:  # noqa: ANN401  # Any: a lock
+    with _REGISTRY:
+        if key not in table:
+            table[key] = make()
+        return table[key]
+
+
+class _StateFile:
+    """``state.json``: plans and jobs, read and changed under a process lock and a file lock (other processes)."""
+
+    def __init__(self, root: Path) -> None:
+        self.path = root / "state.json"
+        self._lock_path = root / ".state.lock"
+        self._lock: threading.RLock = _shared(_STATE_LOCKS, str(root.resolve()), threading.RLock)
+        self._depth = threading.local()
+
+    @contextmanager
+    def _locked(self) -> Iterator[None]:
+        with self._lock:
+            depth = getattr(self._depth, "n", 0)
+            self._depth.n = depth + 1
+            handle = None
+            try:
+                if depth == 0:
+                    self._lock_path.parent.mkdir(parents=True, exist_ok=True)
+                    handle = self._lock_path.open("a")
+                    with suppress(ImportError):
+                        import fcntl
+
+                        fcntl.flock(handle, fcntl.LOCK_EX)
+                yield
+            finally:
+                self._depth.n = depth
+                if handle is not None:
+                    handle.close()  # closing releases the file lock
+
+    def read(self) -> dict[str, Any]:
+        """A snapshot of the state."""
+        with self._locked():
+            data = _read_json(self.path, {})
+        data = data if isinstance(data, dict) else {}
+        data.setdefault("plans", {})
+        data.setdefault("jobs", {})
+        return data
+
+    @contextmanager
+    def edit(self) -> Iterator[dict[str, Any]]:
+        """Read, change in place, write back atomically."""
+        with self._locked():
+            data = self.read()
+            yield data
+            _write_json_atomic(self.path, data, indent=None)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -149,12 +284,19 @@ class PlannedPaper:
     status: str = "ready"
     detail: str = ""
     already_ingested: bool = False
+    retryable: bool = False
 
     def view(self) -> dict[str, Any]:
         """JSON-safe form for the host (the file name, never the local path)."""
         data = asdict(self)
         data.pop("path")
         return data
+
+    @classmethod
+    def load(cls, data: Mapping[str, Any]) -> PlannedPaper:
+        """From the stored form (unknown fields ignored)."""
+        names = {f.name for f in fields(cls)}
+        return cls(**{k: v for k, v in data.items() if k in names})
 
 
 def estimate(papers: Sequence[PlannedPaper], schema_chars: int) -> dict[str, Any]:
@@ -198,86 +340,139 @@ class Plan:
     created_at: str
     state: str = APPROVAL_PENDING
     decided_by: str = ""
+    decided_at: str = ""
     reason: str = ""
     job_id: str | None = None
+    max_model_calls: int | None = None
+    options: dict[str, Any] = field(default_factory=dict)
 
     def view(self) -> dict[str, Any]:
         """JSON-safe form."""
         return {"approval_id": self.approval_id, "kind": self.kind, "state": self.state,
-                "created_at": self.created_at, "estimate": self.estimate, "job_id": self.job_id,
-                "reason": self.reason, "papers": [p.view() for p in self.papers]}
+                "created_at": self.created_at, "decided_at": self.decided_at, "estimate": self.estimate,
+                "max_model_calls": self.max_model_calls, "job_id": self.job_id, "reason": self.reason,
+                "options": dict(self.options), "papers": [p.view() for p in self.papers]}
+
+    def dump(self) -> dict[str, Any]:
+        """The stored form (with local paths, which never leave ``state_dir``)."""
+        data = asdict(self)
+        data["papers"] = [asdict(p) for p in self.papers]
+        return data
+
+    @classmethod
+    def load(cls, data: Mapping[str, Any]) -> Plan:
+        """From the stored form."""
+        names = {f.name for f in fields(cls)}
+        values = {k: v for k, v in data.items() if k in names}
+        values["papers"] = [PlannedPaper.load(p) for p in data.get("papers") or []]
+        return cls(**values)
 
 
 class CallCounter:
-    """Model calls and token usage of one job (thread-safe)."""
+    """Model calls, failures and token usage of one job (thread-safe); a call is counted when it is attempted."""
 
-    def __init__(self) -> None:
+    def __init__(self, used: Mapping[str, Any] | None = None) -> None:
+        used = used or {}
         self._lock = threading.Lock()
-        self.calls = 0
-        self.prompt_tokens = 0
-        self.completion_tokens = 0
+        self.calls = int(used.get("model_calls") or 0)
+        self.errors = int(used.get("model_errors") or 0)
+        self.prompt_tokens = int(used.get("prompt_tokens") or 0)
+        self.completion_tokens = int(used.get("completion_tokens") or 0)
+        self.last_error = ""
 
-    def add(self, reply: object) -> None:
-        """Count one call; read the reply's ``usage_metadata`` when the model reports it."""
+    def reserve(self, limit: int | None) -> bool:
+        """Count one call about to be made; ``False`` (nothing counted) when ``limit`` calls were made already."""
+        with self._lock:
+            if limit is not None and self.calls >= limit:
+                return False
+            self.calls += 1
+            return True
+
+    def usage(self, reply: object) -> None:
+        """Add the reply's ``usage_metadata`` when the model reports it."""
         usage = getattr(reply, "usage_metadata", None) or {}
         with self._lock:
-            self.calls += 1
             self.prompt_tokens += int(usage.get("input_tokens") or 0)
             self.completion_tokens += int(usage.get("output_tokens") or 0)
+
+    def error(self, exc: BaseException) -> None:
+        """Count one failed call."""
+        with self._lock:
+            self.errors += 1
+            self.last_error = f"{type(exc).__name__}: {str(exc)[:200]}"
 
     def view(self) -> dict[str, int]:
         """The counts so far."""
         with self._lock:
-            return {"model_calls": self.calls, "prompt_tokens": self.prompt_tokens,
+            return {"model_calls": self.calls, "model_errors": self.errors, "prompt_tokens": self.prompt_tokens,
                     "completion_tokens": self.completion_tokens}
 
 
-class CountingModel:
-    """The host's chat model with every ``invoke`` counted; ``bind_tools`` keeps counting."""
+@dataclass
+class _Runtime:
+    """What only the process running a job holds: its thread, stop signals and live counters."""
 
-    def __init__(self, inner: object, counter: CallCounter) -> None:
+    job_id: str
+    counter: CallCounter
+    max_calls: int | None = None
+    budget_check: Callable[[BaseException], bool] | None = None
+    cancel: threading.Event = field(default_factory=threading.Event)
+    closing: threading.Event = field(default_factory=threading.Event)
+    pause_reason: str = ""
+    thread: threading.Thread | None = None
+    page: dict[str, Any] = field(default_factory=dict)
+    _lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def pause(self, reason: str) -> None:
+        with self._lock:
+            if not self.pause_reason:
+                self.pause_reason = reason
+                logger.info("ingest job %s pausing: %s", self.job_id[-8:], reason)
+
+    def stopping(self) -> bool:
+        """Whether no further model call should be made."""
+        return self.cancel.is_set() or self.closing.is_set() or bool(self.pause_reason)
+
+
+class CountingModel:
+    """The host's chat model with every call counted and the job's budget enforced; ``bind_tools`` keeps both."""
+
+    def __init__(self, inner: object, runtime: _Runtime) -> None:
         self._inner = inner
-        self._counter = counter
+        self._runtime = runtime
 
     def bind_tools(self, tools: object, **kwargs: Any) -> CountingModel:  # noqa: ANN401  # Any: LangChain kwargs
         """Bind tools on the wrapped model and keep counting."""
-        return CountingModel(self._inner.bind_tools(tools, **kwargs), self._counter)  # type: ignore[attr-defined]
+        return CountingModel(self._inner.bind_tools(tools, **kwargs), self._runtime)  # type: ignore[attr-defined]
 
     def invoke(self, value: object, config: object = None, **kwargs: Any) -> Any:  # noqa: ANN401  # Any: LangChain message
-        """Call the wrapped model and count the call."""
-        reply = self._inner.invoke(value, config, **kwargs)  # type: ignore[attr-defined]
-        self._counter.add(reply)
+        """Call the wrapped model, unless the job is out of budget (then :class:`BudgetExhausted`)."""
+        rt = self._runtime
+        if rt.pause_reason:
+            raise BudgetExhausted(rt.pause_reason)
+        if not rt.counter.reserve(rt.max_calls):
+            rt.pause(f"max_model_calls reached ({rt.max_calls})")
+            raise BudgetExhausted(rt.pause_reason)
+        try:
+            reply = self._inner.invoke(value, config, **kwargs)  # type: ignore[attr-defined]
+        except Exception as exc:
+            if is_budget_error(exc, rt.budget_check):
+                rt.pause(f"the model's budget is spent ({type(exc).__name__}: {str(exc)[:160]})")
+            else:
+                rt.counter.error(exc)
+            raise
+        rt.counter.usage(reply)
         return reply
 
     def __getattr__(self, name: str) -> Any:  # noqa: ANN401  # Any: whatever the wrapped model holds
         return getattr(self._inner, name)
 
 
-@dataclass
-class Job:
-    """One run of an approved plan."""
-
-    job_id: str
-    plan: Plan
-    state: str = JOB_QUEUED
-    counter: CallCounter = field(default_factory=CallCounter)
-    cancel: threading.Event = field(default_factory=threading.Event)
-    verdicts: list[dict[str, Any]] = field(default_factory=list)
-    current: str = ""
-    error: str = ""
-    started_at: str = ""
-    finished_at: str = ""
-    runs: int = 0
-    thread: threading.Thread | None = None
-
-    def view(self) -> dict[str, Any]:
-        """Progress for the host (B5/B6)."""
-        done = [v for v in self.verdicts if v.get("status") in ("ingested", "updated", "rebuilt")]
-        return {"job_id": self.job_id, "approval_id": self.plan.approval_id, "kind": self.plan.kind,
-                "state": self.state, "papers_total": len(self.plan.papers), "papers_done": len(done),
-                "current": self.current, "used": self.counter.view(), "estimate": self.plan.estimate,
-                "verdicts": list(self.verdicts), "error": self.error, "started_at": self.started_at,
-                "finished_at": self.finished_at, "runs": self.runs}
+def _new_job(job_id: str, plan: Plan) -> dict[str, Any]:
+    return {"job_id": job_id, "approval_id": plan.approval_id, "kind": plan.kind, "state": JOB_QUEUED,
+            "max_model_calls": plan.max_model_calls, "used": CallCounter().view(), "verdicts": [], "current": "",
+            "error": "", "pause_reason": "", "started_at": "", "finished_at": "", "runs": 0, "pid": os.getpid(),
+            "journal_key": "", "graph": {}}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -286,44 +481,64 @@ class Job:
 
 
 class IngestService:
-    """Plans, approvals, jobs and the writable graph of one embedded client.
+    """Plans, approvals, jobs and the writable graph of one ``state_dir``.
+
+    Several services (clients) over the same ``state_dir`` in one process share its jobs; across processes the
+    journal's lease lets one job run at a time.
 
     Args:
         state_dir: The client's ``state_dir``; everything is written under ``state_dir/ingest``.
         chat_model: The host's LangChain chat model (``bind_tools`` needed by the page agent).
-        papers: The client's paper services (store, index, acquirer), for ``ingest_paper`` by DOI.
-        trusted_folders: Folders ``ingest_folder`` may read (B9); empty refuses every folder.
-        fetch: OpenAlex lookup (``OpenAlexClient.fetch``) used to verify a folder PDF's DOI; ``None`` checks the
-            file name only (offline).
+        papers: The client's paper services (store, index, acquirer), for ``plan_paper`` by DOI.
+        trusted_folders: Folders ``plan_folder`` may read (B9); empty refuses every folder.
+        fetch: OpenAlex lookup (``OpenAlexClient.fetch``) used to verify a folder PDF's DOI; ``None`` makes
+            ``doi_check="filename"`` the default (offline).
         on_change: Called after the writable graph was replaced (readers reload).
         model_label: The model name recorded in the ledger.
+        budget_error: The host's own test for "this model-call failure means the budget is spent" (added to
+            :func:`is_budget_error`).
+        graph_write_interval: Least seconds between graph rewrites while a multi-paper job runs (``0``: after every
+            paper); the graph is always written when a job ends. A rewrite takes about 1 s at 1,000 papers and 4-5 s
+            at 3,800 (it rebuilds the whole graph), so a long folder job rewrites at most once a minute by default.
+        extract_workers: Pages extracted in parallel per paper.
     """
 
     def __init__(self, state_dir: Path, chat_model: object, *, papers: object = None,
                  trusted_folders: Sequence[str | Path] = (), fetch: Callable[..., Any] | None = None,
-                 on_change: Callable[[], None] | None = None, model_label: str = "host") -> None:
+                 on_change: Callable[[], None] | None = None, model_label: str = "host",
+                 budget_error: Callable[[BaseException], bool] | None = None,
+                 graph_write_interval: float = 60.0, extract_workers: int = 4) -> None:
         from .literature.safe_fetch import LocalIntakePolicy
 
         self.root = Path(state_dir) / "ingest"
+        self.root.mkdir(parents=True, exist_ok=True)
         self.graph_path = self.root / "graph" / GRAPH_FILE
+        self.graph_meta_path = self.root / "graph" / "meta.json"
         self.chat_model = chat_model
         self.papers = papers
         self.fetch = fetch
         self.on_change = on_change
         self.model_label = model_label
+        self.budget_error = budget_error
+        self.graph_write_interval = float(graph_write_interval)
+        self.extract_workers = max(1, int(extract_workers))
         roots = [Path(p).expanduser() for p in trusted_folders]
         missing = [str(p) for p in roots if not p.is_dir()]
         if missing:
             raise ValueError(f"ingest_folders must be existing directories: {', '.join(missing)}")
+        self.trusted_folders = [str(p.resolve()) for p in roots]
         self.policy = LocalIntakePolicy.from_paths(roots) if roots else None
+        key = str(self.root.resolve())
+        self._key = key
+        self.state = _StateFile(self.root)
+        self._run_lock: threading.Lock = _shared(_RUN_LOCKS, key, threading.Lock)
+        self._graph_lock: threading.Lock = _shared(_GRAPH_LOCKS, key, threading.Lock)
         self._lock = threading.RLock()
-        self._graph_lock = threading.Lock()
-        self._run_lock = threading.Lock()
-        self._paper_locks: dict[str, threading.Lock] = {}
-        self._plans: dict[str, Plan] = {}
-        self._jobs: dict[str, Job] = {}
         self._journal: Any = None
         self._schema_chars: int | None = None
+        self._threads: list[threading.Thread] = []
+        self._closed = False
+        self.recover()
 
     # -- reads -----------------------------------------------------------------------------------
 
@@ -333,19 +548,25 @@ class IngestService:
 
     def ledger(self) -> dict[str, Any]:
         """``{paper key: record}``: one record per DOI (or per PDF without one)."""
-        path = self.root / "ledger.json"
-        if not path.is_file():
-            return {}
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            logger.warning("ingest ledger unreadable; treated as empty")
-            return {}
+        data = _read_json(self.root / "ledger.json", {})
         return data if isinstance(data, dict) else {}
 
+    def aliases(self) -> dict[str, str]:
+        """``{term key: canonical term}`` decided by approved merges."""
+        data = _read_json(self.root / "aliases.json", {})
+        return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+    def info(self) -> dict[str, Any]:
+        """The writable graph and the trusted folders, for the client's ``info()``."""
+        head = _read_json(self.graph_meta_path, {}) if self.graph_path.is_file() else {}
+        meta = {k: head.get(k) for k in ("written_at", "nodes", "edges")} if isinstance(head, dict) else {}
+        return {"graph_id": GRAPH_ID, "graph_path": str(self.graph_path), "exists": self.graph_path.is_file(),
+                "papers": len(self.ledger()), **meta, "trusted_folders": list(self.trusted_folders),
+                "aliases": len(self.aliases())}
+
     def _paper_lock(self, key: str) -> threading.Lock:
-        with self._lock:
-            return self._paper_locks.setdefault(key, threading.Lock())
+        lock: threading.Lock = _shared(_PAPER_LOCKS, f"{self._key}|{key}", threading.Lock)
+        return lock
 
     def _journal_db(self) -> Any:  # noqa: ANN401  # Any: IngestJournal
         with self._lock:
@@ -362,6 +583,36 @@ class IngestService:
 
             self._schema_chars = len(SchemaHelper(schema_path=SCHEMA_PATH).get_schema_context_for_llm())
         return self._schema_chars
+
+    # -- restart ---------------------------------------------------------------------------------
+
+    def _alive(self, job: Mapping[str, Any]) -> bool:
+        """Whether a queued or running job still has a process working on it."""
+        pid = int(job.get("pid") or 0)
+        if pid == os.getpid():
+            runtime = _LIVE.get(str(job.get("job_id")))
+            thread = runtime.thread if runtime is not None else None
+            return thread is not None and (thread.ident is None or thread.is_alive())  # not started yet counts
+        return _pid_alive(pid)
+
+    def recover(self) -> list[str]:
+        """Mark jobs whose process is gone as ``interrupted`` (resumable); returns their ids."""
+        stale: list[str] = []
+        with self.state.edit() as state:
+            for job in state["jobs"].values():
+                if job.get("state") in (JOB_QUEUED, JOB_RUNNING) and not self._alive(job):
+                    job["state"], job["current"] = JOB_INTERRUPTED, ""
+                    job["error"] = "the process running this job ended; resume_ingest continues it"
+                    job["finished_at"] = job.get("finished_at") or _now()
+                    stale.append(str(job["job_id"]))
+        if stale:
+            journal = self._journal_db()
+            for job_id in stale:
+                key = str(self.state.read()["jobs"][job_id].get("journal_key") or "")
+                if key:
+                    journal.release(key)
+            logger.info("ingest: %d interrupted job(s) can be resumed", len(stale))
+        return stale
 
     # -- planning --------------------------------------------------------------------------------
 
@@ -387,11 +638,22 @@ class IngestService:
             paper.status, paper.detail = "skipped:no_text", "no page has a text layer (a scan?)"
         return paper
 
-    def _plan(self, kind: str, papers: list[PlannedPaper]) -> Plan:
+    @staticmethod
+    def _limit(max_model_calls: int | None) -> int | None:
+        if max_model_calls is None:
+            return None
+        if int(max_model_calls) < 1:
+            raise ContractError(ErrorCode.INVALID_INPUT, "max_model_calls must be at least 1", retryable=False)
+        return int(max_model_calls)
+
+    def _plan(self, kind: str, papers: list[PlannedPaper], *, max_model_calls: int | None = None,
+              estimate_: dict[str, Any] | None = None, options: Mapping[str, Any] | None = None) -> Plan:
         plan = Plan(approval_id=f"f2w-approval:{uuid.uuid4().hex}", kind=kind, papers=papers,
-                    estimate=estimate(papers, self.schema_chars() if papers else 0), created_at=_now())
-        with self._lock:
-            self._plans[plan.approval_id] = plan
+                    estimate=estimate_ if estimate_ is not None else estimate(
+                        papers, self.schema_chars() if papers else 0),
+                    created_at=_now(), max_model_calls=self._limit(max_model_calls), options=dict(options or {}))
+        with self.state.edit() as state:
+            state["plans"][plan.approval_id] = plan.dump()
         return plan
 
     def _awaiting(self, tool: str, plan: Plan, note: str) -> ToolResult:
@@ -431,16 +693,18 @@ class IngestService:
         return self.measure(PlannedPaper(key=paper_key(doi, sha), filename=f"{_dir_name(doi)}.pdf", path=str(path),
                                          sha256=sha, doi=doi_only(work_id)))
 
-    def plan_paper(self, ctx: RequestContext, work_id: str, *, tool: str = "f2w_ingest_paper") -> ToolResult:
+    def plan_paper(self, ctx: RequestContext, work_id: str, *, max_model_calls: int | None = None,
+                   tool: str = "f2w_ingest_paper") -> ToolResult:
         """Plan ingesting one paper (a DOI): its stored PDF, else an open-access copy. Re-ingesting updates it."""
         paper = self._stored_paper(ctx, work_id, acquire=True)
         if paper.status != "ready":
             raise ContractError(ErrorCode.INVALID_INPUT, f"{paper.doi}: {paper.detail}", retryable=False)
         paper.already_ingested = paper.key in self.ledger()
-        return self._awaiting(tool, self._plan("ingest_paper", [paper]),
-                              "re-ingest: the paper's record is replaced" if paper.already_ingested else "planned")
+        plan = self._plan("ingest_paper", [paper], max_model_calls=max_model_calls)
+        return self._awaiting(tool, plan, "re-ingest: the paper's record is replaced" if paper.already_ingested
+                              else "planned")
 
-    def plan_update(self, ctx: RequestContext, work_ids: Sequence[str], *,
+    def plan_update(self, ctx: RequestContext, work_ids: Sequence[str], *, max_model_calls: int | None = None,
                     tool: str = "f2w_update_graph") -> ToolResult:
         """Plan re-extracting papers that are already in the writable graph (their records are replaced)."""
         if not work_ids:
@@ -454,20 +718,45 @@ class IngestService:
                                     retryable=False)
             paper.already_ingested = True
             papers.append(paper)
-        return self._awaiting(tool, self._plan("update_graph", papers), "planned update")
+        return self._awaiting(tool, self._plan("update_graph", papers, max_model_calls=max_model_calls),
+                              "planned update")
 
     def plan_rebuild(self, tool: str = "f2w_rebuild_graph") -> ToolResult:
         """Plan rebuilding the writable graph from every ingested paper's terms (no model call)."""
-        plan = self._plan("rebuild_graph", [])
-        plan.estimate = {**estimate([], 0), "papers_in_graph": len(self.ledger())}
+        plan = self._plan("rebuild_graph", [], estimate_={**estimate([], 0), "papers_in_graph": len(self.ledger())})
         return self._awaiting(tool, plan, "planned rebuild")
 
+    def _ledger_paper(self, work_id: str) -> PlannedPaper:
+        from .literature.legacy import doi_key
+
+        text = str(work_id or "").strip()
+        key = text.lower() if text.lower().startswith("sha256:") else doi_key(text)
+        record = self.ledger().get(key) if key else None
+        if record is None:
+            raise ContractError(ErrorCode.NOT_FOUND, f"{work_id!r} is not in the ingested graph", retryable=False)
+        return PlannedPaper(key=key, filename=str(record.get("source_paper") or ""), path="",
+                            sha256=str(record.get("sha256") or ""), doi=str(record.get("doi") or ""),
+                            title=str(record.get("title") or ""), pages=int(record.get("pages") or 0),
+                            already_ingested=True)
+
+    def plan_remove(self, work_ids: Sequence[str], *, tool: str = "f2w_remove_paper") -> ToolResult:
+        """Plan taking papers out of the writable graph (their terms, ledger records and graph entries)."""
+        if not work_ids:
+            raise ContractError(ErrorCode.INVALID_INPUT, "work_ids is empty", retryable=False)
+        papers = [self._ledger_paper(w) for w in work_ids]
+        plan = self._plan("remove_paper", papers, estimate_={**estimate([], 0), "papers": len(papers),
+                                                               "papers_in_graph": len(self.ledger())})
+        return self._awaiting(tool, plan, f"planned removal of {len(papers)} paper(s)")
+
     def plan_folder(self, ctx: RequestContext, folder: str | Path, *, dry_run: bool = True, resume: bool = True,
-                    limit: int = 0, tool: str = "f2w_ingest_folder") -> ToolResult:
+                    limit: int = 0, doi_check: str | None = None, max_model_calls: int | None = None,
+                    tool: str = "f2w_ingest_folder") -> ToolResult:
         """A verdict for every PDF in a trusted folder; with ``dry_run=False`` also a plan to approve.
 
         ``resume`` skips files whose paper was already ingested from the same bytes (a re-run continues where the
-        last stopped); ``resume=False`` re-ingests them.
+        last stopped); ``resume=False`` re-ingests them. ``doi_check`` is one of :data:`DOI_CHECKS` (default
+        ``openalex`` when a registry lookup is configured, else ``filename``). A registry that is slow, down or
+        refuses the request gives the file a retryable verdict (``retryable: true``), not a failure.
         """
         from .literature.folder_ingest import ingest_folder, list_pdfs
         from .literature.intake import prepare_local_pdf
@@ -475,6 +764,13 @@ class IngestService:
         if self.policy is None:
             raise ContractError(ErrorCode.DENIED, "no folder is trusted for ingest (make_client(ingest_folders=[...]))",
                                 retryable=False)
+        check = doi_check or ("openalex" if self.fetch is not None else "filename")
+        if check not in DOI_CHECKS:
+            raise ContractError(ErrorCode.INVALID_INPUT, f"doi_check must be one of {sorted(DOI_CHECKS)}",
+                                retryable=False)
+        if check == "openalex" and self.fetch is None:
+            raise ContractError(ErrorCode.UNAVAILABLE, "doi_check='openalex' needs the OpenAlex client; use "
+                                "'filename' or 'none'", retryable=False)
         try:
             root = self.policy.require_allowed_folder(folder)
         except ValueError as exc:
@@ -483,10 +779,18 @@ class IngestService:
         if papers is None:
             raise ContractError(ErrorCode.UNAVAILABLE, "folder ingest needs make_client(state_dir=...)")
         ledger = self.ledger()
+        fetch = self.fetch
+
+        def safe_fetch(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401  # Any: OpenAlex payload
+            try:
+                return fetch(*args, **kwargs) if fetch is not None else None
+            except Exception as exc:  # noqa: BLE001 - a registry failure is "unreachable" (retryable), not a crash
+                logger.info("folder intake: OpenAlex lookup failed (%s); the file is retryable", type(exc).__name__)
+                return None
 
         def intake(path: Path) -> Any:  # noqa: ANN401  # Any: IntakeReport
-            return prepare_local_pdf(ctx, path, store=papers.store, index=papers.index, fetch=self.fetch,
-                                     verify="openalex" if self.fetch is not None else "filename",
+            return prepare_local_pdf(ctx, path, store=papers.store, index=papers.index,
+                                     fetch=safe_fetch if check == "openalex" else None, verify=DOI_CHECKS[check],
                                      apply=False, force=True, allowed=self.policy.require_allowed)  # type: ignore[union-attr]
 
         report = None
@@ -501,7 +805,7 @@ class IngestService:
             paper = PlannedPaper(key=paper_key(verdict.doi, sha), filename=verdict.filename,
                                  path=str(path) if path else "", sha256=sha, doi=verdict.doi, title=verdict.title,
                                  status="ready" if verdict.status == "ready" else verdict.status,
-                                 detail=verdict.detail)
+                                 detail=verdict.detail, retryable=verdict.status in RETRYABLE_INTAKE)
             if paper.status == "ready":
                 previous = ledger.get(paper.key)
                 paper.already_ingested = previous is not None
@@ -523,160 +827,322 @@ class IngestService:
         for paper in planned:
             counts[paper.status] = counts.get(paper.status, 0) + 1
         stopped = report.stopped_reason if report is not None else ""
+        retryable = sum(1 for p in planned if p.retryable)
+        notes: list[str] = []
+        if retryable:
+            notes.append(f"{retryable} file(s) could not be checked against OpenAlex now (retryable): run the folder "
+                         "again later, or use doi_check='filename' or 'none'")
+        if check == "none":
+            notes.append("doi_check='none': each DOI is the first one the PDF prints, unchecked")
         if dry_run or not any(p.status == "ready" for p in planned):
-            data = {"folder": root.name, "dry_run": dry_run, "counts": counts, "stopped_reason": stopped,
+            data = {"folder": root.name, "dry_run": dry_run, "doi_check": check, "counts": counts,
+                    "retryable": retryable, "stopped_reason": stopped,
                     "estimate": estimate(planned, self.schema_chars() if keys else 0),
                     "verdicts": [p.view() for p in planned]}
             status = ToolStatus.OK if planned else ToolStatus.EMPTY
-            notes = ("dry run: nothing planned or written",) if dry_run else ("no file is ready to ingest",)
-            return ToolResult(tool=tool, status=status, data=data, warnings=notes)
-        plan = self._plan("ingest_folder", planned)
+            notes.insert(0, "dry run: nothing planned or written" if dry_run else "no file is ready to ingest")
+            return ToolResult(tool=tool, status=status, data=data, warnings=tuple(notes))
+        plan = self._plan("ingest_folder", planned, max_model_calls=max_model_calls, options={"doi_check": check})
         result = self._awaiting(tool, plan, f"planned folder ingest of {plan.estimate['papers']} paper(s)")
-        return result.model_copy(update={"data": {**(result.data or {}), "folder": root.name, "counts": counts,
-                                                  "stopped_reason": stopped}})
+        return result.model_copy(update={
+            "data": {**(result.data or {}), "folder": root.name, "doi_check": check, "counts": counts,
+                     "retryable": retryable, "stopped_reason": stopped},
+            "warnings": (*result.warnings, *notes)})
+
+    def plan_merge(self, *, min_score: float = 0.6, top_k: int = 8, max_model_calls: int | None = None,
+                   tool: str = "f2w_merge_terms") -> ToolResult:
+        """Plan F2W's model-checked merge over the writable graph: near-duplicate terms across papers.
+
+        Candidate pairs are found without a model (character-trigram similarity >= ``min_score`` within a category,
+        up to ``top_k`` per term); each term with candidates costs one model check (the extractor's merge prompt),
+        and an accepted match becomes an alias the graph applies. The estimate counts every such term (an upper
+        bound: a term merged early is not checked again).
+        """
+        if not 0.0 < float(min_score) <= 1.0:
+            raise ContractError(ErrorCode.INVALID_INPUT, "min_score must be in (0, 1]", retryable=False)
+        names = self._merge_names()
+        pairs = self._merge_candidates(names, float(min_score), int(top_k))
+        checks = sum(1 for c in pairs if c)
+        prompt = sum(MERGE_PROMPT_CHARS + len(n["term"]) + sum(len(names[j]["term"]) + 4 for j in c)
+                     for n, c in zip(names, pairs, strict=True) if c) // CHARS_PER_TOKEN
+        est = {**estimate([], 0), "papers_in_graph": len(self.ledger()), "terms": len(names),
+               "terms_with_candidates": checks, "model_calls": checks, "model_calls_range": [0, checks],
+               "prompt_tokens": prompt, "completion_tokens": checks * MERGE_REPLY_TOKENS,
+               "tokens": prompt + checks * MERGE_REPLY_TOKENS,
+               "method": ("one merge check per term that has a near-duplicate candidate in its category "
+                          f"(trigram similarity >= {min_score}); an upper bound")}
+        plan = self._plan("merge_terms", [], max_model_calls=max_model_calls, estimate_=est,
+                          options={"min_score": float(min_score), "top_k": int(top_k)})
+        return self._awaiting(tool, plan, f"planned merge check of {checks} term(s)")
 
     # -- decisions -------------------------------------------------------------------------------
 
-    def _pending(self, approval_id: str) -> Plan:
-        with self._lock:
-            plan = self._plans.get(approval_id)
-        if plan is None:
+    def _load_plan(self, state: Mapping[str, Any], approval_id: str) -> Plan:
+        data = state["plans"].get(approval_id)
+        if data is None:
             raise ContractError(ErrorCode.NOT_FOUND, f"unknown approval {approval_id!r}", retryable=False)
-        if plan.state != APPROVAL_PENDING:
-            raise ContractError(ErrorCode.CONFLICT, f"approval {approval_id!r} was already {plan.state}",
-                                retryable=False)
-        return plan
+        return Plan.load(data)
 
     def approve(self, approval_id: str, *, approved_by: str = "host", tool: str = "f2w_approve") -> ToolResult:
         """Run the plan: start its job (queued behind a running one) and return the ``job_id``."""
-        with self._lock:
-            plan = self._pending(approval_id)
-            plan.state, plan.decided_by = APPROVAL_APPROVED, approved_by
-            job = Job(job_id=f"f2w-ingest-job:{uuid.uuid4().hex}", plan=plan)
-            plan.job_id = job.job_id
-            self._jobs[job.job_id] = job
-        self._start(job)
-        return ToolResult(tool=tool, status=ToolStatus.OK, data={"approval_id": approval_id, **job.view()})
+        with self.state.edit() as state:
+            plan = self._load_plan(state, approval_id)
+            if plan.state != APPROVAL_PENDING:
+                raise ContractError(ErrorCode.CONFLICT, f"approval {approval_id!r} was already {plan.state}",
+                                    retryable=False)
+            job = _new_job(f"f2w-ingest-job:{uuid.uuid4().hex}", plan)
+            plan.state, plan.decided_by, plan.decided_at, plan.job_id = (
+                APPROVAL_APPROVED, approved_by[:200], _now(), job["job_id"])
+            state["plans"][approval_id] = plan.dump()
+            state["jobs"][job["job_id"]] = job
+        self._start(job["job_id"])
+        return ToolResult(tool=tool, status=ToolStatus.OK, data={"approval_id": approval_id,
+                                                                 **self._job_view(job["job_id"])})
 
     def reject(self, approval_id: str, *, reason: str = "", rejected_by: str = "host",
                tool: str = "f2w_reject") -> ToolResult:
         """Drop the plan; nothing is written."""
-        with self._lock:
-            plan = self._pending(approval_id)
-            plan.state, plan.decided_by, plan.reason = APPROVAL_REJECTED, rejected_by, reason[:500]
+        with self.state.edit() as state:
+            plan = self._load_plan(state, approval_id)
+            if plan.state != APPROVAL_PENDING:
+                raise ContractError(ErrorCode.CONFLICT, f"approval {approval_id!r} was already {plan.state}",
+                                    retryable=False)
+            plan.state, plan.decided_by, plan.decided_at, plan.reason = (
+                APPROVAL_REJECTED, rejected_by[:200], _now(), reason[:500])
+            state["plans"][approval_id] = plan.dump()
         return ToolResult(tool=tool, status=ToolStatus.OK, data=plan.view())
 
     def approvals(self, *, pending_only: bool = True) -> list[dict[str, Any]]:
-        """Plans (pending ones by default)."""
-        with self._lock:
-            plans = list(self._plans.values())
-        return [p.view() for p in plans if not pending_only or p.state == APPROVAL_PENDING]
+        """Plans (pending ones by default), oldest first."""
+        plans = [Plan.load(p) for p in self.state.read()["plans"].values()]
+        return [p.view() for p in sorted(plans, key=lambda p: p.created_at)
+                if not pending_only or p.state == APPROVAL_PENDING]
 
     # -- jobs ------------------------------------------------------------------------------------
 
-    def _job(self, job_id: str) -> Job:
-        with self._lock:
-            job = self._jobs.get(job_id)
+    def _job_data(self, job_id: str) -> dict[str, Any]:
+        job = self.state.read()["jobs"].get(job_id)
         if job is None:
             raise ContractError(ErrorCode.NOT_FOUND, f"unknown ingest job {job_id!r}", retryable=False)
-        return job
+        return dict(job)
+
+    def _job_view(self, job_id: str) -> dict[str, Any]:
+        job = self._job_data(job_id)
+        if job.get("state") in (JOB_QUEUED, JOB_RUNNING) and not self._alive(job):
+            self.recover()
+            job = self._job_data(job_id)
+        runtime = _LIVE.get(job_id)
+        live = runtime is not None and runtime.thread is not None and runtime.thread.is_alive()
+        plan = Plan.load(self.state.read()["plans"].get(job["approval_id"]) or {
+            "approval_id": job["approval_id"], "kind": job.get("kind", ""), "papers": [], "estimate": {},
+            "created_at": ""})
+        verdicts = list(job.get("verdicts") or [])
+        done = [v for v in verdicts if v.get("status") in DONE]
+        failed = [v for v in verdicts if str(v.get("status", "")).startswith("failed")]
+        view = {
+            "job_id": job_id, "approval_id": job["approval_id"], "kind": job.get("kind"), "state": job["state"],
+            "papers_total": sum(1 for p in plan.papers if p.status == "ready"), "papers_done": len(done),
+            "papers_failed": len(failed), "current": job.get("current", ""),
+            "used": runtime.counter.view() if live and runtime is not None else job.get("used", {}),
+            "max_model_calls": job.get("max_model_calls"), "estimate": plan.estimate,
+            "verdicts": verdicts, "error": job.get("error", ""), "pause_reason": job.get("pause_reason", ""),
+            "graph": job.get("graph", {}), "started_at": job.get("started_at", ""),
+            "finished_at": job.get("finished_at", ""), "runs": job.get("runs", 0),
+            "resumable": job["state"] in RESUMABLE,
+        }
+        if live and runtime is not None and runtime.page:
+            view["page"] = dict(runtime.page)
+        return view
 
     def job_status(self, job_id: str, *, tool: str = "f2w_ingest_status") -> ToolResult:
-        """Progress of a job: state, papers done, model calls and tokens used, the estimate and verdicts."""
-        job = self._job(job_id)
-        if job.state == JOB_FAILED:
-            return ToolResult(tool=tool, status=ToolStatus.ERROR, error_code=ErrorCode.INTERNAL, data=job.view(),
-                              warnings=(f"the job failed: {job.error}; resume_ingest retries it",))
-        status = ToolStatus.PARTIAL if job.state in (JOB_QUEUED, JOB_RUNNING, JOB_CANCELLED) else ToolStatus.OK
-        return ToolResult(tool=tool, status=status, data=job.view())
+        """Progress of a job: state, papers done and failed, calls and tokens used, the estimate and verdicts."""
+        view = self._job_view(job_id)
+        state = view["state"]
+        if state == JOB_FAILED:
+            return ToolResult(tool=tool, status=ToolStatus.ERROR, error_code=ErrorCode.INTERNAL, data=view,
+                              warnings=(f"the job failed: {view['error']}; resume_ingest retries it",))
+        notes: tuple[str, ...] = ()
+        if state == JOB_PAUSED:
+            notes = (f"paused: {view['pause_reason']}; resume_ingest continues it",)
+        elif state == JOB_INTERRUPTED:
+            notes = ("interrupted (its process ended); resume_ingest continues it without a new approval",)
+        elif view["papers_failed"]:
+            notes = (f"{view['papers_failed']} paper(s) failed; resume_ingest retries them",)
+        partial = state != JOB_COMPLETED or view["papers_failed"]
+        return ToolResult(tool=tool, status=ToolStatus.PARTIAL if partial else ToolStatus.OK, data=view,
+                          warnings=notes)
 
     def jobs(self) -> list[dict[str, Any]]:
-        """Every job of this client, newest last."""
-        with self._lock:
-            return [j.view() for j in self._jobs.values()]
+        """Every job of this ``state_dir``, oldest first; jobs whose process ended show as ``interrupted``."""
+        self.recover()
+        jobs = self.state.read()["jobs"]
+        ordered = sorted(jobs.values(), key=lambda j: (j.get("started_at") or "~", j["job_id"]))
+        return [self._job_view(j["job_id"]) for j in ordered]
 
     def cancel(self, job_id: str, *, tool: str = "f2w_cancel_ingest") -> ToolResult:
-        """Stop a job after the page calls in flight; finished papers stay, the current one is discarded."""
-        job = self._job(job_id)
-        job.cancel.set()
-        return ToolResult(tool=tool, status=ToolStatus.OK, data=job.view())
+        """Stop a job after the page calls in flight; finished papers stay, the current one is redone on resume."""
+        job = self._job_data(job_id)
+        runtime = _LIVE.get(job_id)
+        if runtime is not None:
+            runtime.cancel.set()
+        elif job["state"] in (JOB_QUEUED, JOB_RUNNING, JOB_PAUSED, JOB_INTERRUPTED):
+            self._update_job(job_id, state=JOB_CANCELLED, finished_at=_now())
+        return ToolResult(tool=tool, status=ToolStatus.OK, data=self._job_view(job_id))
 
-    def resume(self, job_id: str, *, tool: str = "f2w_resume_ingest") -> ToolResult:
-        """Run a cancelled or failed job again under its approval; finished papers are not redone (B5)."""
-        job = self._job(job_id)
-        if job.state not in (JOB_CANCELLED, JOB_FAILED):
-            raise ContractError(ErrorCode.CONFLICT, f"job {job_id!r} is {job.state}; only a cancelled or failed "
-                                "job resumes", retryable=False)
-        job.cancel = threading.Event()
-        job.state, job.error = JOB_QUEUED, ""
-        self._start(job)
-        return ToolResult(tool=tool, status=ToolStatus.OK, data=job.view())
+    def resume(self, job_id: str, *, max_model_calls: int | None = None,
+               tool: str = "f2w_resume_ingest") -> ToolResult:
+        """Run a paused, interrupted, cancelled or failed job again under its approval (no new approval).
+
+        Finished papers are not redone (B5). ``max_model_calls`` replaces the job's limit (it counts every call
+        the job made, across runs).
+        """
+        self.recover()
+        job = self._job_data(job_id)
+        if job["state"] not in RESUMABLE:
+            raise ContractError(ErrorCode.CONFLICT, f"job {job_id!r} is {job['state']}; only a paused, interrupted, "
+                                "cancelled or failed job resumes", retryable=False)
+        limit = self._limit(max_model_calls) if max_model_calls is not None else job.get("max_model_calls")
+        self._update_job(job_id, state=JOB_QUEUED, error="", pause_reason="", pid=os.getpid(), max_model_calls=limit,
+                         finished_at="")
+        self._start(job_id)
+        return ToolResult(tool=tool, status=ToolStatus.OK, data=self._job_view(job_id))
 
     def wait(self, job_id: str, timeout: float | None = None) -> dict[str, Any]:
         """Block until the job's current run ends (tests and scripts); returns its view."""
-        job = self._job(job_id)
-        thread = job.thread
-        if thread is not None:
-            thread.join(timeout)
-        return job.view()
+        runtime = _LIVE.get(job_id)
+        if runtime is not None and runtime.thread is not None:
+            runtime.thread.join(timeout)
+        return self._job_view(job_id)
 
-    def _start(self, job: Job) -> None:
-        thread = threading.Thread(target=self._run, args=(job,), name=f"f2w-ingest-{job.job_id[-8:]}", daemon=True)
-        job.thread = thread
+    def _update_job(self, job_id: str, **changes: Any) -> None:  # noqa: ANN401  # Any: JSON fields
+        with self.state.edit() as state:
+            state["jobs"][job_id].update(changes)
+
+    def _start(self, job_id: str) -> None:
+        job = self._job_data(job_id)
+        runtime = _Runtime(job_id=job_id, counter=CallCounter(job.get("used")), max_calls=job.get("max_model_calls"),
+                           budget_check=self.budget_error)
+        thread = threading.Thread(target=self._run, args=(runtime,), name=f"f2w-ingest-{job_id[-8:]}", daemon=True)
+        runtime.thread = thread
+        with _REGISTRY:
+            _LIVE[job_id] = runtime
+        with self._lock:
+            self._threads.append(thread)
         thread.start()
 
-    def _run(self, job: Job) -> None:
-        with self._run_lock:  # one job at a time per client; the next waits here, queued
-            if job.cancel.is_set():
-                job.state, job.finished_at = JOB_CANCELLED, _now()
-                return
-            job.state, job.started_at, job.runs = JOB_RUNNING, job.started_at or _now(), job.runs + 1
-            journal = self._journal_db()
-            owner = f"{job.job_id}:{uuid.uuid4().hex[:8]}"
-            config = {"approval_id": job.plan.approval_id, "revision": EXTRACTOR_REVISION,
-                      "papers": [[p.key, p.sha256] for p in job.plan.papers]}
-            key = journal.acquire(config, owner)
+    def _run(self, rt: _Runtime) -> None:
+        journal = self._journal_db()
+        owner = f"{rt.job_id}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
+        with self._run_lock:  # one job at a time in this process; the next waits here, queued
+            key = None
+            while not rt.stopping():  # and one per state_dir across processes: wait for the journal's lease
+                job = self._job_data(rt.job_id)
+                plan = Plan.load(self.state.read()["plans"][job["approval_id"]])
+                config = {"approval_id": plan.approval_id, "revision": EXTRACTOR_REVISION,
+                          "papers": [[p.key, p.sha256] for p in plan.papers]}
+                key = journal.acquire(config, owner)
+                if key is not None:
+                    break
+                rt.closing.wait(2.0)
             if key is None:
-                job.state, job.error, job.finished_at = JOB_FAILED, "another ingest holds the journal", _now()
+                self._finish(rt, None, None, owner)
                 return
+            self._update_job(rt.job_id, state=JOB_RUNNING, error="", started_at=job.get("started_at") or _now(),
+                             runs=int(job.get("runs") or 0) + 1, journal_key=key, pid=os.getpid())
+            before = self._graph_counts()
             try:
-                if job.plan.kind == "rebuild_graph":
+                if plan.kind == "rebuild_graph":
                     self.write_graph()
-                    job.verdicts = [{"status": "rebuilt", "papers_in_graph": len(self.ledger())}]
+                    self._update_job(rt.job_id, verdicts=[{"status": "rebuilt", "papers_in_graph": len(self.ledger())}])
+                elif plan.kind == "remove_paper":
+                    self._run_removal(rt, plan)
+                elif plan.kind == "merge_terms":
+                    self._run_merge(rt, plan)
                 else:
-                    self._run_papers(job, journal, key)
-                job.state = JOB_CANCELLED if job.cancel.is_set() else JOB_COMPLETED
-                journal.finish(key, owner, "stopped" if job.cancel.is_set() else "completed")
+                    self._run_papers(rt, plan, journal, key, owner)
+                self._update_job(rt.job_id, graph=self._graph_delta(before))
+                self._finish(rt, journal, key, owner)
             except Exception as exc:  # noqa: BLE001 - a job failure is a state the host reads, not a crash
                 logger.warning("ingest job failed: %s", type(exc).__name__, exc_info=True)
-                job.state, job.error = JOB_FAILED, f"{type(exc).__name__}: {str(exc)[:300]}"
+                self._update_job(rt.job_id, state=JOB_FAILED, error=f"{type(exc).__name__}: {str(exc)[:300]}",
+                                 used=rt.counter.view(), current="", finished_at=_now(),
+                                 graph=self._graph_delta(before))
                 journal.finish(key, owner, "failed")
             finally:
-                job.current, job.finished_at = "", _now()
+                with _REGISTRY:
+                    if _LIVE.get(rt.job_id) is rt:
+                        _LIVE.pop(rt.job_id, None)
 
-    def _run_papers(self, job: Job, journal: Any, key: str) -> None:  # noqa: ANN401  # Any: IngestJournal
-        job.verdicts = []  # rebuilt from the journal: a resumed run reports the papers it skipped as ``resumed``
-        for paper in job.plan.papers:
+    def _finish(self, rt: _Runtime, journal: Any, key: str | None, owner: str) -> None:  # noqa: ANN401  # Any: IngestJournal
+        if rt.cancel.is_set():
+            state, error = JOB_CANCELLED, ""
+        elif rt.closing.is_set():
+            state, error = JOB_INTERRUPTED, "the client was closed; resume_ingest continues it"
+        elif rt.pause_reason:
+            state, error = JOB_PAUSED, ""
+        else:
+            state, error = JOB_COMPLETED, ""
+        self._update_job(rt.job_id, state=state, error=error, pause_reason=rt.pause_reason, used=rt.counter.view(),
+                         current="", finished_at=_now())
+        if journal is not None and key is not None:
+            journal.finish(key, owner, "completed" if state == JOB_COMPLETED else "stopped")
+        if state == JOB_COMPLETED:
+            with _REGISTRY:
+                _LIVE.pop(rt.job_id, None)
+
+    def _run_papers(self, rt: _Runtime, plan: Plan, journal: Any, key: str, owner: str) -> None:  # noqa: ANN401  # Any: IngestJournal
+        verdicts: list[dict[str, Any]] = []  # rebuilt from the journal: a resumed run reports finished papers as ``resumed``
+        last_write = time.monotonic()
+        dirty = False
+        for paper in plan.papers:
             if paper.status != "ready":
                 continue
             previous = journal.checkpoint(key, paper.sha256, "complete")
             if previous:  # finished in an earlier run of this job (B5)
-                job.verdicts.append({**previous, "resumed": True})
+                verdicts.append({**previous, "resumed": True})
                 continue
-            if job.cancel.is_set():
-                return
-            job.current = paper.filename
-            verdict = self.ingest_one(job, paper)
-            ok = verdict["status"] in ("ingested", "updated")
-            journal.save(key, paper.sha256, "complete", verdict if ok else None, "" if ok else verdict["detail"])
-            if verdict["status"] != "cancelled":
-                job.verdicts.append(verdict)
+            if rt.stopping():
+                break
+            self._update_job(rt.job_id, current=paper.filename, verdicts=verdicts, used=rt.counter.view())
+            verdict = self.ingest_one(rt, plan, paper)
+            if verdict["status"] in ("ingested", "updated"):
+                journal.save(key, paper.sha256, "complete", verdict, "")
+                journal.heartbeat(key, owner)
+                dirty = True
+                if time.monotonic() - last_write >= self.graph_write_interval:
+                    self.write_graph()
+                    last_write, dirty = time.monotonic(), False
+            if verdict["status"] not in ("cancelled", "paused"):
+                verdicts.append(verdict)
+            self._update_job(rt.job_id, verdicts=verdicts, used=rt.counter.view())
+        if dirty:
+            self.write_graph()
+        self._update_job(rt.job_id, verdicts=verdicts, used=rt.counter.view(), current="")
 
-    # -- extraction and the graph ----------------------------------------------------------------
+    def _run_removal(self, rt: _Runtime, plan: Plan) -> None:
+        verdicts = []
+        for paper in plan.papers:
+            with self._paper_lock(paper.key):
+                folder = self.root / "papers" / _dir_name(paper.key)
+                found = paper.key in self.ledger()
+                if folder.exists():
+                    shutil.rmtree(folder, ignore_errors=True)
+                with self._graph_lock:
+                    ledger = self.ledger()
+                    ledger.pop(paper.key, None)
+                    _write_json_atomic(self.root / "ledger.json", ledger)
+            verdicts.append({"key": paper.key, "doi": paper.doi, "filename": paper.filename,
+                             "status": "removed" if found else "skipped:not_in_graph",
+                             "detail": "taken out of the graph" if found else "already gone"})
+        self.write_graph()
+        self._update_job(rt.job_id, verdicts=verdicts)
+
+    # -- extraction ------------------------------------------------------------------------------
 
     def orchestrator(self, model: object, terms_path: Path, *, cancel: Callable[[], bool],
-                     known: Callable[[str], dict[str, Any] | None]) -> Any:  # noqa: ANN401  # Any: Orchestrator
-        """F2W's term extractor over the host's model, offline services and no GitHub fetch (B2)."""
+                     known: Callable[[str], dict[str, Any] | None],
+                     events: Callable[..., None] | None = None) -> Any:  # noqa: ANN401  # Any: Orchestrator
+        """F2W's term extractor over the host's model, offline services, no FAISS and no GitHub fetch (B2)."""
         from .agents.chem_checker import ChemicalFormulaValidator
         from .embedded import model_name
         from .term_extractor.orchestrator import Orchestrator
@@ -684,23 +1150,38 @@ class IngestService:
 
         services = Services(formula_checker=ChemicalFormulaValidator(read_environment=False), chebi_lookup=None)
         orch = Orchestrator(model=model_name(self.chat_model), output_file=str(terms_path), backend="host",
-                            schema_path=SCHEMA_PATH, chebi_obo_path=None, max_workers=4, merge_top_k=12,
-                            merge_embed_model="hashing-trigram", chat_model=model, merge_encoder=hashing_encoder,
-                            services=services, github_sources=False)
+                            schema_path=SCHEMA_PATH, chebi_obo_path=None, max_workers=self.extract_workers,
+                            merge_top_k=12, merge_embed_model="hashing-trigram", chat_model=model,
+                            merge_encoder=hashing_encoder, services=services, github_sources=False,
+                            merge_use_faiss=False)
         orch.cancel_check = cancel
         orch.known_publications = known
+        orch.events = events
         return orch
 
-    def ingest_one(self, job: Job, paper: PlannedPaper) -> dict[str, Any]:
-        """Extract one paper into its own terms file, replace its record, rebuild the graph (under its lock)."""
+    def ingest_one(self, rt: _Runtime, plan: Plan, paper: PlannedPaper) -> dict[str, Any]:
+        """Extract one paper into its own terms file and replace its record (under its lock)."""
         started = time.monotonic()
-        calls_before = job.counter.view()["model_calls"]
+        before = rt.counter.view()
         base = {"key": paper.key, "doi": paper.doi, "filename": paper.filename, "sha256": paper.sha256}
+
+        def used() -> dict[str, Any]:
+            now = rt.counter.view()
+            return {"model_calls": now["model_calls"] - before["model_calls"],
+                    "model_errors": now["model_errors"] - before["model_errors"],
+                    "duration_s": round(time.monotonic() - started, 3)}
+
         source = Path(paper.path)
         if not source.is_file() or _sha256_file(source) != paper.sha256:
-            return {**base, "status": "failed:changed", "detail": "the file changed or vanished after planning"}
+            return {**base, "status": "failed:changed", "error": "the file changed or vanished after planning",
+                    "detail": "the file changed or vanished after planning", "retryable": False}
         stem = _dir_name(paper.key)
         final = self.root / "papers" / stem
+
+        def events(kind: str, **info: Any) -> None:  # noqa: ANN401  # Any: event fields
+            if kind == "page_done":
+                rt.page = {"filename": paper.filename, "pages_done": info.get("done"), "pages": info.get("total")}
+
         with self._paper_lock(paper.key):
             work = self.root / "papers" / f".{stem}.{uuid.uuid4().hex[:8]}.tmp"
             work.mkdir(parents=True)
@@ -708,37 +1189,47 @@ class IngestService:
                 pdf = work / f"{stem}.pdf"
                 shutil.copyfile(source, pdf)
                 pub = {"doi": paper.doi or None, "paper_title": paper.title or None}
-                orch = self.orchestrator(CountingModel(self.chat_model, job.counter), work / "terms.json",
-                                         cancel=job.cancel.is_set,
-                                         known=lambda name: pub if name == pdf.name else None)
+                orch = self.orchestrator(CountingModel(self.chat_model, rt), work / "terms.json",
+                                         cancel=rt.stopping, known=lambda name: pub if name == pdf.name else None,
+                                         events=events)
                 pages_with_terms = orch.process_pdf(str(pdf))
-                if job.cancel.is_set():
-                    return {**base, "status": "cancelled", "detail": "cancelled mid-paper; it is redone on resume"}
-                if orch.refusal is not None:
-                    return {**base, "status": "failed:model", "detail": "the model refused the requests"}
+                rt.page = {}
+                if rt.cancel.is_set() or rt.closing.is_set():
+                    return {**base, "status": "cancelled", "detail": "stopped mid-paper; it is redone on resume",
+                            **used()}
+                if rt.pause_reason:
+                    return {**base, "status": "paused", "detail": f"{rt.pause_reason}; redone on resume", **used()}
+                spent = used()
+                if spent["model_errors"] and spent["model_errors"] >= spent["model_calls"]:
+                    return {**base, "status": "failed:model", "retryable": True, **spent,
+                            "error": rt.counter.last_error, "detail": "every model call for this paper failed"}
                 orch.store.save()
                 pdf.unlink()
                 terms = len(orch.store)
+                relations = sum(len(r.relations or []) for r in orch.store.all_records())
                 updated = final.exists()
                 ingested_at = _now()
                 provenance_id = "f2w-prov:" + hashlib.sha256(
-                    f"{paper.key}|{paper.sha256}|{EXTRACTOR_REVISION}|{job.job_id}|{ingested_at}".encode()
+                    f"{paper.key}|{paper.sha256}|{EXTRACTOR_REVISION}|{rt.job_id}|{ingested_at}".encode()
                 ).hexdigest()[:32]
                 record = {"key": paper.key, "doi": paper.doi, "title": paper.title, "source_paper": pdf.name,
                           "sha256": paper.sha256, "provenance_id": provenance_id, "ingested_at": ingested_at,
-                          "job_id": job.job_id, "approval_id": job.plan.approval_id, "model": self.model_label,
-                          "extractor_revision": EXTRACTOR_REVISION, "terms": terms, "pages": paper.pages}
+                          "job_id": rt.job_id, "approval_id": plan.approval_id, "model": self.model_label,
+                          "extractor_revision": EXTRACTOR_REVISION, "terms": terms, "relations": relations,
+                          "pages": paper.pages}
                 (work / "record.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
                 self._swap(work, final)
                 self._record(paper.key, record)
             finally:
                 if work.exists():
                     shutil.rmtree(work, ignore_errors=True)
-            self.write_graph()
-        return {**base, "status": "updated" if updated else "ingested", "terms": terms, "pages": paper.pages,
-                "pages_with_terms": pages_with_terms, "provenance_id": provenance_id,
-                "model_calls": job.counter.view()["model_calls"] - calls_before,
-                "duration_s": round(time.monotonic() - started, 3), "detail": f"{terms} terms"}
+        spent = used()
+        verdict = {**base, "status": "updated" if updated else "ingested", "terms": terms, "relations": relations,
+                   "pages": paper.pages, "pages_with_terms": pages_with_terms, "provenance_id": provenance_id,
+                   **spent, "detail": f"{terms} terms, {relations} relations"}
+        if spent["model_errors"]:
+            verdict["error"] = f"{spent['model_errors']} model call(s) failed; last: {rt.counter.last_error}"
+        return verdict
 
     @staticmethod
     def _swap(work: Path, final: Path) -> None:
@@ -756,21 +1247,49 @@ class IngestService:
             ledger[key] = dict(record)
             _write_json_atomic(self.root / "ledger.json", ledger)
 
+    # -- the graph -------------------------------------------------------------------------------
+
+    def _paper_terms(self, key: str) -> dict[str, Any]:
+        """One paper's ``terms.json`` (``{}`` when missing)."""
+        data = _read_json(self.root / "papers" / _dir_name(key) / "terms.json", {})
+        return data if isinstance(data, dict) else {}
+
+    @staticmethod
+    def _aliased(term: Mapping[str, Any], aliases: Mapping[str, str]) -> dict[str, Any]:
+        out = dict(term)
+        canonical = aliases.get(_norm(str(out.get("term") or "")))
+        if canonical and canonical != out.get("term"):
+            out["aliases"] = sorted({*(out.get("aliases") or []), str(out["term"])})
+            out["term"] = canonical
+        relations = []
+        for rel in out.get("relations") or []:
+            if isinstance(rel, dict):
+                target = aliases.get(_norm(str(rel.get("related_term") or "")))
+                relations.append({**rel, "related_term": target} if target else rel)
+            else:
+                relations.append(rel)
+        out["relations"] = relations
+        return out
+
     def write_graph(self) -> dict[str, Any]:
-        """Rebuild ``f2w_ingested.json`` from every paper's terms file and replace it atomically."""
-        from .json2kg import convert_terms_to_graph
+        """Build ``f2w_ingested.json`` from every paper's terms in one pass and replace it atomically."""
+        from .json2kg import build_graph
 
         with self._graph_lock:
             ledger = self.ledger()
-            papers_dir = self.root / "papers"
-            scratch = self.graph_path.with_name(f".{GRAPH_FILE}.{uuid.uuid4().hex[:8]}.tmp")
-            scratch.parent.mkdir(parents=True, exist_ok=True)
-            graph: dict[str, Any] = {"things": [], "associations": []}
-            try:
+            aliases = self.aliases()
+            if not ledger:
+                for stale in (self.graph_path, self.graph_meta_path):
+                    stale.unlink(missing_ok=True)
+                graph: dict[str, Any] = {"things": [], "associations": []}
+            else:
+                terms: list[dict[str, Any]] = []
+                snippets: list[dict[str, Any]] = []
                 for record in sorted(ledger.values(), key=lambda r: str(r.get("key"))):
-                    terms = papers_dir / _dir_name(str(record.get("key"))) / "terms.json"
-                    if terms.is_file():
-                        graph = convert_terms_to_graph(terms, scratch, merge_existing=True)
+                    data = self._paper_terms(str(record.get("key")))
+                    terms.extend(self._aliased(t, aliases) for t in data.get("terms") or [] if isinstance(t, dict))
+                    snippets.extend(s for s in data.get("code_snippets") or [] if isinstance(s, dict))
+                graph = build_graph(terms, code_snippets=snippets, merge_existing=True)
                 by_source = {str(r.get("source_paper")): r for r in ledger.values()}
                 for node in graph.get("things", []):
                     for pub in node.get("publications") or []:
@@ -780,28 +1299,151 @@ class IngestService:
                             pub.setdefault("doi", rec.get("doi") or None)
                 graph["f2w_ingest"] = {
                     "graph_id": GRAPH_ID, "written_at": _now(), "extractor_revision": EXTRACTOR_REVISION,
+                    "nodes": len(graph.get("things", [])), "edges": len(graph.get("associations", [])),
+                    "aliases": len(aliases),
                     "papers": [{k: r.get(k) for k in ("key", "doi", "title", "source_paper", "provenance_id",
                                                       "ingested_at", "terms")} for r in ledger.values()],
                 }
-                _write_json_atomic(scratch, graph)
-                scratch.replace(self.graph_path)
-            finally:
-                if scratch.exists():
-                    scratch.unlink()
+                _write_json_atomic(self.graph_path, graph, indent=None)
+                _write_json_atomic(self.graph_meta_path, {k: v for k, v in graph["f2w_ingest"].items()
+                                                          if k != "papers"})
         if self.on_change is not None:
             self.on_change()
         return {"graph_id": GRAPH_ID, "nodes": len(graph.get("things", [])),
                 "edges": len(graph.get("associations", []))}
 
-    def close(self) -> None:
-        """Stop running jobs (after their in-flight calls) and close the journal."""
+    def _graph_counts(self) -> dict[str, int]:
+        meta = _read_json(self.graph_meta_path, {}) if self.graph_path.is_file() else {}
+        meta = meta if isinstance(meta, dict) else {}
+        return {"entities": int(meta.get("nodes") or 0), "links": int(meta.get("edges") or 0)}
+
+    def _graph_delta(self, before: Mapping[str, int]) -> dict[str, int]:
+        after = self._graph_counts()
+        return {"entities_before": before["entities"], "links_before": before["links"],
+                "entities_after": after["entities"], "links_after": after["links"],
+                "entities_added": after["entities"] - before["entities"],
+                "links_added": after["links"] - before["links"]}
+
+    # -- merge -----------------------------------------------------------------------------------
+
+    def _merge_names(self) -> list[dict[str, Any]]:
+        """Distinct terms of the writable graph (after current aliases), most-cited first."""
+        aliases = self.aliases()
+        seen: dict[str, dict[str, Any]] = {}
+        for key in sorted(self.ledger()):
+            for raw in self._paper_terms(key).get("terms") or []:
+                if not isinstance(raw, dict) or not raw.get("term"):
+                    continue
+                term = self._aliased(raw, aliases)
+                name = str(term["term"])
+                row = seen.setdefault(_norm(name), {"term": name, "category": str(term.get("category") or ""),
+                                                    "papers": 0})
+                row["papers"] += 1
+        return sorted(seen.values(), key=lambda r: (-r["papers"], r["term"].lower()))
+
+    @staticmethod
+    def _merge_candidates(names: Sequence[Mapping[str, Any]], min_score: float, top_k: int) -> list[list[int]]:
+        """For each name, the earlier names of its category at least ``min_score`` similar (best first)."""
+        import numpy as np
+
+        if not names:
+            return []
+        vecs = hashing_encoder([n["term"] for n in names])
+        vecs /= np.maximum(np.linalg.norm(vecs, axis=1, keepdims=True), 1e-12)
+        out: list[list[int]] = [[] for _ in names]
+        by_category: dict[str, list[int]] = {}
+        for i, row in enumerate(names):
+            by_category.setdefault(str(row.get("category") or "").lower(), []).append(i)
+        for members in by_category.values():
+            idx = np.asarray(members)
+            sub = vecs[idx]
+            for start in range(0, len(members), 512):
+                block = sub[start:start + 512] @ sub.T
+                for r in range(block.shape[0]):
+                    i = start + r
+                    scores = block[r, :i]  # earlier names only: the more-cited name is the canonical one
+                    if not scores.size:
+                        continue
+                    good = np.nonzero(scores >= min_score)[0]
+                    if good.size:
+                        best = good[np.argsort(-scores[good])][:top_k]
+                        out[int(idx[i])] = [int(idx[j]) for j in best]
+        return out
+
+    def _run_merge(self, rt: _Runtime, plan: Plan) -> None:
+        from langchain_core.messages import HumanMessage
+
+        from .term_extractor.merge_index import build_merge_prompt
+
+        options = plan.options
+        progress_path = self.root / "merge" / f"{plan.approval_id.split(':')[-1]}.json"
+        decided: dict[str, str | None] = _read_json(progress_path, {})  # name -> canonical (None: distinct)
+        names = self._merge_names()
+        pairs = self._merge_candidates(names, float(options.get("min_score", 0.6)), int(options.get("top_k", 8)))
+        canonical: dict[int, int] = {}
+        model = CountingModel(self.chat_model, rt)
+        merged = checked = 0
+        for i, row in enumerate(names):
+            choices: list[str] = []
+            for j in pairs[i]:
+                target = names[canonical.get(j, j)]["term"]
+                if target not in choices and _norm(target) != _norm(row["term"]):
+                    choices.append(target)
+            if not choices:
+                continue
+            name = row["term"]
+            if name not in decided:
+                if rt.stopping():
+                    break
+                rt.page = {"merge_terms_done": checked, "merge_terms": sum(1 for c in pairs if c)}
+                try:
+                    reply = model.invoke([HumanMessage(content=build_merge_prompt(name, choices))])
+                except BudgetExhausted:
+                    break
+                except Exception:  # noqa: BLE001 - a failed check keeps the terms apart (counted as an error)
+                    continue
+                answer = str(getattr(reply, "content", "") or "").strip().strip('"').strip()
+                decided[name] = answer if answer in choices else None
+                _write_json_atomic(progress_path, decided)
+            checked += 1
+            target = decided.get(name)
+            if target:
+                canonical[i] = next(k for k, r in enumerate(names) if r["term"] == target)
+                merged += 1
+        accepted = {_norm(n): t for n, t in decided.items() if t}
+        if accepted:
+            with self._graph_lock:
+                aliases = self.aliases()
+                aliases.update(accepted)
+                for key, value in list(aliases.items()):  # a -> b -> c becomes a -> c
+                    seen = {key}
+                    while _norm(value) in aliases and _norm(value) not in seen:
+                        seen.add(_norm(value))
+                        value = aliases[_norm(value)]
+                    aliases[key] = value
+                _write_json_atomic(self.root / "aliases.json", aliases)
+            self.write_graph()
+        self._update_job(rt.job_id, verdicts=[{"status": "merged" if not rt.stopping() else "stopped",
+                                               "terms_checked": checked, "terms_merged": merged,
+                                               "aliases": len(self.aliases()),
+                                               "detail": f"{merged} of {checked} checked term(s) merged"}])
+
+    # -- lifecycle -------------------------------------------------------------------------------
+
+    def close(self, timeout: float = 30.0) -> None:
+        """Stop this process's running jobs after their in-flight calls; they become ``interrupted`` (resumable)."""
         with self._lock:
-            jobs = list(self._jobs.values())
-        for job in jobs:
-            job.cancel.set()
-        for job in jobs:
-            if job.thread is not None:
-                job.thread.join(timeout=30)
+            if self._closed:
+                return
+            self._closed = True
+            threads = list(self._threads)
+        with _REGISTRY:
+            runtimes = [rt for rt in _LIVE.values() if rt.thread in threads]
+        for rt in runtimes:
+            rt.closing.set()
+        deadline = time.monotonic() + timeout
+        for thread in threads:
+            thread.join(max(0.0, deadline - time.monotonic()))
         with self._lock:
             if self._journal is not None:
                 self._journal.close()
@@ -844,22 +1486,33 @@ INGEST_PROPOSE_FOLDER = _spec(
      "required": ["folder"], "additionalProperties": False},
     effects=frozenset({Effect.NETWORK, Effect.READ_PRIVATE_SOURCE}),
 )
+INGEST_PROPOSE_REMOVAL = _spec(
+    "ingest_propose_removal",
+    "Propose taking a paper (a DOI) out of the person's own knowledge graph, e.g. after a bad ingest. Returns an "
+    "approval request; nothing is removed by this tool.",
+    "The person asks to remove, undo or drop a paper they ingested. Relay the approval_id.",
+    {"type": "object", "properties": {"work_id": {"type": "string", "minLength": 3, "maxLength": 300}},
+     "required": ["work_id"], "additionalProperties": False},
+    effects=frozenset({Effect.READ_PRIVATE_SOURCE}),
+)
 INGEST_JOB_STATUS = _spec(
     "ingest_job_status",
-    "Progress of an approved ingest job: state, papers done, model calls and tokens used, and each paper's verdict.",
+    "Progress of an approved ingest job: state, papers done and failed, model calls and tokens used, each paper's "
+    "verdict and, at the end, the entities and links added.",
     "The person asks how an ingest is going.",
     {"type": "object", "properties": {"job_id": {"type": "string", "minLength": 3, "maxLength": 200}},
      "required": ["job_id"], "additionalProperties": False},
     effects=frozenset(),
 )
-INGEST_SPECS = (INGEST_PROPOSE_PAPER, INGEST_PROPOSE_FOLDER, INGEST_JOB_STATUS)
+INGEST_SPECS = (INGEST_PROPOSE_PAPER, INGEST_PROPOSE_FOLDER, INGEST_PROPOSE_REMOVAL, INGEST_JOB_STATUS)
 
 
 INGEST_SKILL = Skill(
     name="ingest_papers",
-    description="Add papers to the person's own knowledge graph: propose, estimate, then wait for their approval.",
-    when_to_use=("The person asks to add, ingest or extract papers (a DOI or a trusted folder). These tools only "
-                 "propose; an ingest runs after the person approves it in the host."),
+    description="Add papers to (or remove them from) the person's own knowledge graph: propose, estimate, then wait "
+                "for their approval.",
+    when_to_use=("The person asks to add, ingest, extract or remove papers (a DOI or a trusted folder). These tools "
+                 "only propose; the change runs after the person approves it in the host."),
     tools=tuple(s.name for s in INGEST_SPECS),
     required_capabilities=frozenset({"chat.ask"}),
 )
@@ -892,12 +1545,15 @@ class IngestTools:
             (INGEST_PROPOSE_FOLDER, guarded(INGEST_PROPOSE_FOLDER.name, lambda inv: svc.plan_folder(
                 inv.ctx, str(inv.args["folder"]), dry_run=False, resume=bool(inv.args.get("resume", True)),
                 tool=INGEST_PROPOSE_FOLDER.name))),
+            (INGEST_PROPOSE_REMOVAL, guarded(INGEST_PROPOSE_REMOVAL.name, lambda inv: svc.plan_remove(
+                [str(inv.args["work_id"])], tool=INGEST_PROPOSE_REMOVAL.name))),
             (INGEST_JOB_STATUS, guarded(INGEST_JOB_STATUS.name, lambda inv: svc.job_status(
                 str(inv.args["job_id"]), tool=INGEST_JOB_STATUS.name))),
         ]
 
 
 __all__ = (
-    "EXTRACTOR_REVISION", "GRAPH_FILE", "GRAPH_ID", "INGEST_SKILL", "INGEST_SPECS", "CallCounter", "CountingModel", "IngestService",
-    "IngestTools", "Job", "Plan", "PlannedPaper", "estimate", "hashing_encoder", "paper_key",
+    "DOI_CHECKS", "EXTRACTOR_REVISION", "GRAPH_FILE", "GRAPH_ID", "INGEST_SKILL", "INGEST_SPECS", "BudgetExhausted",
+    "CallCounter", "CountingModel", "IngestService", "IngestTools", "Plan", "PlannedPaper", "estimate",
+    "hashing_encoder", "is_budget_error", "paper_key",
 )

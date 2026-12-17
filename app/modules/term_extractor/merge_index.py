@@ -19,10 +19,28 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_EMBED_MODEL = os.environ.get(
-    "F2W_MERGE_EMBED_MODEL", "paraphrase-MiniLM-L6-v2"
-)
-DEFAULT_MERGE_TOP_K = int(os.environ.get("F2W_MERGE_TOP_K", "12"))
+EMBED_MODEL_FALLBACK = "paraphrase-MiniLM-L6-v2"
+MERGE_TOP_K_FALLBACK = 12
+
+
+def default_embed_model() -> str:
+    """The legacy default embedding model: ``F2W_MERGE_EMBED_MODEL`` or :data:`EMBED_MODEL_FALLBACK`."""
+    return os.environ.get("F2W_MERGE_EMBED_MODEL", EMBED_MODEL_FALLBACK)
+
+
+def default_merge_top_k() -> int:
+    """The legacy default shortlist size: ``F2W_MERGE_TOP_K`` or :data:`MERGE_TOP_K_FALLBACK`."""
+    return int(os.environ.get("F2W_MERGE_TOP_K", str(MERGE_TOP_K_FALLBACK)))
+
+
+def __getattr__(name: str) -> object:
+    """``DEFAULT_EMBED_MODEL`` / ``DEFAULT_MERGE_TOP_K`` for legacy importers, read when asked, not on import."""
+    if name == "DEFAULT_EMBED_MODEL":
+        return default_embed_model()
+    if name == "DEFAULT_MERGE_TOP_K":
+        return default_merge_top_k()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 Encoder = Callable[[Sequence[str]], np.ndarray]
 
@@ -88,9 +106,16 @@ class _NumpyIPIndex:
         return sims.astype(np.float32), idx.astype(np.int64)
 
 
-def _open_faiss_index(dim: int) -> Any:  # noqa: ANN401  # Any: faiss.IndexFlatIP or the numpy fallback (faiss is untyped)
-    """Return FAISS IndexFlatIP, or numpy inner-product if FAISS is unsafe/missing."""
-    if os.environ.get("F2W_MERGE_FAISS", "1").strip().lower() in {"0", "false", "no", "off"}:
+def _open_faiss_index(dim: int, use_faiss: bool | None = None) -> Any:  # noqa: ANN401  # Any: faiss.IndexFlatIP or the numpy fallback (faiss is untyped)
+    """Return FAISS IndexFlatIP, or numpy inner-product if FAISS is unsafe/missing.
+
+    ``use_faiss`` is the caller's explicit choice: ``False`` never imports FAISS, ``True`` uses it when installed
+    and leaves the process environment (``OMP_NUM_THREADS``) alone. ``None`` is the legacy behaviour: the
+    ``F2W_MERGE_FAISS`` switch, and ``OMP_NUM_THREADS=1`` set when unset.
+    """
+    if use_faiss is False:
+        return _NumpyIPIndex(dim)
+    if use_faiss is None and os.environ.get("F2W_MERGE_FAISS", "1").strip().lower() in {"0", "false", "no", "off"}:
         logger.info("F2W_MERGE_FAISS disabled; using numpy inner-product search")
         return _NumpyIPIndex(dim)
     try:
@@ -98,7 +123,8 @@ def _open_faiss_index(dim: int) -> Any:  # noqa: ANN401  # Any: faiss.IndexFlatI
     except ImportError:
         logger.warning("faiss not installed; using numpy inner-product search for term merge")
         return _NumpyIPIndex(dim)
-    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    if use_faiss is None:
+        os.environ.setdefault("OMP_NUM_THREADS", "1")
     index = faiss.IndexFlatIP(dim)
     return index
 
@@ -109,13 +135,16 @@ class TermMergeIndex:
     def __init__(
         self,
         *,
-        model_name: str = DEFAULT_EMBED_MODEL,
-        top_k: int = DEFAULT_MERGE_TOP_K,
+        model_name: str | None = None,
+        top_k: int | None = None,
         encoder: Encoder | None = None,
         embed_model: object = None,
+        use_faiss: bool | None = None,
     ) -> None:
-        self.model_name = model_name
-        self.top_k = max(1, int(top_k))
+        """``model_name`` / ``top_k`` ``None`` take the legacy environment defaults; ``use_faiss``: see ``_open_faiss_index``."""
+        self.model_name = model_name if model_name is not None else default_embed_model()
+        self.top_k = max(1, int(top_k if top_k is not None else default_merge_top_k()))
+        self.use_faiss = use_faiss
         self._encoder = encoder
         self._embed_model = embed_model
         self._lock = threading.Lock()
@@ -146,7 +175,7 @@ class TermMergeIndex:
             if not unique:
                 return
             vecs = self._encode_unlocked(unique)
-            self._index = _open_faiss_index(self._dim or vecs.shape[1])
+            self._index = _open_faiss_index(self._dim or vecs.shape[1], self.use_faiss)
             self._index.add(vecs)
             self._names = unique
             self._seen = seen
@@ -168,7 +197,7 @@ class TermMergeIndex:
                 return
             vecs = self._encode_unlocked([cleaned])
             if self._index is None:
-                self._index = _open_faiss_index(self._dim or vecs.shape[1])
+                self._index = _open_faiss_index(self._dim or vecs.shape[1], self.use_faiss)
             self._index.add(vecs)
             self._names.append(cleaned)
             self._seen.add(cleaned)

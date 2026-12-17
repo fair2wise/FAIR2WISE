@@ -72,6 +72,7 @@ client = make_client(
     corpus_dir=None,               # directory of extracted-terms corpora for audit_corpus
     ingest=False,                  # True: papers can be ingested into a graph under state_dir (needs state_dir)
     ingest_folders=(),             # folders ingest_folder may read (with ingest=True)
+    ingest_budget_error=None,      # host's test: does this model failure mean "spending cap spent"? (pauses the job)
 )  # -> EmbeddedClient
 agent = create_literature_agent(client=client, chat_model=chat_model)  # -> EmbeddedLiteratureAgent
 ```
@@ -115,7 +116,7 @@ returns a `ToolResult` (section 5).
 | `client.query_knowledge(question, *, graphs=(), limit=10)` | `kg_query_knowledge` | Lexical node lookup without any model call (`data["hits"]`). |
 | `client.trace_provenance(record_id)` | `kg_trace_provenance` | An evidence id gives `data["kind"]="evidence"`; a graph node id gives `"graph_node"` with source papers, publications and statements. |
 | `agent.delegate(task, *, thread_id=None, tools=None)` (async: `adelegate`) | `f2w_delegate` | F2W's LangGraph agent plans with the host's model. `data`: `thread_id` (pass it back to continue), `answer`, `tool_calls` (tool and status, in order), `open_approvals`, `stopped`. `tools` narrows the tools offered. With `graph_source="none"` the agent is not offered `answer_from_knowledge`. |
-| `client.info()` | — | `version`, `graph_source`, `graph_ids`, `graph_paths`, `model`, `state_dir`, `paper_reading`, `figure_reading`, `graph_analysis`, `corpus_audit`, `materials_project`, `ingest`, `ingest_folders` (how many are trusted), `tools`. Reads no file and calls no model (for a status endpoint). |
+| `client.info()` | — | `version`, `graph_source`, `graph_ids`, `graph_paths`, `model`, `state_dir`, `paper_reading`, `figure_reading`, `graph_analysis`, `corpus_audit`, `materials_project`, `ingest`, `ingest_folders` (how many are trusted), `ingest_graph` (with ingest: `graph_id` `f2w_ingested`, `graph_path`, `exists`, `papers`, `nodes`, `edges`, `written_at`, `trusted_folders`, `aliases`; else `None`), `tools`. Calls no model; with ingest it reads two small files under `state_dir/ingest` (for a status endpoint). |
 | `client.disclose(result)` | — | The person-facing projection (private keys dropped, paths made opaque). Results are agent-private until disclosed. |
 | `client.close()` / `with make_client(...) as client:` | — | Stops ingest jobs (after their in-flight calls), closes the in-memory checkpointer and the HTTP client the factory built. |
 
@@ -124,35 +125,79 @@ returns a `ToolResult` (section 5).
 ### 4.1 Ingest into the host's own graph (`ingest=True`)
 
 Every call returns a `ToolResult`. A write is always two steps: a planning call returns `awaiting_review` with
-`data["approval_id"]` and the cost estimate; nothing is extracted or written until the host passes the person's
-decision on with `approve` or `reject`.
+`data["approval_id"]` and the cost estimate; nothing is extracted, merged, removed or written until the host passes
+the person's decision on with `approve` or `reject`.
 
 | Method | Tool name | Notes |
 |---|---|---|
-| `client.ingest_paper(work_id)` | `f2w_ingest_paper` | Plan one paper (a DOI): the PDF stored with `store_paper_pdf`, else an open-access copy acquired now. `awaiting_review`; `data`: `approval_id`, `kind`, `estimate`, `papers` (one entry: `key`, `doi`, `pages`, `text_pages`, `already_ingested` ...). Ingesting a paper again replaces its record. |
-| `client.ingest_folder(path, *, dry_run=True, resume=True, limit=0)` | `f2w_ingest_folder` | A verdict for every PDF in a trusted folder (`ready`, `skipped:already_ingested`, `skipped:duplicate_doi`, `skipped:no_doi`, `skipped:no_text`, `failed:read` ...), `counts` and the `estimate`. `dry_run=True` plans and writes nothing (`ok`); `dry_run=False` also returns a plan (`awaiting_review`). `resume=True` skips files already ingested from the same bytes. A folder outside `ingest_folders` is `denied`. Folder PDFs are matched to their DOI through OpenAlex (title check), as F2W's own folder intake does. |
-| `client.update_graph(work_ids)` | `f2w_update_graph` | Plan re-extracting papers already in the graph (their records are replaced). `invalid` for a paper never ingested. |
+| `client.ingest_paper(work_id, *, max_model_calls=None)` | `f2w_ingest_paper` | Plan one paper (a DOI): the PDF stored with `store_paper_pdf`, else an open-access copy acquired now. `awaiting_review`; `data`: `approval_id`, `kind`, `estimate`, `max_model_calls`, `papers` (one entry: `key`, `doi`, `pages`, `text_pages`, `already_ingested` ...). Ingesting a paper again replaces its record. |
+| `client.ingest_folder(path, *, dry_run=True, resume=True, limit=0, doi_check=None, max_model_calls=None)` | `f2w_ingest_folder` | A verdict for every PDF in a trusted folder (`ready`, `skipped:already_ingested`, `skipped:duplicate_doi`, `skipped:no_doi`, `skipped:no_text`, `skipped:openalex_unreachable`, `failed:read` ...; each with `retryable`), `counts`, `retryable` (how many) and the `estimate`. `dry_run=True` plans and writes nothing (`ok`); `dry_run=False` also returns a plan (`awaiting_review`). `resume=True` skips files already ingested from the same bytes. A folder outside `ingest_folders` is `denied`. `doi_check`: see below. |
+| `client.update_graph(work_ids, *, max_model_calls=None)` | `f2w_update_graph` | Plan re-extracting papers already in the graph (their records are replaced). `invalid` for a paper never ingested. |
+| `client.remove_paper(work_id)` | `f2w_remove_paper` | Plan taking a paper (a DOI, a `sha256:` key, or a list of them) out of the graph: its terms, its ledger record and its graph entries. `not_found` when it was never ingested. Undoes a bad ingest. |
+| `client.merge_terms(*, min_score=0.6, top_k=8, max_model_calls=None)` | `f2w_merge_terms` | Plan F2W's model-checked merge across ingested papers: see "Merging" below. |
 | `client.rebuild_graph()` | `f2w_rebuild_graph` | Plan rebuilding the graph from every ingested paper's terms (no model call). |
 | `client.approve(approval_id, *, approved_by="host")` | `f2w_approve` | Start the plan's job; `data["job_id"]`. A plan is decided once: a second `approve`/`reject` is `conflict`, an unknown id `not_found`. |
 | `client.reject(approval_id, *, reason="")` | `f2w_reject` | Drop the plan; nothing is written. |
-| `client.pending_approvals()` | `f2w_pending_approvals` | `data["approvals"]`: plans waiting for a decision, including those a delegated turn proposed. |
-| `client.ingest_status(job_id)` | `f2w_ingest_status` | `data`: `state` (`queued`, `running`, `completed`, `cancelled`, `failed`), `papers_total`, `papers_done`, `current`, `used` (`model_calls`, `prompt_tokens`, `completion_tokens` so far), `estimate`, `verdicts`. `partial` while unfinished, `error` when failed. |
-| `client.ingest_jobs()` | `f2w_ingest_jobs` | `data["jobs"]`: every job of this client. |
+| `client.pending_approvals()` | `f2w_pending_approvals` | `data["approvals"]`: plans waiting for a decision, including those a delegated turn proposed and those made before a restart. |
+| `client.ingest_status(job_id)` | `f2w_ingest_status` | The job: see "Job details" below. `partial` while unfinished, paused, interrupted or with failed papers; `error` when the job itself failed. |
+| `client.ingest_jobs()` | `f2w_ingest_jobs` | `data["jobs"]`: every job of this `state_dir`, including those from before a restart (a job that was running then is `interrupted`). |
 | `client.cancel_ingest(job_id)` | `f2w_cancel_ingest` | Stop after the calls in flight. Finished papers stay; the paper in progress is discarded and redone on resume. |
-| `client.resume_ingest(job_id)` | `f2w_resume_ingest` | Run a cancelled or failed job again under its approval; papers that finished are not redone (verdicts marked `resumed`). |
+| `client.resume_ingest(job_id, *, max_model_calls=None)` | `f2w_resume_ingest` | Continue a `paused`, `interrupted`, `cancelled` or `failed` job under its approval, without a new one. Papers that finished are not redone (verdicts marked `resumed`); failed papers are retried. `max_model_calls` replaces the job's limit. |
 | `client.wait_for_ingest(job_id, timeout=None)` | `f2w_ingest_status` | Block until the job's current run ends (scripts, tests). |
 
+**Restarts.** Plans, approvals and jobs are kept in `state_dir/ingest/state.json`, progress per paper in
+`state_dir/ingest/journal.sqlite`. After a restart, `pending_approvals()` still lists undecided plans, and
+`ingest_jobs()` lists a job that was running as `interrupted`; `resume_ingest(job_id)` continues it.
+`client.close()` stops this client's running jobs after their in-flight model calls (waiting up to 30 s); they
+become `interrupted` too. Several clients over one `state_dir` share its jobs; one job runs at a time per
+`state_dir` (others wait, `queued`), also across processes.
+
+**Budget.** `max_model_calls` (on the planning calls, or on `resume_ingest`) is a hard limit for the job, counted
+across its runs: the call that would exceed it is not made. When the limit is reached, or the host's model fails
+because its spending cap is spent, the job is `paused` (`data["pause_reason"]`): the paper in progress is discarded,
+not marked failed, and `resume_ingest` continues it. A spent cap is recognised from `f2w.public.BudgetExhausted`
+(raise it from the model), HTTP 402, a 429 whose message is about a quota, budget, credit or daily cap (a plain rate
+limit is not), or the host's own test `make_client(ingest_budget_error=...)`. Any other model failure is counted
+(`used["model_errors"]`); a paper whose every call failed gets `failed:model` (retryable) and is retried on resume.
+
+**Job details** (`ingest_status(...).data`): `state` (`queued`, `running`, `paused`, `interrupted`, `completed`,
+`cancelled`, `failed`), `papers_total`, `papers_done`, `papers_failed`, `current` (the file in progress), `page`
+(while running: `pages_done` of `pages`), `used` (`model_calls`, `model_errors`, `prompt_tokens`,
+`completion_tokens` so far), `max_model_calls`, `pause_reason`, `error`, `estimate`, `resumable`, `runs`, and:
+
+- `verdicts`: one per paper: `status` (`ingested`, `updated`, `removed`, `failed:model`, `failed:changed` ...),
+  `error` (when a call or the paper failed), `retryable`, `terms`, `relations`, `pages`, `pages_with_terms`,
+  `model_calls`, `model_errors`, `duration_s`, `provenance_id`;
+- `graph` (at the end of each run): `entities_before`, `entities_after`, `entities_added`, and the same for `links`
+  (negative after a removal or a merge).
+
 **The graph.** Each paper's extraction is kept under `state_dir/ingest/papers/<key>/`. The graph
-`state_dir/ingest/graph/f2w_ingested.json` (graph id `f2w_ingested`) is rebuilt from all of them after every paper
-and replaced atomically: a reader sees the old graph or the new one. `graph_paths` files are read alongside it and
+`state_dir/ingest/graph/f2w_ingested.json` (graph id `f2w_ingested`) is built from all of them in one pass and
+replaced atomically: a reader sees the old graph or the new one. `graph_paths` files are read alongside it and
 never written. `query_knowledge`, `answer_from_knowledge_sync`, `trace_provenance`, `graph_statistics` and
-`paper_subgraph` see a paper as soon as its job step finishes, without a restart (pass `graph_id="f2w_ingested"` to
-the analysis methods when there is more than one graph).
+`paper_subgraph` see the new graph without a restart (pass `graph_id="f2w_ingested"` to the analysis methods when
+there is more than one graph). It is rewritten when a job ends and, during a long folder job, at most once a minute:
+a rewrite takes about 1 s at 1,000 papers and 4-5 s at 3,800 (measured on synthetic 50-term papers; 33 MB and 112 MB
+of JSON), and the first read after it reloads the file (about 2.5 s at 3,800 papers).
 
 **One record per DOI.** A paper's key is its DOI, lowercased with any `doi.org`/`doi:` prefix removed (the
 normalisation F2W shares with forge), or `sha256:<hex>` for a PDF without one. Every ingestion gets a
 `provenance_id` (`f2w-prov:...`): in the job's verdict, on the paper's `publications` entries in the graph, in the
 graph's `f2w_ingest.papers` list and in `state_dir/ingest/ledger.json`.
+
+**Folder DOI check** (`doi_check`): `"openalex"` (the default when OpenAlex is configured: each DOI candidate is
+resolved and its title must appear in the PDF), `"filename"` (offline: the DOI is printed in the PDF and folds to the
+file name) or `"none"` (offline, unchecked: the first DOI the PDF prints; wrong when a cited work's DOI comes first).
+When OpenAlex is slow, down or refuses the request, the file's verdict is `skipped:openalex_unreachable` with
+`retryable: true`; run the folder again later or choose an offline check.
+
+**Merging.** Extraction keeps each paper separate, so the graph merges two papers' terms only when their names match
+after lower-casing. `merge_terms` plans the extractor's model-checked merge across papers: candidates come from
+character-trigram similarity (at least `min_score`, same category, up to `top_k` per term; no model and no
+download), the more-cited name is the canonical one, and the model confirms each with the extractor's merge prompt
+(one call per term with a candidate; the estimate counts all of them, an upper bound). An accepted match becomes an
+alias (`state_dir/ingest/aliases.json`): the graph puts the variant's records and relations on the canonical term
+and keeps the variant in its `aliases`. A paused merge resumes where it stopped.
 
 **The estimate** (`data["estimate"]`): `papers`, `pages`, `pages_with_text`, `pages_with_code`, `model_calls` (2 per
 page with text, the page agent's tool-call turn and reply, plus 1 per page with a named code block for the
@@ -162,15 +207,16 @@ It is an estimate. `ingest_status` reports what was actually used, with tokens t
 `usage_metadata` when it reports them.
 
 **Extraction** is F2W's term extractor with the host's model: the page agent needs `bind_tools`, and pages are read
-four at a time, so the model is called from several threads at once. No CBORG or Ollama client is built and no
-provider setting is read; merge candidates are ranked by a character-trigram hashing encoder (no model download);
-formulas are checked without the Materials Project; no code is fetched from GitHub; nothing talks to a Splash server.
-One job runs at a time per client (others wait, `queued`), and two jobs never extract the same paper at once.
+four at a time, so the model is called from several threads at once. No CBORG or Ollama client is built, no
+provider setting is read, and no environment variable is read or set (the merge index uses numpy, never FAISS, so
+`OMP_NUM_THREADS` is left alone); merge candidates are ranked by a character-trigram hashing encoder (no model
+download); formulas are checked without the Materials Project; no code is fetched from GitHub; nothing talks to a
+Splash server. Two jobs never extract the same paper at once.
 
-**Delegation.** With `ingest=True`, `delegate` is offered `ingest_propose_paper`, `ingest_propose_folder` and
-`ingest_job_status` (skill `ingest_papers`). The propose tools only plan: a delegated turn that proposes an ingest
-ends `awaiting_review` with the plan's id in `data["open_approvals"]`, and the ingest runs only after the host calls
-`approve` with it.
+**Delegation.** With `ingest=True`, `delegate` is offered `ingest_propose_paper`, `ingest_propose_folder`,
+`ingest_propose_removal` and `ingest_job_status` (skill `ingest_papers`). The propose tools only plan: a delegated
+turn that proposes a change ends `awaiting_review` with the plan's id in `data["open_approvals"]`, and it runs only
+after the host calls `approve` with it.
 
 `delegate` is offered every registered tool: with `state_dir` the figure tools (skill `read_paper_figures`), with
 `graph_source="json"` the graph-analysis tools (skill `analyze_knowledge_graph`), with `corpus_dir` the corpus audit.
@@ -267,6 +313,6 @@ warnings joined), `warnings`, `error_code`, `retryable`, `citations` (evidence i
 Removing or renaming anything in `f2w.public.__all__`, or changing a signature incompatibly, bumps the minor version
 (0.2.0). Additions bump the patch version (0.1.5 added the methods from `store_paper_pdf` to
 `summarize_paper_terms`, the ingest family of section 4.1 and the `max_result_chars`, `library_proxy_prefix`,
-`corpus_dir`, `ingest` and `ingest_folders` arguments). The package
+`corpus_dir`, `ingest`, `ingest_folders` and `ingest_budget_error` arguments, and `BudgetExhausted`). The package
 version equals the release tag (`v0.1.5`), and CI
 (`package-smoke.yml`) checks this on every tag.

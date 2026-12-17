@@ -31,7 +31,7 @@ from ..llm_failures import plain_call_failure, provider_label
 from ..model_policy import require_free_cborg_model
 from .agent import build_graph
 from .clients import make_chat_client
-from .merge_index import DEFAULT_EMBED_MODEL, DEFAULT_MERGE_TOP_K, TermMergeIndex
+from .merge_index import TermMergeIndex
 from .models import RelationRecord, TermRecord, union_evidence
 from .prompts import build_page_prompt
 from .pub_clean import merge_known_publication
@@ -225,7 +225,7 @@ class Orchestrator:
         cborg_api_key: str | None = None,
         ollama_url: str = "http://localhost:11434",
         chebi_obo_path: str | None = "storage/ontologies/chebi.obo",
-        merge_top_k: int = DEFAULT_MERGE_TOP_K,
+        merge_top_k: int | None = None,
         merge_embed_model: str = "",
         sanitize_schema_descriptions: bool = False,
         schema_prompt_budget: int | None = None,
@@ -233,14 +233,17 @@ class Orchestrator:
         merge_encoder: Callable[[Sequence[str]], Any] | None = None,
         services: Services | None = None,
         github_sources: bool = True,
+        merge_use_faiss: bool | None = None,
     ):
         """Build the extractor; ``chat_model`` replaces every provider client (an embedding host's model).
 
         With ``chat_model`` no CBORG or Ollama client is built and neither ``CBORG_BASE_URL`` nor ``CBORG_API_KEY``
         is read: the page agent, the JSON fallback and the code-snippet pass all call it. ``merge_encoder`` replaces
         the SentenceTransformers encoder of the merge index (no model download), ``services`` the formula/ChEBI
-        services (``build_services`` reads ``MP_API_KEY``), and ``github_sources=False`` skips fetching code from
-        GitHub repositories a paper links. Without them the behaviour is exactly the previous one.
+        services (``build_services`` reads ``MP_API_KEY``), ``github_sources=False`` skips fetching code from
+        GitHub repositories a paper links, and ``merge_use_faiss`` chooses the merge index's search explicitly
+        (``False``: numpy, no FAISS import; neither touches ``OMP_NUM_THREADS``). ``merge_top_k`` /
+        ``merge_embed_model`` left unset take ``F2W_MERGE_TOP_K`` / ``F2W_MERGE_EMBED_MODEL``. Without them the behaviour is exactly the previous one.
         """
         self.model = model
         self.backend = backend
@@ -268,8 +271,9 @@ class Orchestrator:
         self.store = TermStore(output_file)
         self.services = services if services is not None else build_services(chebi_obo_path=chebi_obo_path)
         self.merge_index = TermMergeIndex(
-            model_name=merge_embed_model or DEFAULT_EMBED_MODEL,
+            model_name=merge_embed_model or None,
             top_k=merge_top_k,
+            use_faiss=merge_use_faiss,
             **({"encoder": merge_encoder} if merge_encoder is not None else {}),
         )
         logger.info("Building term merge index from %d existing names", len(self.store))
@@ -983,7 +987,7 @@ def run_extraction(
     context_length: int = 50,
     max_workers: int = 8,
     chebi_obo_path: str | None = None,
-    merge_top_k: int = DEFAULT_MERGE_TOP_K,
+    merge_top_k: int | None = None,
     merge_embed_model: str = "",
 ) -> dict[str, Any]:
     """Drop-in replacement for extract_terms.run_extraction."""

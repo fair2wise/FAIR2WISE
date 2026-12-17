@@ -87,6 +87,7 @@ if TYPE_CHECKING:  # the operations service is imported only by callers that pas
     from .modules.security.tiled_identity import TiledCredential
 
 __all__ = (
+    "BudgetExhausted",
     "EmbeddedClient",
     "EmbeddedLiteratureAgent",
     "F2WClient",
@@ -97,6 +98,15 @@ __all__ = (
     "envelope",
     "make_client",
 )
+
+
+def __getattr__(name: str) -> object:
+    """``BudgetExhausted`` (raise it from the host's model when its spending cap is spent), imported on first use."""
+    if name == "BudgetExhausted":
+        from .modules.embedded_ingest import BudgetExhausted
+
+        return BudgetExhausted
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 #: The graph lookup :meth:`F2WClient.query_knowledge` and :meth:`F2WClient.trace_provenance` need.
@@ -798,14 +808,16 @@ class EmbeddedClient:
         return self._graph_source
 
     def info(self) -> dict[str, Any]:
-        """A JSON-ready status summary (for a host's status endpoint); reads no file and calls no model.
+        """A JSON-ready status summary (for a host's status endpoint); calls no model.
 
         Keys: ``version``, ``graph_source``, ``graph_ids``, ``graph_paths``, ``model``, ``state_dir``,
         ``paper_reading`` (whether PDFs can be acquired and read), ``figure_reading`` (the ``read_figures`` family),
         ``graph_analysis`` (``graph_statistics``/``compare_graphs``/``paper_subgraph``), ``corpus_audit``,
         ``materials_project`` (whether graph answers may call the Materials Project), ``ingest`` (whether papers can
-        be ingested into the client's own graph), ``ingest_folders`` (how many folders are trusted), ``tools``
-        (registered tool names).
+        be ingested into the client's own graph), ``ingest_folders`` (how many folders are trusted), ``ingest_graph``
+        (with ingest: ``graph_id`` ``f2w_ingested``, ``graph_path``, ``exists``, ``papers``, ``nodes``, ``edges``,
+        ``written_at``, ``trusted_folders`` and the merge ``aliases`` count; ``None`` without ingest), ``tools``
+        (registered tool names). With ingest it reads two small files under ``state_dir/ingest``.
         """
         from importlib.metadata import PackageNotFoundError, version
 
@@ -831,6 +843,7 @@ class EmbeddedClient:
             "materials_project": self._materials_project,
             "ingest": self._ingest is not None,
             "ingest_folders": len(getattr(getattr(self._ingest, "policy", None), "allowed_roots", ()) or ()),
+            "ingest_graph": self._ingest.info() if self._ingest is not None else None,  # type: ignore[attr-defined]
             "tools": sorted(spec.name for spec in self._client.application.registry.list()),
         }
 
@@ -1178,31 +1191,58 @@ class EmbeddedClient:
             return failure(tool, ErrorCode.UNAVAILABLE, "ingest needs make_client(ingest=True, state_dir=...)")
         return self._call(tool, lambda ctx: fn(service, ctx))
 
-    def ingest_paper(self, work_id: str) -> ToolResult:
+    def ingest_paper(self, work_id: str, *, max_model_calls: int | None = None) -> ToolResult:
         """Plan adding one paper (a DOI) to the client's own graph: ``awaiting_review`` with ``approval_id``.
 
         The PDF is the stored one (:meth:`store_paper_pdf`), else an open-access copy acquired now. ``data`` holds the
         plan: ``approval_id``, ``estimate`` (``model_calls``, ``model_calls_range``, ``tokens`` ...) and ``papers``.
         Nothing is extracted or written until :meth:`approve`. Ingesting a paper again replaces its record (one
-        record per DOI).
+        record per DOI). ``max_model_calls`` caps the job: when reached it pauses (resumable), never exceeds it.
         """
-        return self._ingest_call("f2w_ingest_paper", lambda svc, ctx: svc.plan_paper(ctx, work_id))
+        return self._ingest_call("f2w_ingest_paper", lambda svc, ctx: svc.plan_paper(
+            ctx, work_id, max_model_calls=max_model_calls))
 
-    def ingest_folder(self, path: str | Path, *, dry_run: bool = True, resume: bool = True,
-                      limit: int = 0) -> ToolResult:
+    def ingest_folder(self, path: str | Path, *, dry_run: bool = True, resume: bool = True, limit: int = 0,
+                      doi_check: str | None = None, max_model_calls: int | None = None) -> ToolResult:
         """A verdict for every PDF in a trusted folder (``make_client(ingest_folders=[...])``).
 
         ``dry_run=True`` (default) plans and writes nothing: ``ok`` with ``verdicts``, ``counts`` and the
         ``estimate``. ``dry_run=False`` also returns a plan to approve (``awaiting_review``, ``approval_id``).
         ``resume=True`` skips files already ingested from the same bytes. A folder outside the trusted ones is
-        ``denied``.
+        ``denied``. ``doi_check``: ``"openalex"`` (default; resolve each DOI and match its title), ``"filename"``
+        (offline: the DOI is printed in the PDF and folded into the file name) or ``"none"`` (offline: the first DOI
+        the PDF prints, unchecked). When OpenAlex is slow, down or refuses, the file's verdict is
+        ``skipped:openalex_unreachable`` with ``retryable: true``, not a failure.
         """
         return self._ingest_call("f2w_ingest_folder", lambda svc, ctx: svc.plan_folder(
-            ctx, path, dry_run=dry_run, resume=resume, limit=int(limit)))
+            ctx, path, dry_run=dry_run, resume=resume, limit=int(limit), doi_check=doi_check,
+            max_model_calls=max_model_calls))
 
-    def update_graph(self, work_ids: Sequence[str]) -> ToolResult:
+    def update_graph(self, work_ids: Sequence[str], *, max_model_calls: int | None = None) -> ToolResult:
         """Plan re-extracting papers already in the client's graph (their records are replaced); needs approval."""
-        return self._ingest_call("f2w_update_graph", lambda svc, ctx: svc.plan_update(ctx, list(work_ids)))
+        return self._ingest_call("f2w_update_graph", lambda svc, ctx: svc.plan_update(
+            ctx, list(work_ids), max_model_calls=max_model_calls))
+
+    def remove_paper(self, work_id: str | Sequence[str]) -> ToolResult:
+        """Plan taking papers (DOIs, or ``sha256:`` keys) out of the client's graph; needs approval.
+
+        Undoes a bad ingest: the paper's terms, its ledger record and its graph entries go; ``not_found`` when it
+        was never ingested.
+        """
+        ids = [work_id] if isinstance(work_id, str) else list(work_id)
+        return self._ingest_call("f2w_remove_paper", lambda svc, ctx: svc.plan_remove(ids))
+
+    def merge_terms(self, *, min_score: float = 0.6, top_k: int = 8,
+                    max_model_calls: int | None = None) -> ToolResult:
+        """Plan F2W's model-checked merge of near-duplicate terms across ingested papers; needs approval.
+
+        Candidates come from character-trigram similarity (``>= min_score``, same category, ``top_k`` per term);
+        the model confirms each with the extractor's merge prompt. An accepted pair becomes an alias the graph
+        applies (the variant is kept as an alias of the canonical term). The estimate counts one call per term
+        with a candidate.
+        """
+        return self._ingest_call("f2w_merge_terms", lambda svc, ctx: svc.plan_merge(
+            min_score=min_score, top_k=top_k, max_model_calls=max_model_calls))
 
     def rebuild_graph(self) -> ToolResult:
         """Plan rebuilding the client's graph from every ingested paper (no model call); needs approval."""
@@ -1226,13 +1266,16 @@ class EmbeddedClient:
     def ingest_status(self, job_id: str) -> ToolResult:
         """Progress of an ingest job (``partial`` while it is unfinished).
 
-        ``data``: ``state`` (queued, running, completed, cancelled, failed), papers done, model calls and tokens used
-        (``used``), the ``estimate`` and each paper's verdict.
+        ``data``: ``state`` (queued, running, paused, interrupted, completed, cancelled, failed), ``papers_done``,
+        ``papers_failed``, model calls, failed calls and tokens used (``used``), ``max_model_calls``,
+        ``pause_reason``, the ``estimate``, each paper's verdict (``status``, ``error``, ``model_calls``,
+        ``terms``, ``relations``) and ``graph`` (``entities_added``, ``links_added`` and the counts before and
+        after).
         """
         return self._ingest_call("f2w_ingest_status", lambda svc, ctx: svc.job_status(job_id))
 
     def ingest_jobs(self) -> ToolResult:
-        """Every ingest job of this client (``data["jobs"]``)."""
+        """Every ingest job of this ``state_dir`` (``data["jobs"]``), including ones from before a restart."""
         from .modules.contracts.tools import ToolStatus
 
         return self._ingest_call("f2w_ingest_jobs", lambda svc, ctx: ToolResult(
@@ -1242,9 +1285,14 @@ class EmbeddedClient:
         """Stop a job after its in-flight calls; finished papers stay, the paper in progress is redone on resume."""
         return self._ingest_call("f2w_cancel_ingest", lambda svc, ctx: svc.cancel(job_id))
 
-    def resume_ingest(self, job_id: str) -> ToolResult:
-        """Run a cancelled or failed job again under its approval, skipping the papers that finished."""
-        return self._ingest_call("f2w_resume_ingest", lambda svc, ctx: svc.resume(job_id))
+    def resume_ingest(self, job_id: str, *, max_model_calls: int | None = None) -> ToolResult:
+        """Continue a paused, interrupted, cancelled or failed job under its approval (no new approval).
+
+        Papers that finished are not redone. Jobs survive a restart: after one, :meth:`ingest_jobs` lists a job
+        that was running as ``interrupted``. ``max_model_calls`` replaces the job's limit (counted across runs).
+        """
+        return self._ingest_call("f2w_resume_ingest", lambda svc, ctx: svc.resume(
+            job_id, max_model_calls=max_model_calls))
 
     def wait_for_ingest(self, job_id: str, timeout: float | None = None) -> ToolResult:
         """Block until the job's current run ends (scripts and tests), then return :meth:`ingest_status`."""
@@ -1381,6 +1429,7 @@ def make_client(
     corpus_dir: str | Path | None = None,
     ingest: bool = False,
     ingest_folders: Sequence[str | Path] = (),
+    ingest_budget_error: Callable[[BaseException], bool] | None = None,
 ) -> EmbeddedClient:
     """Build an :class:`EmbeddedClient` for a host agent (forge plan section 2).
 
@@ -1422,6 +1471,9 @@ def make_client(
             the ``[ingest]`` extra.
         ingest_folders: The folders :meth:`EmbeddedClient.ingest_folder` may read (with ``ingest=True``); a path
             outside them is refused.
+        ingest_budget_error: The host's test for "this model-call failure means the spending cap is spent": an
+            ingest job then pauses instead of failing the paper. Besides it, :class:`BudgetExhausted` (raise it from
+            the model), HTTP 402 and a 429 about a quota/budget/credit/daily cap pause the job.
 
     Construction reads no ``.env`` file or environment variable, opens no socket and writes no file outside
     ``state_dir``.
@@ -1482,6 +1534,8 @@ def make_client(
         raise ValueError("ingest=True needs state_dir (the ingested graph is written there)")
     if ingest_folders and not ingest:
         raise ValueError("ingest_folders is only used with ingest=True")
+    if ingest_budget_error is not None and not ingest:
+        raise ValueError("ingest_budget_error is only used with ingest=True")
     if materials_project:
         if graph_source != "json":
             raise ValueError("materials_project only applies to knowledge-graph answers (graph_source='json')")
@@ -1520,7 +1574,8 @@ def make_client(
         from .modules.embedded_ingest import IngestService
 
         ingest_service = IngestService(state, chat_model, papers=papers, trusted_folders=ingest_folders,  # type: ignore[arg-type]
-                                       fetch=discovery.fetch, model_label=model_name(chat_model))
+                                       fetch=discovery.fetch, model_label=model_name(chat_model),
+                                       budget_error=ingest_budget_error)
 
     def graph_files() -> list[Path]:
         return [*bundled, *(ingest_service.graph_files() if ingest_service is not None else ())]
