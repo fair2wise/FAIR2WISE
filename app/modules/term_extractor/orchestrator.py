@@ -36,7 +36,7 @@ from .models import RelationRecord, TermRecord, union_evidence
 from .prompts import build_page_prompt
 from .pub_clean import merge_known_publication
 from .schema import SchemaHelper
-from .services import build_services, extract_and_attach_properties
+from .services import Services, build_services, extract_and_attach_properties
 from .store import TermStore
 from .tools import ToolState, build_tools
 
@@ -184,6 +184,10 @@ def _looks_code_like(text: str) -> bool:
     return any(re.search(pattern, text) for pattern in patterns)
 
 
+class _SkipGitHub(Exception):
+    """Internal: the GitHub source pass is turned off for this orchestrator."""
+
+
 class Orchestrator:
     """Extract terms from PDF pages with an LLM agent and persist them via ``TermStore``.
 
@@ -225,14 +229,31 @@ class Orchestrator:
         merge_embed_model: str = "",
         sanitize_schema_descriptions: bool = False,
         schema_prompt_budget: int | None = None,
+        chat_model: Any = None,  # noqa: ANN401  # Any: a host's LangChain chat model
+        merge_encoder: Callable[[Sequence[str]], Any] | None = None,
+        services: Services | None = None,
+        github_sources: bool = True,
     ):
+        """Build the extractor; ``chat_model`` replaces every provider client (an embedding host's model).
+
+        With ``chat_model`` no CBORG or Ollama client is built and neither ``CBORG_BASE_URL`` nor ``CBORG_API_KEY``
+        is read: the page agent, the JSON fallback and the code-snippet pass all call it. ``merge_encoder`` replaces
+        the SentenceTransformers encoder of the merge index (no model download), ``services`` the formula/ChEBI
+        services (``build_services`` reads ``MP_API_KEY``), and ``github_sources=False`` skips fetching code from
+        GitHub repositories a paper links. Without them the behaviour is exactly the previous one.
+        """
         self.model = model
         self.backend = backend
         self.temperature = temperature
         self.context_length = context_length
         self.max_workers = max_workers
-        self.cborg_base = cborg_base or os.environ.get("CBORG_BASE_URL", "https://api.cborg.lbl.gov")
-        self.cborg_api_key = cborg_api_key or os.environ.get("CBORG_API_KEY")
+        self._chat_model = chat_model
+        self.github_sources = github_sources
+        if chat_model is None:
+            self.cborg_base = cborg_base or os.environ.get("CBORG_BASE_URL", "https://api.cborg.lbl.gov")
+            self.cborg_api_key = cborg_api_key or os.environ.get("CBORG_API_KEY")
+        else:  # the host owns the transport: nothing about CBORG is read
+            self.cborg_base, self.cborg_api_key = "", None
         self.ollama_url = ollama_url
 
         logger.info(
@@ -245,10 +266,11 @@ class Orchestrator:
         self.schema_prompt_budget = schema_prompt_budget
         self._bounded_context = None
         self.store = TermStore(output_file)
-        self.services = build_services(chebi_obo_path=chebi_obo_path)
+        self.services = services if services is not None else build_services(chebi_obo_path=chebi_obo_path)
         self.merge_index = TermMergeIndex(
             model_name=merge_embed_model or DEFAULT_EMBED_MODEL,
             top_k=merge_top_k,
+            **({"encoder": merge_encoder} if merge_encoder is not None else {}),
         )
         logger.info("Building term merge index from %d existing names", len(self.store))
         try:
@@ -258,13 +280,18 @@ class Orchestrator:
             raise
 
         # Synchronous client used by the PDF-derived code-snippet context pass.
-        self._snippet_client = make_chat_client(
-            backend=self.backend,
-            model=self.model,
-            ollama_url=self.ollama_url,
-            cborg_base=self.cborg_base,
-            cborg_api_key=self.cborg_api_key,
-        )
+        if chat_model is not None:
+            from ..embedded import LangChainTextModel
+
+            self._snippet_client: Any = LangChainTextModel(chat_model)
+        else:
+            self._snippet_client = make_chat_client(
+                backend=self.backend,
+                model=self.model,
+                ollama_url=self.ollama_url,
+                cborg_base=self.cborg_base,
+                cborg_api_key=self.cborg_api_key,
+            )
 
         llm_base = self._build_llm()
         tools = self._build_tools(llm_base)
@@ -294,12 +321,16 @@ class Orchestrator:
         Legacy: only backend ``"cborg"``. With shared admission (H1-3) the
         ``"cborg-openai"`` backend, which also reaches CBORG, joins the cap too.
         """
+        if getattr(self, "_chat_model", None) is not None:
+            return False  # the host's model: the host admits its own calls
         backend = getattr(self, "backend", "cborg")
         if backend == "cborg":
             return True
         return backend == "cborg-openai" and shared_admission_enabled()
 
-    def _build_llm(self) -> ChatOpenAI:
+    def _build_llm(self) -> Any:  # noqa: ANN401  # Any: ChatOpenAI, or the host's LangChain chat model
+        if getattr(self, "_chat_model", None) is not None:
+            return self._chat_model
         if self.backend == "ollama":
             logger.debug("Building LLM: backend=ollama url=%s model=%s", self.ollama_url, self.model)
             return ChatOpenAI(
@@ -345,7 +376,9 @@ class Orchestrator:
         return plain_call_failure(exc, provider=provider, model=model)
 
     def _provider_model(self) -> tuple[str, str]:
-        """``(cborg|ollama, model id)`` this orchestrator calls (for log lines)."""
+        """``(cborg|ollama|host, model id)`` this orchestrator calls (for log lines)."""
+        if getattr(self, "_chat_model", None) is not None:
+            return "host", str(getattr(self, "model", "?"))
         return provider_label(getattr(self, "backend", "cborg")), str(getattr(self, "model", "?"))
 
     def _note_refusal(self, exc: BaseException) -> bool:
@@ -669,6 +702,8 @@ class Orchestrator:
 
         self._emit("paper_merging", name=filename)
         try:
+            if not getattr(self, "github_sources", True):
+                raise _SkipGitHub
             repo_snips = source_repos.extract_github_code_snippets(
                 "\n\n".join(page_texts),
                 source_paper=filename,
@@ -676,6 +711,8 @@ class Orchestrator:
             if self.store.add_code_snippets(repo_snips, pub_meta=pub_meta):
                 self.store.increment("github_code_snippets", len(repo_snips))
                 logger.info("Added %d GitHub-derived code snippet(s) for %s", len(repo_snips), filename)
+        except _SkipGitHub:
+            pass  # the embedding host turned the GitHub fetch off
         except Exception as e:
             logger.warning("GitHub source-code pass failed on %s: %s", filename, e)
 

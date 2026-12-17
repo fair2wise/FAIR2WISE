@@ -200,6 +200,7 @@ def test_acquire_requires_capability_and_falls_back_through_routes(store):
     router.add("GET", "publisher.example", "/", (200, PDF))
     router.add("GET", "api.semanticscholar.org", "/graph/v1/paper/", (200, {"openAccessPdf": None}))
     router.add("GET", "arxiv.org", "/pdf/", (503, b"busy"))
+    router.add("GET", "www.ebi.ac.uk", "/europepmc/", (200, {"resultList": {"result": []}}))
     acquirer, index = _acquirer(store, router)
     doi = "10.48550/arXiv.2101.00001"
     with pytest.raises(ContractError) as err:
@@ -210,18 +211,67 @@ def test_acquire_requires_capability_and_falls_back_through_routes(store):
     assert result.status == "acquired" and result.source_url == "https://publisher.example/paper.pdf"
     assert [(a["url"], a["status"]) for a in result.attempts] == [
         ("https://arxiv.org/pdf/2101.00001", "failed:http_503"), ("https://publisher.example/paper.pdf", "stored")]
-    assert result.lookups == {"unpaywall": "ok", "semantic_scholar": "ok"}
+    assert result.lookups == {"unpaywall": "ok", "semantic_scholar": "ok", "europepmc": "ok"}
+    assert result.reason == ""
     assert index.find_by_doi(doi) == result.ref
     assert arxiv_url_for("10.1/x") == ""
 
 
 def test_acquire_reports_no_oa_pdf_and_skips_unpaywall_without_email(store):
     router = Router().add("GET", "api.semanticscholar.org", "/graph/v1/paper/", (404, {}))
+    router.add("GET", "www.ebi.ac.uk", "/europepmc/", (200, {"resultList": {"result": []}}))
     work = openalex_work("10.1/closed", "Closed paper")
     acquirer, _ = _acquirer(store, router, mailto="your-email@example.com")
     result = acquirer.acquire(local_ctx(), "10.1/closed", work=work)
     assert result.status == "no_oa_pdf" and result.lookups["unpaywall"] == "skipped:no_contact_email"
     assert acquirer.acquire(local_ctx(), "nonsense").status == "invalid_doi"
+
+
+class _OpenAlex:
+    """The slice of ``OpenAlexClient`` the acquirer uses (``fetch``), with a canned work per DOI path."""
+
+    def __init__(self, works):
+        self.works, self.paths = works, []
+
+    def fetch(self, path, params=None, **kw):
+        self.paths.append(path)
+        return self.works.get(path, {})
+
+
+def test_acquire_fetches_the_openalex_work_itself_when_none_is_given(store):
+    """Without a contact email Unpaywall is skipped; the OpenAlex work's own OA location still finds the PDF."""
+    work = {"id": "https://openalex.org/W1", "doi": "https://doi.org/10.1038/s41467-0",
+            "best_oa_location": {"is_oa": True, "pdf_url": "https://publisher.example/articles/s41467-0.pdf"},
+            "locations": [{"is_oa": True, "pdf_url": "https://publisher.example/articles/s41467-0.pdf"}]}
+    router = Router().add("GET", "publisher.example", "/articles/", (200, PDF))
+    router.add("GET", "api.semanticscholar.org", "/graph/v1/paper/", (429, {}))
+    router.add("GET", "www.ebi.ac.uk", "/europepmc/", (200, {"resultList": {"result": []}}))
+    index = LegacyIndex(store)
+    oa = _OpenAlex({"works/https://doi.org/10.1038/s41467-0": work})
+    acquirer = PaperAcquirer(store, index, SafeFetcher(router.client(), POLICY), router.client(),
+                             OpenAlexSettings(mailto=""), openalex=oa)
+    result = acquirer.acquire(local_ctx(), "10.1038/s41467-0")
+    assert result.status == "acquired" and result.source_url.startswith("https://publisher.example/"), result
+    assert result.lookups["openalex"] == "ok" and result.lookups["unpaywall"] == "skipped:no_contact_email"
+
+
+def test_acquire_says_why_nothing_was_stored(store):
+    def acquirer_for(router, mailto="real.person@lbl.gov"):
+        router.add("GET", "www.ebi.ac.uk", "/europepmc/", (200, {"resultList": {"result": []}}))
+        return PaperAcquirer(store, LegacyIndex(store), SafeFetcher(router.client(), POLICY), router.client(),
+                             OpenAlexSettings(mailto=mailto))
+
+    answered = Router().add("GET", "api.unpaywall.org", "/v2/", (200, {"is_oa": False, "oa_locations": []}))
+    answered.add("GET", "api.semanticscholar.org", "/graph/v1/paper/", (200, {"openAccessPdf": None}))
+    assert acquirer_for(answered).acquire(local_ctx(), "10.1/closed").reason == "not_open_access"
+    throttled = Router().add("GET", "api.semanticscholar.org", "/graph/v1/paper/", (429, {}))
+    result = acquirer_for(throttled, mailto="").acquire(local_ctx(), "10.1/closed")
+    assert result.reason == "lookups_incomplete" and result.lookups["semantic_scholar"] == "http_429"
+    blocked = Router().add("GET", "api.unpaywall.org", "/v2/", (200, {"best_oa_location": {
+        "url_for_pdf": "https://publisher.example/paper.pdf", "host_type": "publisher", "is_oa": True}}))
+    blocked.add("GET", "publisher.example", "/", (403, b"no"))
+    blocked.add("GET", "api.semanticscholar.org", "/graph/v1/paper/", (200, {"openAccessPdf": None}))
+    assert acquirer_for(blocked).acquire(local_ctx(), "10.1/blocked").reason == "download_failed"
 
 
 def test_corrupt_cached_source_is_not_served(store, tmp_path):
@@ -230,6 +280,7 @@ def test_corrupt_cached_source_is_not_served(store, tmp_path):
     target = papers / "10.1_x.pdf"
     target.write_bytes(PDF)
     router = Router().add("GET", "api.semanticscholar.org", "/graph/v1/paper/", (404, {}))
+    router.add("GET", "www.ebi.ac.uk", "/europepmc/", (200, {"resultList": {"result": []}}))
     acquirer, index = _acquirer(store, router, mailto="")
     index.adopt_tree(local_ctx(), "papers", papers)  # reference mode
     target.write_bytes(PDF.replace(b"downloaded", b"tampered!!"))
@@ -286,3 +337,14 @@ def test_download_agent_store_failure_does_not_change_result(tmp_path, monkeypat
 
     first, _, _ = _run_agent(tmp_path, monkeypatch, legacy_index=Broken(), store_context=local_ctx())
     assert first["count"] == 1 and first["failed"] == 0
+
+
+def test_open_access_landing_pages_give_their_publisher_pdf():
+    from app.modules.literature.acquire import landing_pdf_urls
+
+    work = {"best_oa_location": {"is_oa": True, "landing_page_url": "https://doi.org/10.1038/s41467-023-35933-2"},
+            "locations": [{"is_oa": True, "landing_page_url": "https://link.springer.com/article/10.1007/s1-2"},
+                          {"is_oa": False, "landing_page_url": "https://www.nature.com/articles/closed-1"}]}
+    assert landing_pdf_urls(work) == ["https://www.nature.com/articles/s41467-023-35933-2.pdf",
+                                      "https://link.springer.com/content/pdf/10.1007/s1-2.pdf"]
+    assert landing_pdf_urls({"locations": [{"is_oa": True, "landing_page_url": "https://example.org/a"}]}) == []

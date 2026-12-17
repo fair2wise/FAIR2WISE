@@ -2,7 +2,8 @@
 
 ``docs/migration/companion/task_graph.json`` stays byte-for-byte as supplied, so task progress
 lives in ``docs/migration/task_status.json``. Every task id of the graph must appear there, and
-every entry marked ``merged`` must point at a first-parent commit of the integration branch.
+every entry marked ``merged`` must point at a first-parent commit of the integration branch (``forge_merge``,
+which ``main`` merged as a branch: see :func:`_first_parent_log`).
 """
 
 from __future__ import annotations
@@ -24,21 +25,38 @@ def _load(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _first_parent_log() -> dict[str, str] | None:
-    """Full hash -> subject for ``git log --first-parent BASELINE..HEAD``; ``None`` outside a checkout."""
+def _git_log(revisions: str) -> list[str] | None:
+    """``git log --first-parent`` lines ``hash<TAB>parents<TAB>subject``; ``None`` when git cannot answer."""
     try:
         done = subprocess.run(
-            ["git", "log", "--first-parent", "--format=%H%x09%s", f"{BASELINE}..HEAD"],
+            ["git", "log", "--first-parent", "--format=%H%x09%P%x09%s", revisions],
             cwd=REPO, capture_output=True, text=True, check=False,
         )
     except OSError:
         return None
-    if done.returncode != 0 or not done.stdout.strip():
+    if done.returncode != 0:
+        return None
+    return done.stdout.splitlines()
+
+
+def _first_parent_log() -> dict[str, str] | None:
+    """Full hash -> subject of the integration history since ``BASELINE``; ``None`` outside a full checkout.
+
+    The integration history is the first-parent chain of HEAD plus the first-parent chain of every branch merged into
+    it (one level). The task merges were made on ``forge_merge``, which reached ``main`` as the second parent of a pull
+    request merge, so on ``main`` they are first-parent commits of that merged branch, not of ``main`` itself.
+    """
+    lines = _git_log(f"{BASELINE}..HEAD")
+    if not lines:
         return None
     out: dict[str, str] = {}
-    for line in done.stdout.splitlines():
-        sha, _, subject = line.partition("\t")
+    for line in lines:
+        sha, parents, subject = line.split("\t", 2)
         out[sha] = subject
+        for merged in parents.split()[1:]:
+            for inner in _git_log(f"{BASELINE}..{merged}") or ():
+                inner_sha, _, inner_subject = inner.split("\t", 2)
+                out.setdefault(inner_sha, inner_subject)
     return out
 
 

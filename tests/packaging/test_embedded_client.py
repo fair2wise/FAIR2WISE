@@ -126,6 +126,16 @@ def test_smoke_script_passes_on_the_checkout(tmp_path):
     assert summary["delegate"]["data"]["tool_calls"] == [{"tool": "lit_search_papers", "status": "ok"}]
 
 
+def test_smoke_ingest_check_passes_on_the_checkout(tmp_path):
+    pytest.importorskip("pypdfium2")
+    out = subprocess.run([sys.executable, str(Path(smoke.__file__)), "--package", "app", "--ingest", "--workdir",
+                          str(tmp_path / "w")], cwd=REPO, capture_output=True, text=True, check=False,
+                         env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONPATH": str(REPO)})
+    assert out.returncode == 0, out.stderr[-3000:] + out.stdout[-2000:]
+    summary = json.loads(out.stdout.strip().splitlines()[-1])
+    assert summary["ingest"]["hits"] >= 1 and summary["ingest"]["used"]["model_calls"] > 0
+
+
 # ------------------------------------------------------------------------------------------- F4
 
 
@@ -415,6 +425,7 @@ def test_ci_runs_the_smoke_against_a_clean_venv_install():
     script = "\n".join(step.get("run", "") for step in job["steps"])
     assert "python -m build" in script and "[agents]" in script and "pip check" in script
     assert "python -I smoke_installed_client.py" in script and "cd /tmp" in script
+    assert "[agents,ingest]" in script and "--ingest" in script
 
 
 def test_versions_agree():
@@ -423,4 +434,129 @@ def test_versions_agree():
     from app.modules.tracing.runtime import FALLBACK_VERSION
 
     version = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]["version"]
-    assert version == FALLBACK_VERSION == "0.1.4"
+    assert version == FALLBACK_VERSION == "0.1.5"
+
+
+# ------------------------------------------------------------------------------------------- follow-ups from forge
+
+
+def _oa_http(*, related=("W2741809807",)) -> httpx.Client:
+    """``_http`` plus the DOI-URL work lookup, ``related_works`` and a refusing Semantic Scholar/Europe PMC."""
+    base = smoke.openalex_transport()
+    work = json.loads(base.handle_request(httpx.Request("GET", "https://api.openalex.org/works/W2741809807")).read())
+    work["id"] = "https://openalex.org/W2741809807"  # the smoke work's W1 is shorter than the citing tool's id pattern
+
+    def handler(request):
+        path = request.url.path
+        if request.url.host != "api.openalex.org":
+            return httpx.Response(404)
+        if path.startswith("/works/https://doi.org/"):
+            return httpx.Response(200, json={**work, "related_works": [f"https://openalex.org/{w}" for w in related]})
+        if path == "/works/W2741809807" and request.url.params.get("select") == "id,related_works":
+            return httpx.Response(200, json={"id": work["id"],
+                                             "related_works": [f"https://openalex.org/{w}" for w in related]})
+        return base.handle_request(request)
+
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def test_direct_calls_are_whole_unless_capped_and_delegation_keeps_its_bound(graph, no_provider_clients):
+    with public.make_client(RuleModel(), http_client=_http()) as client:
+        app = client.client.application
+        assert app.limits.max_output_chars == 8000 and app.direct_limits.max_output_chars >= 10**9
+        whole = client.search_literature("RSoXS")
+    size = len(json.dumps(whole.data, sort_keys=True, default=str))
+    assert whole.status is ToolStatus.OK and "truncated" not in whole.data
+    if size > 1000:
+        with public.make_client(RuleModel(), http_client=_http(), max_result_chars=1000) as capped:
+            cut = capped.search_literature("RSoXS")
+        assert cut.status is ToolStatus.PARTIAL and cut.data["truncated"] is True
+    with pytest.raises(ValueError, match="max_result_chars"):
+        public.make_client(RuleModel(), max_result_chars=10)
+
+
+def test_an_expected_unavailable_answer_logs_one_line_and_no_traceback(caplog, no_provider_clients):
+    import logging
+
+    caplog.set_level(logging.DEBUG)
+    with public.make_client(RuleModel(), http_client=_http()) as client:
+        assert public.contract_status(client.answer_from_knowledge_sync("What is RSoXS?")) == "unavailable"
+    records = [r for r in caplog.records if "answer_from_knowledge" in r.getMessage() or r.exc_info]
+    assert records and all(r.exc_info is None and r.levelname == "INFO" for r in records)
+
+
+def test_read_paper_says_why_there_is_no_pdf_and_where_to_open_it(tmp_path, no_provider_clients):
+    prefix = "https://login.library.example/login?url="
+    with public.make_client(RuleModel(), state_dir=tmp_path / "s", http_client=_http(),
+                            library_proxy_prefix=prefix) as client:
+        result = client.read_paper("10.1/rsoxs")
+    env = public.envelope(result)
+    assert env["status"] == "unavailable" and env["error_code"] == "unavailable"
+    assert result.data["reason"] == "lookups_incomplete"
+    assert result.data["lookups"]["unpaywall"] == "skipped:no_contact_email"
+    assert result.data["open_url"] == prefix + "https://doi.org/10.1/rsoxs"
+    assert "lookups were skipped or failed" in result.warnings[0]
+    with pytest.raises(ValueError, match="library_proxy_prefix"):
+        public.make_client(RuleModel(), library_proxy_prefix="http://insecure.example/?url=")
+
+
+def test_a_pdf_the_person_supplied_is_stored_as_the_paper(tmp_path):
+    with public.make_client(RuleModel(), state_dir=tmp_path / "s", http_client=_http()) as client:
+        pdf = b"%PDF-1.4\n% supplied\n%%EOF\n"
+        stored = client.store_paper_pdf("10.1/rsoxs", pdf)
+        assert stored.status is ToolStatus.OK and stored.data["doi"] == "10.1/rsoxs"
+        acquirer = client._papers.acquirer
+        assert acquirer.cached(client.context(), "10.1/rsoxs") == stored.data["source_version"]
+        assert client.store_paper_pdf("10.1/rsoxs", b"<html>").status is ToolStatus.INVALID
+        assert client.store_paper_pdf("not a doi", pdf).status is ToolStatus.INVALID
+    with public.make_client(RuleModel(), http_client=_http()) as bare:
+        assert public.contract_status(bare.store_paper_pdf("10.1/rsoxs", pdf)) == "unavailable"
+
+
+def test_citing_and_related_works(no_provider_clients):
+    with public.make_client(RuleModel(), http_client=_oa_http()) as client:
+        by_id = client.citing_works("W2741809807", limit=5)
+        by_doi = client.citing_works("10.1/rsoxs")
+        assert by_id.status is ToolStatus.OK and by_doi.status is ToolStatus.OK
+        assert by_doi.data["papers"][0]["doi"] == "10.1/rsoxs"
+        related = client.related_works("10.1/rsoxs")  # Semantic Scholar refuses (404 here): OpenAlex related works
+        # F2W's rule for a paper list with a warning: partial (here: the answer came from the fallback source).
+        assert related.status is ToolStatus.PARTIAL and related.data["papers"][0]["source"] == "openalex_related"
+        assert any("OpenAlex related works instead" in w for w in related.warnings)
+
+
+def test_graph_analysis_and_corpus_audit_availability(tmp_path, graph, no_provider_clients):
+    other = smoke.tiny_graph(tmp_path / "matkg_other.json")
+    with public.make_client(RuleModel(), graph_source="json", graph_paths=[graph, other],
+                            http_client=_http()) as client:
+        info = client.info()
+        assert info["graph_analysis"] is True and info["corpus_audit"] is False
+        stats = client.graph_statistics("demo")
+        assert stats.status in (ToolStatus.OK, ToolStatus.PARTIAL), stats.warnings
+        assert public.contract_status(client.graph_statistics()) == "error"  # two graphs: graph_id is needed
+        compared = client.compare_graphs(["demo", "other"])
+        assert compared.status in (ToolStatus.OK, ToolStatus.PARTIAL), compared.warnings
+        assert client.paper_subgraph("10.1/rsoxs.pdf", graph_id="demo").status in (
+            ToolStatus.OK, ToolStatus.PARTIAL, ToolStatus.EMPTY)
+        assert public.contract_status(client.audit_corpus("anything")) == "unavailable"
+    with public.make_client(RuleModel(), http_client=_http()) as bare:
+        assert bare.info()["graph_analysis"] is False
+        assert public.contract_status(bare.graph_statistics("demo")) == "unavailable"
+    with pytest.raises(ValueError, match="corpus_dir"):
+        public.make_client(RuleModel(), corpus_dir=tmp_path / "missing")
+
+
+def test_figure_reading_is_registered_with_a_state_dir_and_offered_to_the_agent(tmp_path, no_provider_clients):
+    with public.make_client(RuleModel(), http_client=_http()) as bare:
+        assert bare.info()["figure_reading"] is False
+        assert public.contract_status(bare.read_figures("10.1/rsoxs")) == "unavailable"
+    model = RuleModel()
+    with public.make_client(model, state_dir=tmp_path / "s", http_client=_http()) as client:
+        assert client.info()["figure_reading"] is True
+        for name in ("vision_extract_figures", "vision_read_scale", "vision_read_qrange", "vision_extract_tables",
+                     "science_q_to_spacing"):
+            assert name in client.info()["tools"]
+        missing = client.read_figures("10.1/rsoxs")  # no open-access PDF in this offline world: a typed refusal
+        assert public.contract_status(missing) in ("unavailable", "error")
+        public.create_literature_agent(client=client).delegate("Find RSoXS papers")
+    assert "vision_extract_figures" in model.bound[0]

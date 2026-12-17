@@ -36,7 +36,7 @@ from ..contracts.tools import CostClass, Effect, ToolResult, ToolSpec, ToolStatu
 from ..security.content_access import ReadPurpose, SourceAccessAuthority, SourceAccessScope, SourceKind
 from .openalex import EXTERNAL_RESULT, OpenAlexClient, OpenAlexQuotaPaused, ProviderUnavailable
 from .parse_service import ParseFailed
-from .reading import PaperReader, SectionNotFound
+from .reading import NoSourceAvailable, PaperReader, SectionNotFound
 from .skill import LIT_TOOL_NAMES, LITERATURE_RESEARCH_SKILL
 
 if TYPE_CHECKING:
@@ -300,10 +300,29 @@ class LiteratureToolset:
         reader: PaperReader | None = None,
         *,
         scope_provider: ScopeProvider | None = None,
+        library_proxy_prefix: str | None = None,
     ) -> None:
         self.client = client
         self.reader = reader
         self.scope_provider = scope_provider
+        #: Validated ``F2W_LIBRARY_PROXY_PREFIX``-style prefix for the ``open_url`` of a paper with no stored PDF.
+        self.library_proxy_prefix = library_proxy_prefix
+
+    def _read_failure(self, tool: str, exc: Exception) -> ToolResult:
+        """``_failure`` plus, when no PDF could be stored, why and where a person can open the paper.
+
+        ``data``: ``reason`` (``not_open_access`` / ``lookups_incomplete`` / ``download_failed`` / ``not_stored``),
+        ``lookups`` (source -> outcome), ``download_attempts`` and ``open_url`` (``https://doi.org/<doi>``, behind the
+        library proxy prefix when one is configured; a link for the person's browser, never requested here).
+        """
+        result = _failure(tool, exc)
+        if isinstance(exc, NoSourceAvailable):
+            from ..library.open_link import open_url
+
+            data = {"reason": exc.reason, "lookups": exc.lookups, "download_attempts": exc.attempts,
+                    "open_url": open_url(self.library_proxy_prefix, exc.doi, None)}
+            result = result.model_copy(update={"data": data})
+        return result
 
     def registrations(self) -> tuple[tuple[ToolSpec, Callable[[Any], ToolResult]], ...]:
         """``(spec, fn)`` pairs for ``build_registry(extra=...)``."""
@@ -363,13 +382,33 @@ class LiteratureToolset:
         return _papers(LIT_FIND_CITING_PAPERS.name, found)
 
     def find_related_papers(self, inv: ToolInvocation) -> ToolResult:
-        """``lit_find_related_papers``."""
+        """``lit_find_related_papers``: Semantic Scholar recommendations, else OpenAlex ``related_works``.
+
+        Semantic Scholar throttles keyless clients; when it fails or recommends nothing, OpenAlex's related works of
+        the same paper are returned with a warning naming the fallback.
+        """
+        paper_id = inv.args["paper_id"]
+        limit = min(int(inv.args.get("max_results", 10)), 20)
+        first: Exception | None = None
         try:
-            found = self.client.find_related_papers(
-                inv.args["paper_id"], max_results=min(int(inv.args.get("max_results", 10)), 20)
-            )
-        except Exception as exc:  # noqa: BLE001 - any client failure is returned as a failed ToolResult, never raised into the agent loop
-            return _failure(LIT_FIND_RELATED_PAPERS.name, exc)
+            found = self.client.find_related_papers(paper_id, max_results=limit)
+        except Exception as exc:  # noqa: BLE001 - tried the OpenAlex fallback first, then returned as a failed ToolResult
+            first, found = exc, []
+        if found:
+            return _papers(LIT_FIND_RELATED_PAPERS.name, found)
+        fallback = getattr(self.client, "openalex_related_works", None)
+        if callable(fallback):
+            try:
+                related = fallback(paper_id, max_results=limit)
+            except Exception as exc:  # noqa: BLE001 - any client failure is returned as a failed ToolResult, never raised into the agent loop
+                return _failure(LIT_FIND_RELATED_PAPERS.name, first or exc)
+            if not related and first is not None:  # neither source gave an answer: unknown, not "none exist"
+                return _failure(LIT_FIND_RELATED_PAPERS.name, first)
+            reason = f"semantic scholar unavailable ({type(first).__name__})" if first else "semantic scholar had none"
+            return _papers(LIT_FIND_RELATED_PAPERS.name, related,
+                           warnings=(f"{reason}; OpenAlex related works instead",))
+        if first is not None:
+            return _failure(LIT_FIND_RELATED_PAPERS.name, first)
         return _papers(LIT_FIND_RELATED_PAPERS.name, found)
 
     def _scope(self, ctx: RequestContext) -> SourceAccessScope:
@@ -392,9 +431,9 @@ class LiteratureToolset:
         try:
             overview = self.reader.read_paper(inv.ctx, inv.args["doi"], scope=self._scope(inv.ctx))
         except (ContractError, ParseFailed) as exc:
-            return _failure(LIT_READ_PAPER.name, exc)
+            return self._read_failure(LIT_READ_PAPER.name, exc)
         except Exception as exc:  # noqa: BLE001 - any client failure is returned as a failed ToolResult, never raised into the agent loop
-            return _failure(LIT_READ_PAPER.name, exc)
+            return self._read_failure(LIT_READ_PAPER.name, exc)
         data = overview.as_dict()
         data["hint"] = "Call lit_read_paper_section for the text of one section."
         return ToolResult(
@@ -410,7 +449,7 @@ class LiteratureToolset:
                 inv.ctx, inv.args["doi"], inv.args["section"], scope=self._scope(inv.ctx)
             )
         except Exception as exc:  # noqa: BLE001 - any client failure is returned as a failed ToolResult, never raised into the agent loop
-            return _failure(LIT_READ_PAPER_SECTION.name, exc)
+            return self._read_failure(LIT_READ_PAPER_SECTION.name, exc)
         return ToolResult(
             tool=LIT_READ_PAPER_SECTION.name,
             status=ToolStatus.OK,

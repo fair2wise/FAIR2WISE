@@ -18,7 +18,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fair2wise"
-version = "0.1.4"
+version = "0.1.5"
 description = "FAIR2WISE literature knowledge-graph services, SDK and agents"
 readme = "README.md"
 license = { file = "LICENSE.txt" }
@@ -87,6 +87,12 @@ tiled = [
 figures = [
   "pypdfium2",
 ]
+# Paper ingest into a graph the embedding host owns (make_client(ingest=True)): the agents stack plus the PDF
+# reader. The schema files it reads ship inside the wheel (f2w/_resources/storage/schema).
+ingest = [
+  "fair2wise[agents]",
+  "pypdfium2",
+]
 # Academy/Globus Compute deployment (pixi environment `globus`); not part of [full].
 globus = [
   "globus-sdk>=4.8,<5",
@@ -94,7 +100,7 @@ globus = [
   "globus-compute-endpoint==4.13.0",
 ]
 full = [
-  "fair2wise[api,agents,semantic,parser,tiled,figures]",
+  "fair2wise[api,agents,semantic,parser,tiled,figures,ingest]",
 ]
 
 # Operator console scripts (T17B, owner approval 2026-11-03). The implementations are the modules under

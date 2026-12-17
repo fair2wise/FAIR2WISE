@@ -167,7 +167,7 @@ def test_bulk_stops_on_quota_and_reports_not_asked():
 
 def test_citing_papers_and_related_unavailable():
     router = Router().add("GET", OA, "/works", (200, {"results": [openalex_work("10.1/z", "Citer")]}))
-    router.add("POST", S2, "/graph/v1/paper/", (500, {"error": "busy"}))
+    router.add("GET", S2, "/recommendations/v1/papers/forpaper/", (500, {"error": "busy"}))
     client = make_client(router)
     citing = client.find_citing_papers("W2741809807")
     assert citing[0]["title"] == "Citer"
@@ -180,10 +180,13 @@ def test_citing_papers_and_related_unavailable():
 def test_related_papers_shape():
     body = {"recommendedPapers": [{"title": "Rel", "year": 2021, "externalIds": {"DOI": "10.5/r"},
                                    "authors": [{"name": "B"}], "abstract": "x" * 900, "citationCount": 2}]}
-    client = make_client(Router().add("POST", S2, "/graph/v1/paper/", (200, body)), s2_api_key="K")
+    router = Router().add("GET", S2, "/recommendations/v1/papers/forpaper/", (200, body))
+    client = make_client(router, s2_api_key="K")
     rel = client.find_related_papers("10.1/z", max_results=99)
     assert rel[0]["doi"] == "10.5/r" and len(rel[0]["abstract"]) == 500
     assert rel[0]["record_kind"] == EXTERNAL_RESULT
+    # Semantic Scholar's recommendations API; a bare DOI is sent in its DOI: form (the old graph/v1 POST was a 405).
+    assert router.calls[-1].url.path == "/recommendations/v1/papers/forpaper/DOI:10.1/z"
 
 
 # -- batch resolver ------------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-# FAIR2WISE public API for host agents (v0.1.4)
+# FAIR2WISE public API for host agents (v0.1.5)
 
 This is the contract a host agent (forge) codes against when it imports F2W as a Python package. It covers
 `f2w.public.make_client` and the objects it returns. Everything named in `f2w.public.__all__` is public; anything
@@ -8,13 +8,14 @@ else in the package may change without notice. The older, context-taking `F2WCli
 ## 1. Install
 
 ```bash
-pip install "fair2wise[agents] @ git+https://github.com/fair2wise/FAIR2WISE@v0.1.4"
+pip install "fair2wise[agents] @ git+https://github.com/fair2wise/FAIR2WISE@v0.1.5"
 ```
 
 * Python 3.12. The import name is `f2w`.
 * `[agents]` adds `langchain-core`, `langchain-openai` and `langgraph`. No other extra is needed for `make_client`.
   `[parser]` (Docling, pypdfium2) is needed only to read PDFs (`read_paper`, `read_section`). `[semantic]` is
-  needed only for `retrieval_backend="semantic"`. `[tiled]` installs the Tiled client in the range `tiled[client]>=0.2.21,<0.3` (the ALS Computing Hub runs 0.2.21; CI and the managed server run 0.2.23).
+  needed only for `retrieval_backend="semantic"`. `[ingest]` (the agents stack plus pypdfium2) is needed only for
+  `make_client(ingest=True)`. `[tiled]` installs the Tiled client in the range `tiled[client]>=0.2.21,<0.3` (the ALS Computing Hub runs 0.2.21; CI and the managed server run 0.2.23).
 * `fair2wise[agents,tiled]` resolves alongside forge's stack: tiled 0.2.23, pydantic 2.14, pydantic-settings 2.11,
   langchain-core 1.8, langchain-openai 1.8, langgraph 1.2, openai 3.62, fastapi 0.165, numpy 2.5.
 
@@ -24,14 +25,31 @@ pip install "fair2wise[agents] @ git+https://github.com/fair2wise/FAIR2WISE@v0.1
 |---|---|
 | Literature search, resolve, delegate (`graph_source="none"`) | Nothing beyond the wheel, plus OpenAlex settings (below). |
 | Answers from the bundled knowledge graphs (`graph_source="json"`) | The graph files: `f2w-fetch-kg --dest DIR` (default `matkg_rsoxs_v4.json`, 44 MB; `--all` for every graph, about 270 MB; `--list` to see them). Pass the printed paths as `graph_paths`. |
-| Reading PDFs (`read_paper`, `read_section`) | `state_dir=` (where PDFs and parses are kept) and the `[parser]` extra. |
+| Reading PDFs (`read_paper`, `read_section`) and figures/tables (`read_figures` and the rest) | `state_dir=` (where PDFs and parses are kept) and the `[parser]` extra. |
+| Knowledge-graph analysis (`graph_statistics`, `compare_graphs`, `paper_subgraph`) | `graph_source="json"`. |
+| Corpus audit (`audit_corpus`) | `corpus_dir=`: a directory of F2W extracted-terms corpora (`<name>.json`, as in F2W's `storage/terminology`). |
+| Summaries of extracted terms (`summarize_paper_terms`) | The terms and manifest files of an F2W extraction run. |
+| Ingest into the host's own graph (`ingest_paper`, `ingest_folder` and the rest of section 4.1) | `ingest=True`, `state_dir=` and the `[ingest]` extra; `ingest_folders=[...]` for folder intake. No data download. |
 
 The wheel ships `config.yml` and the schemas (`storage/schema/**`) as package data (`f2w/_resources`), read with
 `importlib.resources`. `F2W_RESOURCE_ROOT` is not needed. Set it only to point at a tree of your own. The knowledge
 graphs (`storage/kg`) and extraction corpora (`storage/terminology`) are never in the wheel.
 
-OpenAlex has required an API key since 2026-02-13. Pass it explicitly: `make_client(..., openalex={"OPENALEX_API_KEY": ..., "OPENALEX_EMAIL": ...})`.
-`make_client` reads nothing from the environment; to use the environment, pass `openalex=os.environ`.
+### OpenAlex, Unpaywall and Semantic Scholar credentials
+
+All three are optional. `make_client` reads none of them from the environment: pass them as
+`openalex={"OPENALEX_API_KEY": ..., "OPENALEX_EMAIL": ..., "SEMANTIC_SCHOLAR_API_KEY": ...}` (or `openalex=os.environ`).
+Without them nothing fails silently: a refused or throttled lookup shows up in the result.
+
+| Setting | Without it |
+|---|---|
+| `OPENALEX_API_KEY` | OpenAlex still answered keyless requests when this release was tested (2026-12-16). Its policy since 2026-02-13 asks for a key, so keyless use may be rate-limited or refused at any time. A refusal is `unavailable` on search and resolve, and `lookups_incomplete` when reading a paper; it is never an empty result. |
+| `OPENALEX_EMAIL` | Search and resolve work. Requests leave OpenAlex's polite pool, and **Unpaywall is skipped** when looking for a PDF (`lookups["unpaywall"] = "skipped:no_contact_email"`), so fewer open-access copies are found. |
+| `SEMANTIC_SCHOLAR_API_KEY` | Semantic Scholar throttles keyless clients hard (HTTP 429). `related_works` then falls back to OpenAlex's related works (`partial` with a warning), and a PDF lookup reports `semantic_scholar: http_429`. |
+
+When looking for a PDF, F2W asks these sources in order: the OpenAlex work's own open-access locations (including
+its PubMed Central and arXiv copies, and the publisher PDF of an open-access Nature or Springer article), Unpaywall,
+Semantic Scholar, Europe PMC and arXiv.
 
 ## 3. Factory
 
@@ -49,13 +67,20 @@ client = make_client(
     retrieval_backend="lexical",   # "lexical" (no embedding model) | "semantic" (needs [semantic])
     materials_project=False,       # opt in to Materials Project lookups in graph answers (network)
     materials_project_api_key=None,  # required when materials_project=True; MP_API_KEY is never read
+    max_result_chars=None,         # None: the host's own calls are never truncated; an int (>= 1000) caps them
+    library_proxy_prefix=None,     # e.g. "https://login.library.example/login?url=": put in front of open_url
+    corpus_dir=None,               # directory of extracted-terms corpora for audit_corpus
+    ingest=False,                  # True: papers can be ingested into a graph under state_dir (needs state_dir)
+    ingest_folders=(),             # folders ingest_folder may read (with ingest=True)
 )  # -> EmbeddedClient
 agent = create_literature_agent(client=client, chat_model=chat_model)  # -> EmbeddedLiteratureAgent
 ```
 
 Errors at construction: `TypeError` (the model has no `invoke`), `ValueError` (unknown or unavailable
 `graph_source`, `graph_paths` without `"json"`, `"json"` without `graph_paths`, `materials_project=True` without
-a key or without `"json"`), `FileNotFoundError` (a missing
+a key or without `"json"`, `max_result_chars` below 1000, an invalid `library_proxy_prefix`, a `corpus_dir` that is
+not a directory, `ingest=True` without `state_dir`, `ingest_folders` without `ingest=True` or naming a missing
+directory), `FileNotFoundError` (a missing
 graph file). `create_literature_agent(client=..., chat_model=other)` raises `ValueError` when `other` is not the
 model the client was built with.
 
@@ -68,19 +93,105 @@ returns a `ToolResult` (section 5).
 |---|---|---|
 | `client.search_literature(query, *, limit=10, technique="", material="", year_from=None, year_to=None)` | `lit_search_papers` | External OpenAlex candidates in `data["papers"]`; `limit` 1 to 25. |
 | `client.resolve_work(identifier)` | `lit_get_papers_by_doi` / `lit_get_work` / `lit_search_papers` | DOI (bare, `doi:`, URL), arXiv id, OpenAlex id (`W…` or URL), or a title: top five candidates, with a warning that they are not a confirmed identity. |
-| `client.read_paper(work_id)` | `lit_read_paper` | Section names and counts by DOI; acquires an open-access PDF into `state_dir`. |
+| `client.read_paper(work_id)` | `lit_read_paper` | Section names and counts by DOI; acquires an open-access PDF into `state_dir`. When no PDF can be stored, see "No PDF" below. |
 | `client.read_section(work_id, section)` | `lit_read_paper_section` | One bounded section with page and source version; on a miss, `data["available_sections"]`. |
+| `client.store_paper_pdf(work_id, pdf)` | `store_paper_pdf` | Stores a PDF the person obtained themselves (bytes; for example through `open_url`) as the paper with DOI `work_id`. Afterwards `read_paper`, `read_section` and the figure methods read it. `invalid` for a non-DOI or non-PDF. |
+| `client.citing_works(work_id, *, limit=10)` | `lit_find_citing_papers` | Later works citing a DOI or OpenAlex `W` id, most-cited first; `limit` 1 to 25. |
+| `client.related_works(work_id, *, limit=10)` | `lit_find_related_papers` | Semantic Scholar recommendations, else OpenAlex's related works (`partial`, with a warning naming the fallback); `limit` 1 to 20. |
+| `client.read_figures(work_id, *, figure_id=None, page=None, use_ocr=False)` | `vision_extract_figures` | Figures and panels from the PDF text layer: geometry, readings and uncertainties, each with a page/figure/panel locator. Withheld readings are findings. |
+| `client.classify_figure(work_id, *, figure_id=None, panel=None)` | `vision_classify_figure` | Figure or panel type from its caption (text only; the host's model cross-checks). |
+| `client.read_scale_bars(work_id, *, figure_id=None, panel=None)` | `vision_read_scale` | Per-panel scale bars; ambiguous ones are withheld. |
+| `client.read_q_range(work_id, *, figure_id=None, panel=None)` | `vision_read_qrange` | Per-panel q-axis ranges in nm^-1 with the unit source. |
+| `client.read_orientation(work_id, *, figure_id=None)` | `vision_read_orientation` | Orientation statements the paper makes about a figure. |
+| `client.read_tables(work_id, *, table_id=None, page=None)` | `vision_extract_tables` | Tables with cell text and geometry. |
+| `client.graph_statistics(graph_id=None)` | `kg_compute_statistics` | Counts by type, degree and growth of one graph (`graph_id` may be omitted when there is exactly one). |
+| `client.compare_graphs(graph_ids)` | `kg_compare_snapshots` | What changed across 2 to 12 graphs, in order. |
+| `client.paper_subgraph(paper, *, graph_id=None, max_nodes=None, max_edges=None)` | `kg_paper_subgraph` | What one graph holds about one paper. |
+| `client.audit_corpus(corpus, *, sections=None)` | `curate_audit_corpus` | Read-only audit of one corpus in `corpus_dir`; `unavailable` without it. |
+| `client.summarize_paper_terms(terms_path, manifest_path, filename, *, paper_id=None, max_terms=None, query="")` | `lit_summarize_extracted_terms` | Deterministic summary of one paper's F2W-extracted terms, from the files of an F2W extraction run that the host names. Not offered to `delegate`. |
 | `client.get_evidence(evidence_ids)` | `evidence_lookup` | Candidate evidence records; `partial` when some ids are unknown. |
 | `client.evidence_bundle(work_id, *, include_quotes=False)` | `evidence_bundle` | The bundle's JSON form in `data`; `ok` with no data when the client holds no evidence for the Work. |
 | `client.answer_from_knowledge_sync(question, *, history=None)` (async: `answer_from_knowledge`) | `answer_from_knowledge` | The F2W QA answer from the graphs (`data["answer"]`, `data["citations"]`, evidence ids `kg:<graph>:<node>`). `unavailable` with `graph_source="none"`. |
 | `client.query_knowledge(question, *, graphs=(), limit=10)` | `kg_query_knowledge` | Lexical node lookup without any model call (`data["hits"]`). |
 | `client.trace_provenance(record_id)` | `kg_trace_provenance` | An evidence id gives `data["kind"]="evidence"`; a graph node id gives `"graph_node"` with source papers, publications and statements. |
 | `agent.delegate(task, *, thread_id=None, tools=None)` (async: `adelegate`) | `f2w_delegate` | F2W's LangGraph agent plans with the host's model. `data`: `thread_id` (pass it back to continue), `answer`, `tool_calls` (tool and status, in order), `open_approvals`, `stopped`. `tools` narrows the tools offered. With `graph_source="none"` the agent is not offered `answer_from_knowledge`. |
-| `client.info()` | — | `version`, `graph_source`, `graph_ids`, `graph_paths`, `model`, `state_dir`, `paper_reading`, `materials_project`, `tools`. Reads no file and calls no model (for a status endpoint). |
+| `client.info()` | — | `version`, `graph_source`, `graph_ids`, `graph_paths`, `model`, `state_dir`, `paper_reading`, `figure_reading`, `graph_analysis`, `corpus_audit`, `materials_project`, `ingest`, `ingest_folders` (how many are trusted), `tools`. Reads no file and calls no model (for a status endpoint). |
 | `client.disclose(result)` | — | The person-facing projection (private keys dropped, paths made opaque). Results are agent-private until disclosed. |
-| `client.close()` / `with make_client(...) as client:` | — | Closes the in-memory checkpointer and the HTTP client the factory built. |
+| `client.close()` / `with make_client(...) as client:` | — | Stops ingest jobs (after their in-flight calls), closes the in-memory checkpointer and the HTTP client the factory built. |
 
 `client.client` is the underlying `F2WClient`, for the context-taking methods.
+
+### 4.1 Ingest into the host's own graph (`ingest=True`)
+
+Every call returns a `ToolResult`. A write is always two steps: a planning call returns `awaiting_review` with
+`data["approval_id"]` and the cost estimate; nothing is extracted or written until the host passes the person's
+decision on with `approve` or `reject`.
+
+| Method | Tool name | Notes |
+|---|---|---|
+| `client.ingest_paper(work_id)` | `f2w_ingest_paper` | Plan one paper (a DOI): the PDF stored with `store_paper_pdf`, else an open-access copy acquired now. `awaiting_review`; `data`: `approval_id`, `kind`, `estimate`, `papers` (one entry: `key`, `doi`, `pages`, `text_pages`, `already_ingested` ...). Ingesting a paper again replaces its record. |
+| `client.ingest_folder(path, *, dry_run=True, resume=True, limit=0)` | `f2w_ingest_folder` | A verdict for every PDF in a trusted folder (`ready`, `skipped:already_ingested`, `skipped:duplicate_doi`, `skipped:no_doi`, `skipped:no_text`, `failed:read` ...), `counts` and the `estimate`. `dry_run=True` plans and writes nothing (`ok`); `dry_run=False` also returns a plan (`awaiting_review`). `resume=True` skips files already ingested from the same bytes. A folder outside `ingest_folders` is `denied`. Folder PDFs are matched to their DOI through OpenAlex (title check), as F2W's own folder intake does. |
+| `client.update_graph(work_ids)` | `f2w_update_graph` | Plan re-extracting papers already in the graph (their records are replaced). `invalid` for a paper never ingested. |
+| `client.rebuild_graph()` | `f2w_rebuild_graph` | Plan rebuilding the graph from every ingested paper's terms (no model call). |
+| `client.approve(approval_id, *, approved_by="host")` | `f2w_approve` | Start the plan's job; `data["job_id"]`. A plan is decided once: a second `approve`/`reject` is `conflict`, an unknown id `not_found`. |
+| `client.reject(approval_id, *, reason="")` | `f2w_reject` | Drop the plan; nothing is written. |
+| `client.pending_approvals()` | `f2w_pending_approvals` | `data["approvals"]`: plans waiting for a decision, including those a delegated turn proposed. |
+| `client.ingest_status(job_id)` | `f2w_ingest_status` | `data`: `state` (`queued`, `running`, `completed`, `cancelled`, `failed`), `papers_total`, `papers_done`, `current`, `used` (`model_calls`, `prompt_tokens`, `completion_tokens` so far), `estimate`, `verdicts`. `partial` while unfinished, `error` when failed. |
+| `client.ingest_jobs()` | `f2w_ingest_jobs` | `data["jobs"]`: every job of this client. |
+| `client.cancel_ingest(job_id)` | `f2w_cancel_ingest` | Stop after the calls in flight. Finished papers stay; the paper in progress is discarded and redone on resume. |
+| `client.resume_ingest(job_id)` | `f2w_resume_ingest` | Run a cancelled or failed job again under its approval; papers that finished are not redone (verdicts marked `resumed`). |
+| `client.wait_for_ingest(job_id, timeout=None)` | `f2w_ingest_status` | Block until the job's current run ends (scripts, tests). |
+
+**The graph.** Each paper's extraction is kept under `state_dir/ingest/papers/<key>/`. The graph
+`state_dir/ingest/graph/f2w_ingested.json` (graph id `f2w_ingested`) is rebuilt from all of them after every paper
+and replaced atomically: a reader sees the old graph or the new one. `graph_paths` files are read alongside it and
+never written. `query_knowledge`, `answer_from_knowledge_sync`, `trace_provenance`, `graph_statistics` and
+`paper_subgraph` see a paper as soon as its job step finishes, without a restart (pass `graph_id="f2w_ingested"` to
+the analysis methods when there is more than one graph).
+
+**One record per DOI.** A paper's key is its DOI, lowercased with any `doi.org`/`doi:` prefix removed (the
+normalisation F2W shares with forge), or `sha256:<hex>` for a PDF without one. Every ingestion gets a
+`provenance_id` (`f2w-prov:...`): in the job's verdict, on the paper's `publications` entries in the graph, in the
+graph's `f2w_ingest.papers` list and in `state_dir/ingest/ledger.json`.
+
+**The estimate** (`data["estimate"]`): `papers`, `pages`, `pages_with_text`, `pages_with_code`, `model_calls` (2 per
+page with text, the page agent's tool-call turn and reply, plus 1 per page with a named code block for the
+code-snippet pass), `model_calls_range` (1 to 5 agent turns per page),
+`prompt_tokens`, `completion_tokens` and `tokens` (characters / 4, the schema prompt counted on each agent turn).
+It is an estimate. `ingest_status` reports what was actually used, with tokens taken from the model's
+`usage_metadata` when it reports them.
+
+**Extraction** is F2W's term extractor with the host's model: the page agent needs `bind_tools`, and pages are read
+four at a time, so the model is called from several threads at once. No CBORG or Ollama client is built and no
+provider setting is read; merge candidates are ranked by a character-trigram hashing encoder (no model download);
+formulas are checked without the Materials Project; no code is fetched from GitHub; nothing talks to a Splash server.
+One job runs at a time per client (others wait, `queued`), and two jobs never extract the same paper at once.
+
+**Delegation.** With `ingest=True`, `delegate` is offered `ingest_propose_paper`, `ingest_propose_folder` and
+`ingest_job_status` (skill `ingest_papers`). The propose tools only plan: a delegated turn that proposes an ingest
+ends `awaiting_review` with the plan's id in `data["open_approvals"]`, and the ingest runs only after the host calls
+`approve` with it.
+
+`delegate` is offered every registered tool: with `state_dir` the figure tools (skill `read_paper_figures`), with
+`graph_source="json"` the graph-analysis tools (skill `analyze_knowledge_graph`), with `corpus_dir` the corpus audit.
+
+### No PDF
+
+When `read_paper`, `read_section` or a figure method cannot store a PDF, `data` says why and where the person can
+open the paper:
+
+| `data` key | Value |
+|---|---|
+| `reason` | `not_open_access` (every source answered and none lists an open copy; status `error`, `error_code` `not_found`), `lookups_incomplete` (a source was skipped, throttled or refused, so the paper may still be open; `unavailable`), `download_failed` (open copies are listed but none could be fetched; `unavailable`, `retryable`), `not_stored` (no acquisition configured). |
+| `lookups` | Each source asked and its outcome (`ok`, `skipped:no_contact_email`, `http_429`, `unavailable:ReadTimeout`, ...). |
+| `download_attempts` | How many candidate PDF URLs were tried. |
+| `open_url` | `https://doi.org/<doi>`, behind `library_proxy_prefix` when one is set: a link for the person's browser (F2W never requests it). After the person downloads the PDF, `store_paper_pdf` makes it readable. |
+
+### Result size
+
+The host's own calls return whole results by default. `max_result_chars` caps them: a larger result comes back
+`partial` with `data = {"truncated": true, "original_chars": n, "preview": ...}`. Delegated turns keep their own
+8,000-character bound per tool result, which protects the model's context; the final `answer` is never cut.
 
 ## 5. ToolResult and statuses
 
@@ -145,12 +256,17 @@ warnings joined), `warnings`, `error_code`, `retryable`, `citations` (evidence i
   `create_literature_agent(client=EmbeddedClient)` returns an `EmbeddedLiteratureAgent`, whose `delegate` is
   synchronous and returns a `ToolResult`.
 * `evidence_bundle` takes a Work id (`doi:10.x/...`), not a question: F2W bundles candidate evidence per Work. For
-  a question, use `answer_from_knowledge_sync` (evidence ids in `result.evidence_ids`) or `query_knowledge`.
-* `graph_source="tiled"` raises `ValueError` until phase 3 (tasks L2/L3).
+  a question, use `answer_from_knowledge_sync` (evidence ids in `result.evidence_ids`) or `query_knowledge`. This is
+  deliberate and will stay so (a question-shaped `evidence_bundle` would duplicate `answer_from_knowledge`).
+* `graph_source="tiled"` raises `ValueError` until phase 3 (tasks L2/L3). Writing ingested papers to Tiled (B13)
+  waits for the same decision; ingest writes only the JSON graph under `state_dir`.
 * The five host statuses are a mapping (`contract_status`) over F2W's eight; `envelope` carries both.
 
 ## 8. Versioning
 
 Removing or renaming anything in `f2w.public.__all__`, or changing a signature incompatibly, bumps the minor version
-(0.2.0). Additions bump the patch version. The package version equals the release tag (`v0.1.4`), and CI
+(0.2.0). Additions bump the patch version (0.1.5 added the methods from `store_paper_pdf` to
+`summarize_paper_terms`, the ingest family of section 4.1 and the `max_result_chars`, `library_proxy_prefix`,
+`corpus_dir`, `ingest` and `ingest_folders` arguments). The package
+version equals the release tag (`v0.1.5`), and CI
 (`package-smoke.yml`) checks this on every tag.

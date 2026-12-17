@@ -4,10 +4,16 @@ One acquisition path for every reader: the store (and legacy index) is asked
 first, so a paper F2W already has under any historical filename is never
 re-downloaded. Otherwise candidate URLs are gathered in cost order:
 
-1. PDF locations on an OpenAlex work already in hand (free);
+1. PDF locations on the OpenAlex work (the caller's, else fetched by DOI when an OpenAlex client is given), including
+   its PubMed Central and arXiv copies;
 2. Unpaywall, every location with a PDF, when a real contact email is configured;
 3. Semantic Scholar ``openAccessPdf``;
-4. arXiv for ``10.48550/arXiv.*`` DOIs.
+4. Europe PMC search (keyless) for a PubMed Central copy;
+5. arXiv for ``10.48550/arXiv.*`` DOIs.
+
+When nothing is acquired, :attr:`AcquireResult.reason` says why: ``not_open_access`` (every lookup answered and none
+lists an open copy), ``lookups_incomplete`` (a lookup was skipped, refused or failed, so the paper may still be open)
+or ``download_failed`` (open copies are listed but none could be fetched).
 
 Candidate URLs are mapped through F2W's existing OA URL rules
 (``download_pdfs.select_openalex_oa_pdfs`` / ``select_unpaywall_oa_pdfs`` /
@@ -26,6 +32,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 import logging
+import re
 from typing import TYPE_CHECKING, Any, cast
 
 import httpx
@@ -61,6 +68,19 @@ class AcquireResult:
         """Whether a stored source is available."""
         return self.status in {"cached", "acquired"}
 
+    @property
+    def reason(self) -> str:
+        """Why nothing was acquired (``""`` when something was): see the module docstring."""
+        if self.ok:
+            return ""
+        if self.status == "invalid_doi":
+            return "invalid_doi"
+        if self.attempts:
+            return "download_failed"
+        if any(state != "ok" for state in self.lookups.values()):
+            return "lookups_incomplete"
+        return "not_open_access"
+
     def as_dict(self) -> dict[str, Any]:
         """JSON-safe form."""
         return asdict(self)
@@ -77,6 +97,35 @@ def openalex_work_urls(work: Mapping[str, Any]) -> list[str]:
     """PDF URLs on an OpenAlex work, through F2W's repository-first selector (B22)."""
     urls, _, _ = _f2w_urls().select_openalex_oa_pdfs(dict(work))
     return list(urls)
+
+
+#: Open-access article landing pages whose PDF sits at a fixed URL (OpenAlex often lists only the landing page).
+_LANDING_TO_PDF: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"^https://www\.nature\.com/articles/([A-Za-z0-9._-]+)$"), "https://www.nature.com/articles/{0}.pdf"),
+    (re.compile(r"^https://link\.springer\.com/article/(10\.\d{4,9}/[^\s?#]+)$"),
+     "https://link.springer.com/content/pdf/{0}.pdf"),
+    # OpenAlex often gives the open-access landing page as the DOI URL itself.
+    (re.compile(r"^https://doi\.org/10\.1038/([A-Za-z0-9._-]+)$"), "https://www.nature.com/articles/{0}.pdf"),
+    (re.compile(r"^https://doi\.org/(10\.1007/[^\s?#]+)$"), "https://link.springer.com/content/pdf/{0}.pdf"),
+)
+
+
+def landing_pdf_urls(work: Mapping[str, Any]) -> list[str]:
+    """PDF URLs derived from the open-access landing pages of an OpenAlex work (Nature, Springer article pages).
+
+    Only locations OpenAlex marks open access are used; the derived URL still has to pass F2W's OA URL rules.
+    """
+    urls: list[str] = []
+    best = work.get("best_oa_location")
+    for loc in [best, *(work.get("locations") or [])]:
+        if not isinstance(loc, Mapping) or not (loc.get("is_oa") is True or loc is best):
+            continue
+        landing = str(loc.get("landing_page_url") or "").strip()
+        for pattern, template in _LANDING_TO_PDF:
+            match = pattern.match(landing)
+            if match and template.format(match.group(1)) not in urls:
+                urls.append(template.format(match.group(1)))
+    return urls
 
 
 def unpaywall_urls(payload: Mapping[str, Any]) -> list[str]:
@@ -106,13 +155,16 @@ class PaperAcquirer:
     """
 
     def __init__(self, store: FileDocumentStore, index: LegacyIndex, fetcher: SafeFetcher, http: httpx.Client,
-                 settings: OpenAlexSettings | None = None, *, legacy_root_id: str = "acquired") -> None:
+                 settings: OpenAlexSettings | None = None, *, legacy_root_id: str = "acquired",
+                 openalex: object = None) -> None:
         self.store = store
         self.index = index
         self.fetcher = fetcher
         self.http = http
         self.settings = settings or OpenAlexSettings()
         self.legacy_root_id = legacy_root_id
+        #: Optional ``OpenAlexClient``: fetches the work (its OA locations) when the caller passes none.
+        self.openalex = openalex
 
     def cached(self, ctx: RequestContext, doi: str) -> str | None:
         """A verified stored source for ``doi`` (alias or legacy filename), else ``None``."""
@@ -140,12 +192,38 @@ class PaperAcquirer:
             return None
         return body if isinstance(body, dict) else None
 
+    def _openalex_work(self, doi: str, result: AcquireResult) -> Mapping[str, Any] | None:
+        fetch = getattr(self.openalex, "fetch", None)
+        if not callable(fetch):
+            return None
+        from .openalex import is_not_found, is_quota_paused
+
+        try:
+            work = fetch(f"works/https://doi.org/{doi_only(doi)}", {}, timeout=15.0)
+        except Exception as exc:  # noqa: BLE001 - a failed lookup is recorded, never raised
+            result.lookups["openalex"] = f"unavailable:{type(exc).__name__}"
+            return None
+        if is_quota_paused(work):
+            result.lookups["openalex"] = "quota_paused"
+            return None
+        if is_not_found(work):
+            result.lookups["openalex"] = "not_found"
+            return None
+        if not isinstance(work, Mapping) or not work.get("id"):
+            result.lookups["openalex"] = "unavailable"
+            return None
+        result.lookups["openalex"] = "ok"
+        return work
+
     def candidate_urls(self, doi: str, work: Mapping[str, Any] | None, result: AcquireResult) -> list[str]:
         """Candidate PDF URLs in cost order, de-duplicated."""
         bare = doi_only(doi)
         urls: list[str] = []
+        if not work:
+            work = self._openalex_work(doi, result)
         if work:
             urls.extend(openalex_work_urls(work))
+            urls.extend(landing_pdf_urls(work))
         email = self.settings.polite_mailto
         if email and _f2w_urls().is_usable_contact_email(email):
             body = self._lookup("unpaywall", f"https://api.unpaywall.org/v2/{bare}", result,
@@ -161,6 +239,11 @@ class PaperAcquirer:
             pdf = (body.get("openAccessPdf") or {}).get("url")
             if pdf:
                 urls.append(str(pdf))
+        body = self._lookup("europepmc", "https://www.ebi.ac.uk/europepmc/webservices/rest/search", result,
+                            params={"query": f'DOI:"{bare}"', "format": "json", "resultType": "core", "pageSize": 5})
+        if body:
+            found, _ = _f2w_urls().select_europepmc_search_oa_pdfs(body)
+            urls.extend(found)
         arxiv = arxiv_url_for(doi)
         if arxiv:
             urls.append(arxiv)
@@ -200,5 +283,5 @@ class PaperAcquirer:
         return result
 
 
-__all__ = ("ACQUIRE_CAPABILITY", "AcquireResult", "PaperAcquirer", "arxiv_url_for", "openalex_work_urls",
-           "unpaywall_urls")
+__all__ = ("ACQUIRE_CAPABILITY", "AcquireResult", "PaperAcquirer", "arxiv_url_for", "landing_pdf_urls",
+           "openalex_work_urls", "unpaywall_urls")

@@ -30,11 +30,35 @@ from .store import FileDocumentStore
 DEFAULT_SECTION_CHARS = 6000
 
 
-class NoSourceAvailable(ContractError):
-    """No stored or open-access PDF exists for the DOI (a fact about the paper, not a fault)."""
+#: ``reason`` -> (error code, retryable, message template) of a failed acquisition (see ``acquire.AcquireResult``).
+_NO_SOURCE: dict[str, tuple[ErrorCode, bool, str]] = {
+    "not_open_access": (ErrorCode.NOT_FOUND, False,
+                        "no open-access copy of {doi} is listed by any source that was asked"),
+    "lookups_incomplete": (ErrorCode.UNAVAILABLE, False,
+                           "no open-access copy of {doi} was found, but some lookups were skipped or failed "
+                           "({failed}), so it may still be open"),
+    "download_failed": (ErrorCode.UNAVAILABLE, True,
+                        "open-access copies of {doi} are listed but none could be downloaded"),
+    "not_stored": (ErrorCode.NOT_FOUND, False, "no stored PDF for {doi} (acquisition is not configured)"),
+}
 
-    def __init__(self, doi: str, detail: str = "") -> None:
-        super().__init__(ErrorCode.NOT_FOUND, f"no open-access PDF available for {doi}", retryable=False)
+
+class NoSourceAvailable(ContractError):
+    """No PDF could be stored for the DOI.
+
+    ``reason`` says why (``not_open_access``, ``lookups_incomplete``, ``download_failed`` or ``not_stored``);
+    ``lookups`` maps each source asked to its outcome.
+    """
+
+    def __init__(self, doi: str, detail: str = "", *, reason: str = "not_open_access",
+                 lookups: Mapping[str, str] | None = None, attempts: int = 0) -> None:
+        why = reason if reason in _NO_SOURCE else "not_open_access"
+        self.lookups = dict(lookups or {})
+        self.attempts = attempts
+        self.doi = doi
+        code, retryable, template = _NO_SOURCE[why]
+        failed = ", ".join(f"{name}: {state}" for name, state in self.lookups.items() if state != "ok") or "none"
+        super().__init__(code, template.format(doi=doi, failed=failed), retryable=retryable, reason=why)
         self.detail = detail
 
 
@@ -116,11 +140,12 @@ class PaperReader:
             result = self.acquirer.acquire(ctx, doi, work=work)
             if result.ok:
                 return result.ref, result.status
-            raise NoSourceAvailable(doi_only(doi), result.status)
+            raise NoSourceAvailable(doi_only(doi), result.status, reason=result.reason, lookups=result.lookups,
+                                    attempts=len(result.attempts))
         ref = self.index.find_by_doi(doi)
         if ref and self.store.verify(ctx, ref):
             return ref, "cached"
-        raise NoSourceAvailable(doi_only(doi), "not stored")
+        raise NoSourceAvailable(doi_only(doi), "not stored", reason="not_stored")
 
     def _document(self, ctx: RequestContext, doi: str, work: Mapping[str, Any] | None) -> tuple[ParsedDocument, str]:
         if not doi_key(doi):

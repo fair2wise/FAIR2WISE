@@ -49,6 +49,8 @@ logger = logging.getLogger(__name__)
 
 OPENALEX_BASE = "https://api.openalex.org"
 SEMANTIC_SCHOLAR_BASE = "https://api.semanticscholar.org/graph/v1"
+#: Semantic Scholar's recommendations API (``GET /papers/forpaper/{id}``); the graph API has no recommendations route.
+SEMANTIC_SCHOLAR_RECOMMENDATIONS = "https://api.semanticscholar.org/recommendations/v1"
 DEFAULT_TTL = 30 * 24 * 3600
 DEFAULT_NEGATIVE_TTL = 7 * 24 * 3600
 MAX_PER_PAGE = 50
@@ -688,16 +690,22 @@ class OpenAlexClient:
         return [paper_record(work) for work in data.get("results", [])]
 
     def find_related_papers(self, paper_id: str, max_results: int = 10) -> list[dict[str, Any]]:
-        """Semantic Scholar recommendations for ``paper_id`` (a DOI or S2 id). Not cached (POST).
+        """Semantic Scholar recommendations for ``paper_id`` (a DOI, ``DOI:``/``ARXIV:`` form or S2 id). Not cached.
+
+        A bare DOI is sent as ``DOI:<doi>``. Semantic Scholar throttles keyless clients hard; a 429 is
+        :class:`ProviderUnavailable` (see :meth:`openalex_related_works` for the keyless fallback).
 
         Raises:
             ProviderUnavailable: Semantic Scholar did not answer (the donor returned ``[]``).
         """
         headers = {"x-api-key": self.settings.s2_api_key} if self.settings.s2_api_key else {}
+        ident = paper_id.strip()
+        if bare_doi(ident) and ":" not in ident.split("/", 1)[0]:
+            ident = f"DOI:{bare_doi(ident)}"
         try:
             self.requests["semantic_scholar"] += 1
-            response = self.http.post(
-                f"{self.s2_base_url}/paper/{paper_id}/recommendations", json={"positivePaperIds": [paper_id]},
+            response = self.http.get(
+                f"{SEMANTIC_SCHOLAR_RECOMMENDATIONS}/papers/forpaper/{ident}",
                 params={"limit": min(max(1, int(max_results)), 20),
                         "fields": "title,authors,year,abstract,citationCount,externalIds"},
                 headers=headers, timeout=30.0)
@@ -719,6 +727,28 @@ class OpenAlexClient:
                 "source": "semantic_scholar", "record_kind": EXTERNAL_RESULT,
             })
         return papers
+
+    def openalex_related_works(self, work: str, max_results: int = 10) -> list[dict[str, Any]]:
+        """OpenAlex's own ``related_works`` of ``work`` (an OpenAlex id or a DOI), keyless and cached.
+
+        Raises:
+            OpenAlexQuotaPaused / ProviderUnavailable: As :meth:`search_papers`.
+        """
+        ident = work.strip().rstrip("/").rsplit("/", 1)[-1] if not bare_doi(work) else f"https://doi.org/{bare_doi(work)}"
+        data = self.fetch(f"works/{ident}", {"select": "id,related_works"})
+        if is_not_found(data):
+            return []
+        raise_for_no_data(data)
+        related = [str(w).rsplit("/", 1)[-1] for w in (data.get("related_works") or [])][: min(max(1, int(max_results)),
+                                                                                                MAX_PER_PAGE)]
+        if not related:
+            return []
+        found = self.fetch("works", {"filter": "openalex:" + "|".join(related), "per_page": len(related),
+                                     "select": _WORK_FIELDS})
+        raise_for_no_data(found)
+        order = {wid: i for i, wid in enumerate(related)}
+        works = sorted(found.get("results") or [], key=lambda w: order.get(str(w.get("id", "")).rsplit("/", 1)[-1], 99))
+        return [{**paper_record(w), "source": "openalex_related"} for w in works]
 
 
 @dataclass
