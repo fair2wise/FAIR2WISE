@@ -12,7 +12,9 @@ One run, in the worker process:
 6. one checkpointed :class:`~app.modules.jobs.stages.WorkUnit` per PDF through
    ``Orchestrator.process_pdf``; the unit key is the PDF sha256 plus extractor, schema and model revision,
    so a changed model or schema re-runs while a resumed job redoes nothing finished;
-7. ``assign_importance``, ``TermStore.save``, ``kg_update.rebuild_kg`` and the bundle manifest.
+7. ``assign_importance``, ``TermStore.save``, each paper's reference list (``references.json``, read from the PDF text
+   with no model), ``kg_update.rebuild_kg`` (which adds the Publication nodes and ``rel:cites`` edges) and the bundle
+   manifest (``references``: counts and completeness, next to ``passages``).
 
 ``processed_pdfs.json`` and ``extraction_manifest.json`` have the shape the coordinator writes. A PDF that
 fails is recorded as a failed unit and the others finish; cancel stops between PDFs and keeps what finished.
@@ -32,6 +34,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from . import bundles as B
+from . import paper_references
 from ..cborg_errors import CborgIpNotAuthorized
 from ..contracts.errors import ContractError, ErrorCode
 from ..jobs.log_capture import CaptureBusy, capture_job_logs
@@ -140,7 +143,8 @@ def default_orchestrator_factory(*, model: str, output_file: str, schema_path: s
     """Build the real :class:`~app.modules.term_extractor.Orchestrator` (the only place a client is made).
 
     ``user_schema`` is passed (as ``True``) only for a user-written schema: its descriptions are then sanitized
-    before they become prompt text.
+    before they become prompt text. A shipped schema gets only the relation direction fix
+    (``fix_relation_direction``): its prompt renders exactly as before.
     """
     from ..f2w_agent.coordinator import default_workers
     from ..term_extractor import Orchestrator
@@ -153,6 +157,8 @@ def default_orchestrator_factory(*, model: str, output_file: str, schema_path: s
         kwargs["sanitize_schema_descriptions"] = True
         # The same budgets as schema generation; a shipped schema is never bounded (it renders byte for byte as before).
         kwargs["schema_prompt_budget"] = PROMPT_BUDGETS.get(backend["name"], PROMPT_BUDGETS["cborg"])
+    else:  # a shipped schema: a relation stored the wrong way round is swapped at registration (prompt unchanged)
+        kwargs["fix_relation_direction"] = True
     return Orchestrator(model=model, output_file=output_file, schema_path=schema_path, **kwargs)
 
 
@@ -499,6 +505,40 @@ class LibraryExtractor:
         records = PublicationRecords(self.service._require_root())  # noqa: SLF001 - one trusted package
         shas = {Path(str(r["relpath"])).name: r.get("sha256") for r in rows}
         orch.known_publications = lambda name: records.for_file(name, shas.get(name))
+        refs_doc = paper_references.load(bundle.directory)
+        refs_lock = threading.Lock()
+
+        def read_references(path: Path, name: str, sha: str) -> None:
+            """The paper's reference list into ``references.json`` (local text only; a failure never fails the paper)."""
+            found = self.service.catalog.paper_by_sha(sha)
+            row = (self.service.catalog.row(str(found["relpath"])) if found else None) or {}  # with its verification
+            verified = row.get("verify_status") == "verified"
+            try:
+                record = paper_references.paper_record(
+                    path, sha256=sha, doi=(row.get("verified_doi") if verified else None) or row.get("doi"),
+                    title=(row.get("verified_title") if verified else None) or row.get("title"))
+            except Exception:  # noqa: BLE001 - references are an addition: the extraction goes on without them
+                logger.warning("%s: the reference list could not be read", name, exc_info=True)
+                return
+            with refs_lock:
+                refs_doc.setdefault("papers", {})[name] = record
+
+        def missing_references(stopping: bool) -> None:
+            """Read the reference lists of the bundle's earlier papers that have none yet (skipped on a stop)."""
+            if stopping:
+                return
+            policy = self.service.roots.policy("library")
+            for paper in self.store.get(bundle.name).manifest.get("papers") or []:
+                name, sha = str(paper.get("name") or ""), paper.get("sha256")
+                if not name or not sha or not paper_references.needs_parse(refs_doc, name, sha):
+                    continue
+                row = self.service.catalog.paper_by_sha(str(sha))
+                try:
+                    path = policy.require_allowed(root / str(row["relpath"])) if row else None
+                except ValueError:
+                    path = None
+                if path is not None and path.is_file():
+                    read_references(path, name, str(sha))
 
         condensed = getattr(orch, "schema_prompt_condensed", None)
         condensed = condensed() if callable(condensed) else None
@@ -574,6 +614,7 @@ class LibraryExtractor:
                 raise PaperFailed(name, "the PDF could not be read")
             passage_delta = _passage_delta(passages_before, _paper_passage_stats(orch, name), name)
             self.record_pdf(bundle, Path(rel).name, sha, pages, with_terms)
+            read_references(path, Path(rel).name, sha)
             # Per-PDF manifest entry now, not only at the end: a failed, hung or fenced-out run keeps its finished papers.
             self.store.record_extraction(
                 bundle.name, schema_id=str(schema_block["id"]), model=model, backend=backend["name"],
@@ -585,25 +626,37 @@ class LibraryExtractor:
             return {"relpath": rel, "sha256": sha, "pages": pages, "pages_with_terms": with_terms,
                     **({"passages": passage_delta[name]} if name in passage_delta else {})}
 
-        def finalize() -> int:
-            """Importance, terms, KG and manifest for what is finished (also after a cancel)."""
+        def finalize(stopping: bool = False) -> int:
+            """Importance, terms, references, KG and manifest for what is finished (also after a cancel)."""
             live.phase("merging into the KG", bundle.name)
             logger.info("merging the extracted terms into the KG of bundle %s", bundle.name)
             orch.store.assign_importance()
             orch.store.save()
+            missing_references(stopping)
+            with refs_lock:
+                paper_references.resolve(refs_doc, self.service.catalog.dois())
+                paper_references.save(bundle.directory, refs_doc)
             kg_update.rebuild_kg(str(terms_path), str(bundle.file(B.KG_FILE)))
             done = [r for r in rows if self._is_recorded(bundle, r)]
-            self.store.record_extraction(
+            updated = self.store.record_extraction(
                 bundle.name, schema_id=str(schema_block["id"]), model=model, backend=backend["name"],
                 papers=[B.PaperRef(Path(r["relpath"]).name, r["sha256"], int(r["pages"]) if r.get("pages") else None)
                         for r in done])
+            names = [str(p.get("name")) for p in updated.manifest.get("papers") or [] if p.get("name")]
+            block = paper_references.coverage(refs_doc, names)
+            self.store.record_references(bundle.name, block)
+            ctx.progress(papers_with_references=int(block["papers_with_references"]),
+                         references_found=int(block["references"]))
+            ctx.log(f"references: {block['papers_with_references']} of {block['papers']} papers have a reference list, "
+                    f"{block['references']} references ({block['with_doi']} with a DOI, {block['in_bundle'] + block['in_library']}"
+                    f" in the library)")
             return len(done)
 
         with capture_job_logs(ctx, CAPTURED_LOGGERS):  # CaptureBusy: surfaced by run() as a retryable conflict
             try:
                 result = chunked_stage(units, process)(ctx)
             except (JobStopped, JobInterrupted, CborgIpNotAuthorized):
-                finalize()  # what finished before the stop is kept
+                finalize(stopping=True)  # what finished before the stop is kept
                 raise
             finalized = finalize()
         ctx.log(f"extraction finished: {len(rows) - len(result.incomplete)} of {len(rows)} papers in bundle "

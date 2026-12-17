@@ -5,11 +5,14 @@ Console script: ``f2w-library-backfill`` (``scripts/library_backfill.py`` stays 
 
   f2w-library-backfill [--library-dir DIR] [--category NAME] [--limit N] [--delay SECONDS]            (dry run)
   f2w-library-backfill --apply [--library-dir DIR] [--category NAME] [--limit N] [--delay SECONDS]
+  f2w-library-backfill --apply --repair --category NAME [--recheck] [--quiet]         (thousands of rows, resumable)
 
 For every row of ``<library>/<category>/manifest.json`` that has a DOI (asked of OpenAlex) or an arXiv id (asked of
 arXiv) and lacks ``authors`` or ``abstract``, ``--apply`` fills only the missing fields and rewrites that manifest
 atomically; a stored value is never replaced, rows without a DOI or arXiv id are reported as unfillable, and a rerun
-skips every row that is already filled. The default is a dry run: no network, nothing written, a count of what
+skips every row that is already filled and every row a source had nothing for (``--recheck`` asks those again).
+Manifests are written in batches, and the batch in hand is written also on Ctrl-C or ``SIGTERM``: rerun the same
+command to continue. Progress lines (JSON) go to stderr every 50 rows asked unless ``--quiet``. The default is a dry run: no network, nothing written, a count of what
 ``--apply`` would ask. ``--library-dir`` defaults to ``F2W_LIBRARY_DIR`` (from the image profile when the process, as under ``kubectl exec``, was not given
 the variable); only that directory is written.
 
@@ -25,6 +28,7 @@ from collections.abc import Sequence
 import json
 import os
 from pathlib import Path
+import signal
 import sys
 
 from ..cli_output import output
@@ -53,12 +57,20 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
                              "and fill the venue and year where they are missing")
     parser.add_argument("--limit", type=int, default=None, help="ask the sources for at most N rows (resumable: rerun)")
     parser.add_argument("--delay", type=float, default=1.0, help="seconds between rows asked of a source (default 1)")
+    parser.add_argument("--recheck", action="store_true",
+                        help="ask again about rows an earlier run found nothing for (skipped by default)")
+    parser.add_argument("--quiet", action="store_true", help="no progress lines on stderr")
     args = parser.parse_args(argv)
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be at least 1")
     if args.delay < 0:
         parser.error("--delay must not be negative")
     return args
+
+
+def _interrupt(signum: int, frame: object) -> None:
+    """``SIGTERM`` handler: stop like Ctrl-C (the backfill writes its batch and returns the report)."""
+    raise KeyboardInterrupt
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -74,8 +86,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     if raw is None or not raw.is_absolute() or not raw.is_dir():
         output.info(f"ERROR: the library directory must be an existing absolute path (--library-dir or {LIBRARY_DIR_ENV})")
         return EXIT_STOPPED
+    signal.signal(signal.SIGTERM, _interrupt)  # a pod stop writes the batch in hand, like Ctrl-C
+
+    def progress(state: dict[str, object]) -> None:
+        if not args.quiet:
+            sys.stderr.write(json.dumps(state, sort_keys=True) + "\n")
+
     contact = OpenAlexSettings.from_mapping(dict(os.environ)).polite_mailto or None
     report = backfill(raw, apply=args.apply, limit=args.limit, delay=args.delay, category=args.category, repair=args.repair,
+                      recheck=args.recheck, progress=progress,
                       openalex=openalex_fetcher(mailto=contact, repair=args.repair) if args.apply else None)
     output.info(json.dumps(report.to_dict(), indent=2, sort_keys=True))
     return EXIT_STOPPED if report.stopped else EXIT_OK

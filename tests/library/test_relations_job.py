@@ -107,9 +107,9 @@ class World:
         self.store.create("kg1", schema=schema, model="m", backend="cborg", papers=[B.PaperRef("a.pdf", "sha", 1)],
                           terms=terms or plecos_terms())
 
-    def run(self, nonce: str = "1") -> tuple[Any, Any]:
+    def run(self, nonce: str = "1", **params: Any) -> tuple[Any, Any]:
         handle = self.jobs.submit(self.service.worker_context("s"), "library_relations",
-                                  library_inputs({"bundle": "kg1"}, nonce=nonce, corpus_scope=("kg1",)))
+                                  library_inputs({"bundle": "kg1", **params}, nonce=nonce, corpus_scope=("kg1",)))
         job_id, state = self.jobs.work_one("w")
         assert job_id == handle.job_id
         return handle, state
@@ -183,10 +183,16 @@ def test_the_start_check_refuses_with_typed_errors(tmp_path):
     with pytest.raises(ContractError) as shipped:
         world.repair.check_startable("shipped")
     assert shipped.value.code is ErrorCode.INVALID_INPUT and shipped.value.reason == RJ.REASON_NOT_USER_SCHEMA
+    assert world.repair.check_startable("shipped", mode="direction") == {"name": "shipped", "schema": SHIPPED["id"],
+                                                                         "mode": "direction"}
+    world.store.create("lost", schema={**SHIPPED, "path": str(tmp_path / "gone.yaml")}, terms=plecos_terms())
+    with pytest.raises(ContractError) as lost:
+        world.repair.check_startable("lost", mode="direction")
+    assert lost.value.code is ErrorCode.NOT_FOUND
     with pytest.raises(ContractError) as busy:
         world.repair.check_startable("kg1", open_jobs=[("library_relations", "j1")])
     assert busy.value.code is ErrorCode.CONFLICT and busy.value.reason == RJ.REASON_IN_PROGRESS
-    assert world.repair.check_startable("kg1") == {"name": "kg1", "schema": "user/plecos@v1"}
+    assert world.repair.check_startable("kg1") == {"name": "kg1", "schema": "user/plecos@v1", "mode": "full"}
 
 
 def test_a_failed_kg_rebuild_leaves_the_old_kg_and_the_previous_copy(tmp_path, monkeypatch):
@@ -204,3 +210,44 @@ def test_a_failed_kg_rebuild_leaves_the_old_kg_and_the_previous_copy(tmp_path, m
     assert world.bundle().file(B.KG_FILE).read_bytes() == old_kg
     assert (world.bundle().directory / RJ.PREVIOUS_DIRNAME / B.KG_FILE).read_bytes() == old_kg
     assert not list(world.bundle().directory.glob(".kg.json.*"))   # no temp file left behind
+
+
+def test_a_shipped_schema_bundle_gets_the_direction_fix_only(tmp_path):
+    schema_file = tmp_path / "shipped.yaml"
+    schema_file.write_text(SCHEMA_TEXT, encoding="utf-8")
+    shipped = {**SHIPPED, "path": str(schema_file)}
+    (tmp_path / "w").mkdir()
+    world = World(tmp_path / "w", schema=shipped)
+    _, refused = world.run("0")   # without the opt-in a shipped bundle is refused, as before
+    assert refused is not JobState.SUCCEEDED
+    _, state = world.run(mode="direction")
+    assert state is JobState.SUCCEEDED
+    by = {t["term"]: t for t in json.loads(world.bundle().file(B.TERMS_FILE).read_text())["terms"]}
+    (moved,) = by["Ancistrus"]["relations"]
+    assert (moved["relation"], moved["related_term"], moved["verified"]) == ("has_measurement", "530 mm", True)
+    place = by["Rio Mogi-Guacu"]
+    assert "properties" not in place or not place["properties"]   # no attributes for a shipped schema
+    assert any(r["relation"] == "country" for r in place["relations"])
+    block = world.bundle().manifest["relations_repair"]
+    assert block["mode"] == "direction" and block["counts"]["swapped"] >= 1 and block["counts"]["attributes"] == 0
+    assert world.calls == []   # the user schema lookup is not asked for a shipped bundle
+    _, again = world.run("2", mode="direction")
+    assert again is JobState.SUCCEEDED and world.bundle().manifest["relations_repair"]["changed"] is False
+
+
+def test_the_direction_flag_alone_swaps_without_attributes_and_leaves_the_prompt(tmp_path):
+    path = tmp_path / "s.yaml"
+    path.write_text(SCHEMA_TEXT, encoding="utf-8")
+    plain, fixing = SchemaHelper(str(path)), SchemaHelper(str(path), fix_relation_direction=True)
+    assert fixing.repair_relations is False and fixing.fix_relation_direction is True
+    assert fixing.get_schema_context_for_llm() == plain.get_schema_context_for_llm()
+    classes = {"Ancistrus": "Species", "530 mm": "Measurement", "Brazil": "Thing"}
+    work = {"term": "530 mm", "category": "Measurement",
+            "relations": [{"relation": "has_measurement", "related_term": "Ancistrus", "verified": True}]}
+    judged = fixing.judge_relations(work, lambda n: classes.get(n, ""))
+    assert [w["subject"] for w in judged.swapped] == ["Ancistrus"] and work["relations"] == []
+    place = {"term": "Rio", "category": "Locality",
+             "relations": [{"relation": "country", "related_term": "Brazil", "verified": True}]}
+    assert fixing.judge_relations(place, lambda n: classes.get(n, "")).attributes == []
+    assert plain.judge_relations(dict(work, relations=[{"relation": "has_measurement", "related_term": "Ancistrus",
+                                                         "verified": True}]), lambda n: classes.get(n, "")).swapped == []

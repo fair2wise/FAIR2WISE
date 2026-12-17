@@ -228,6 +228,7 @@ class Orchestrator:
         merge_top_k: int | None = None,
         merge_embed_model: str = "",
         sanitize_schema_descriptions: bool = False,
+        fix_relation_direction: bool = False,
         schema_prompt_budget: int | None = None,
         chat_model: Any = None,  # noqa: ANN401  # Any: a host's LangChain chat model
         merge_encoder: Callable[[Sequence[str]], Any] | None = None,
@@ -264,7 +265,12 @@ class Orchestrator:
             model, backend, max_workers, output_file,
         )
         # The flag is passed only when set, so every shipped-schema construction is exactly what it was.
-        self.schema_helper = SchemaHelper(schema_path=schema_path, **({"sanitize_descriptions": True} if sanitize_schema_descriptions else {}))
+        helper_options: dict[str, Any] = {}
+        if sanitize_schema_descriptions:
+            helper_options["sanitize_descriptions"] = True
+        if fix_relation_direction:
+            helper_options["fix_relation_direction"] = True
+        self.schema_helper = SchemaHelper(schema_path=schema_path, **helper_options)
         # Set only for user schemas (see the library extractor): the prompt text is bounded; shipped schemas stay unbounded.
         self.schema_prompt_budget = schema_prompt_budget
         self._bounded_context = None

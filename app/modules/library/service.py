@@ -73,6 +73,18 @@ INDEX_DIR_ENV = "HYBRID_RAG_LITERATURE_INDEX"
 ROOT_LABEL = "library"
 #: Files probed per refresh at most (the rest stay ``pending``).
 DEFAULT_MAX_PROBE = 20
+#: Trusted startup setting: most PDFs the catalog takes in (``0``: no limit). The folder browser keeps its own 5,000.
+MAX_PAPERS_ENV = "F2W_LIBRARY_MAX_PAPERS"
+DEFAULT_MAX_PAPERS = 100_000
+#: Most directories one catalog walk visits.
+DEFAULT_MAX_FOLDERS = 200_000
+#: Trusted startup setting: seconds a listing may reuse the last walk of the folder before walking it again.
+REFRESH_SECONDS_ENV = "F2W_LIBRARY_REFRESH_SECONDS"
+DEFAULT_REFRESH_SECONDS = 30.0
+#: Seconds a listing spends hashing new files before it answers; the rest are hashed in the background.
+DEFAULT_HASH_BUDGET_SECONDS = 5.0
+#: Largest page a listing returns.
+MAX_PAGE = 5000
 #: Longest accepted upload file name.
 MAX_NAME_CHARS = 200
 #: Fixed message when no folder is mounted.
@@ -158,13 +170,20 @@ class LibraryService:
         clock: Epoch seconds, injectable.
         index_dir: The literature index directory ``library_index`` writes (``None``: the job fails closed).
         chunker: PDF reader and chunker of ``library_index`` (default ``hybrid_rag.chunker.chunk_pdf_detailed``).
+        max_papers: Most PDFs the catalog takes in (``0``: no limit); beyond it the walk reports ``truncated`` and
+            nothing is pruned.
+        refresh_interval: Seconds a listing reuses the last folder walk (``0``, the default here: walk on every listing;
+            :meth:`from_startup` uses ``F2W_LIBRARY_REFRESH_SECONDS``, default 30).
+        hash_budget: Seconds a listing spends hashing new or changed files; the rest continue in the background.
     """
 
     def __init__(self, library_dir: Path | None, catalog_path: Path, *, settings: Any = None, probe: Probe | None = None,  # noqa: ANN401  # Any: None for catalog-only construction; worker_context needs it
                  fetch_factory: Callable[[], Fetch] | None = None, breaker: QuotaBreaker | None = None,
                  max_upload_bytes: int = DEFAULT_MAX_BODY_BYTES, max_probe: int = DEFAULT_MAX_PROBE,
                  clock: Callable[[], float] = time.time, index_dir: Path | None = None,
-                 chunker: Callable[..., Any] | None = None) -> None:
+                 chunker: Callable[..., Any] | None = None, max_papers: int = DEFAULT_MAX_PAPERS,
+                 refresh_interval: float = 0.0,
+                 hash_budget: float = DEFAULT_HASH_BUDGET_SECONDS) -> None:
         self.roots = FolderRoots.from_paths({ROOT_LABEL: library_dir}) if library_dir else FolderRoots()
         self.catalog = LibraryCatalog(catalog_path, clock=clock)
         self.settings = settings
@@ -183,6 +202,12 @@ class LibraryService:
         self._indexer: Any = None
         #: Polite-pool contact for OpenAlex lookups the harvester makes (``""``: none); set by :meth:`from_startup`.
         self.contact_email = ""
+        self.max_papers = max(0, int(max_papers))
+        self.refresh_interval = max(0.0, float(refresh_interval))
+        self.hash_budget = max(0.0, float(hash_budget))
+        self._last: dict[str, Any] | None = None  # the last completed walk's summary
+        self._last_at = float("-inf")
+        self._background: threading.Thread | None = None
 
     @property
     def indexer(self) -> Any:  # noqa: ANN401  # Any: donor indexer (untyped legacy class)
@@ -214,6 +239,17 @@ class LibraryService:
         breaker = kw.pop("breaker", None)
         kw.setdefault("fetch_factory", _openalex_fetch_factory(
             startup, state / "openalex_cache.sqlite", breaker if breaker is not None else DEFAULT_BREAKER))
+        for env, key, kind in ((MAX_PAPERS_ENV, "max_papers", int), (REFRESH_SECONDS_ENV, "refresh_interval", float)):
+            raw = (startup.get(env) or "").strip()
+            if raw and key not in kw:
+                try:
+                    value = kind(raw)
+                except ValueError:
+                    raise StartupConfigError(f"config_rejected: {env} must be a number") from None
+                if value < 0:
+                    raise StartupConfigError(f"config_rejected: {env} must not be negative")
+                kw[key] = value
+        kw.setdefault("refresh_interval", DEFAULT_REFRESH_SECONDS)
         service = cls(library_dir, state / "catalog.sqlite", settings=settings, breaker=breaker, **kw)
         service.contact_email = OpenAlexSettings.from_mapping(startup).polite_mailto
         return service
@@ -267,47 +303,109 @@ class LibraryService:
         self.catalog.upsert_paper(relpath=relpath, sha256=sha256, size=size, mtime=mtime, title=title, doi=doi,
                                   doi_source=source, meta_status=status, pages=pages)
 
+    def walk(self) -> dict[str, Any]:
+        """The folder's PDFs (``relative_path``, ``size``, ``modified``): stat only, no hashing, up to ``max_papers``."""
+        return self.roots.index_folder(ROOT_LABEL, None, max_documents=self.max_papers or 10**12,
+                                       max_folders=DEFAULT_MAX_FOLDERS)
+
     @counted("library", "refresh")
-    def refresh(self, *, max_probe: int | None = None) -> dict[str, Any]:
+    def refresh(self, *, max_probe: int | None = None, time_budget: float | None = None) -> dict[str, Any]:
         """Bring the catalog in line with the folder: hash new or changed files, probe up to ``max_probe`` of them.
 
+        The walk only stats files; a file is hashed when it is new or its size or modification time changed. All
+        catalog writes of one refresh are one transaction. With ``time_budget`` (seconds) hashing stops when the budget
+        is spent: the files not reached are reported as ``unhashed`` and are not listed yet (a later refresh takes them).
+
         Returns:
-            ``{"mounted", "count", "pending", "truncated"}``.
+            ``{"mounted", "count", "pending", "truncated", "unhashed", "walked_at"}``.
         """
         root = self._root()
         if root is None:
-            return {"mounted": False, "count": 0, "pending": 0, "truncated": False}
+            return {"mounted": False, "count": 0, "pending": 0, "truncated": False, "unhashed": 0, "walked_at": None}
         limit = self.max_probe if max_probe is None else max_probe
         policy = self.roots.policy(ROOT_LABEL)
         with self._refresh_lock:
-            inventory = self.roots.index_folder(ROOT_LABEL, None)
-            keep: list[str] = []
-            probed = pending = 0
-            for doc in inventory["documents"]:
-                rel = str(doc["relative_path"])
+            started = time.monotonic()
+            inventory = self.walk()
+            known = self.catalog.snapshot()
+            seen: list[str] = []
+            probe_todo: list[tuple[Path, str]] = []
+            unhashed = 0
+            with self.catalog.batch():
+                for doc in inventory["documents"]:
+                    rel = str(doc["relative_path"])
+                    seen.append(rel)
+                    row = known.get(rel)
+                    if row is None or row["size"] != doc["size"] or abs(row["mtime"] - doc["modified"]) > 0.0015:
+                        if time_budget is not None and time.monotonic() - started > time_budget:
+                            unhashed += 1
+                            continue
+                        try:
+                            path = policy.require_allowed(root / rel)
+                            sha = sha256_file(path)
+                        except ValueError:
+                            continue  # a link or an escape appeared since the walk: not a library paper
+                        except OSError as exc:
+                            logger.debug("library paper unreadable; not hashed: %s", type(exc).__name__)
+                            continue
+                        self._record(path, rel, sha, int(doc["size"]), float(doc["modified"]), probe=False)
+                        row = {"meta_status": "pending"}
+                    if row["meta_status"] == "pending" and len(probe_todo) < limit:
+                        probe_todo.append((root / rel, rel))
+                if not inventory["truncated"]:
+                    self.catalog.prune(seen)
+            for path, rel in probe_todo:  # outside the transaction: a probe is a child process
                 try:
-                    path = policy.require_allowed(root / rel)
+                    allowed = policy.require_allowed(path)
                 except ValueError:
-                    continue  # a link or an escape appeared since the walk: not a library paper
+                    continue
                 row = self.catalog.paper(rel)
-                if row is None or row["size"] != doc["size"] or abs(row["mtime"] - doc["modified"]) > 0.0015:
-                    try:
-                        sha = sha256_file(path)
-                    except OSError as exc:
-                        logger.debug("library paper unreadable; not hashed: %s", type(exc).__name__)
-                        continue
-                    self._record(path, rel, sha, int(doc["size"]), float(doc["modified"]), probe=False)
-                    row = self.catalog.paper(rel)
-                keep.append(rel)
                 if row is not None and row["meta_status"] == "pending":
-                    if probed < limit:
-                        probed += 1
-                        self._record(path, rel, row["sha256"], row["size"], row["mtime"], probe=True)
-                    else:
-                        pending += 1
-            if not inventory["truncated"]:
-                self.catalog.prune(keep)
-            return {"mounted": True, "count": len(keep), "pending": pending, "truncated": bool(inventory["truncated"])}
+                    self._record(allowed, rel, row["sha256"], row["size"], row["mtime"], probe=True)
+            info = {"mounted": True, "count": self.catalog.count(), "pending": self.catalog.pending_count(),
+                    "truncated": bool(inventory["truncated"]), "unhashed": unhashed, "walked_at": self._clock()}
+            if not unhashed:
+                self._last, self._last_at = dict(info), time.monotonic()
+            return info
+
+    def _start_background_refresh(self) -> bool:
+        """Hash what a listing left (no probe), in one background thread; ``False`` when one is already running."""
+        with self._upload_lock:
+            if self._background is not None and self._background.is_alive():
+                return False
+
+            def run() -> None:
+                try:
+                    self.refresh(max_probe=0)
+                except Exception:  # noqa: BLE001 - a background walk must never take the process down
+                    logger.warning("background library refresh failed", exc_info=True)
+
+            self._background = threading.Thread(target=run, name="f2w-library-refresh", daemon=True)
+            self._background.start()
+            return True
+
+    def refresh_if_stale(self) -> dict[str, Any]:
+        """What a listing needs: the last walk when it is recent, else a walk with a hashing budget.
+
+        Never waits for a walk another thread is running (the catalog as it stands is answered, ``refreshing: true``).
+        When the budget leaves files unhashed, a background refresh takes them and the answer says ``refreshing``.
+        """
+        if self._root() is None:
+            return {"mounted": False, "count": 0, "pending": 0, "truncated": False, "unhashed": 0,
+                    "walked_at": None, "refreshing": False}
+        running = self._background is not None and self._background.is_alive()
+        fresh = self._last is not None and time.monotonic() - self._last_at < self.refresh_interval
+        if fresh or running or not self._refresh_lock.acquire(blocking=False):
+            last = self._last or {}
+            return {"mounted": True, "count": self.catalog.count(), "pending": self.catalog.pending_count(),
+                    "truncated": bool(last.get("truncated")), "unhashed": int(last.get("unhashed") or 0),
+                    "walked_at": last.get("walked_at"), "refreshing": bool(running or not fresh)}
+        try:
+            info = self.refresh(time_budget=self.hash_budget)
+        finally:
+            self._refresh_lock.release()
+        refreshing = bool(info["unhashed"]) and self._start_background_refresh()
+        return {**info, "refreshing": refreshing or bool(info["unhashed"])}
 
     # -- DTOs --------------------------------------------------------------------------------------
 
@@ -342,37 +440,60 @@ class LibraryService:
                          pages=int(row["pages"]) if row.get("pages") else None)
 
     def _paper_dto(self, relpath: str, override: Mapping[str, Any] | None = None) -> dict[str, Any]:
-        for row in self.catalog.rows():
-            if row["relpath"] == relpath:
-                return self._dto(row, override)
-        raise ContractError(ErrorCode.NOT_FOUND, "paper not found")
+        row = self.catalog.row(relpath)
+        if row is None:
+            raise ContractError(ErrorCode.NOT_FOUND, "paper not found")
+        return self._dto(row, override)
 
     # -- reads -------------------------------------------------------------------------------------
 
     def status(self) -> dict[str, Any]:
-        """``{mounted, paper_count, indexed_count, quota_open}``; a cheap walk, no hashing or parsing."""
+        """``{mounted, paper_count, indexed_count, quota_open}``: catalog counts after a throttled refresh."""
         quota_open = self.breaker.state() is not None
-        if self._root() is None:
+        info = self.refresh_if_stale()
+        if not info["mounted"]:
             return {"mounted": False, "paper_count": 0, "indexed_count": 0, "quota_open": quota_open}
-        inventory = self.roots.index_folder(ROOT_LABEL, None)
-        return {"mounted": True, "paper_count": int(inventory["count"]),
+        return {"mounted": True, "paper_count": int(info["count"]) + int(info.get("unhashed") or 0),
                 "indexed_count": self.catalog.indexed_count(), "quota_open": quota_open}
 
-    def list_papers(self) -> dict[str, Any]:
-        """Every paper of the folder with its local or verified title and DOI, plus the stored year, authors and abstract.
+    def list_papers(self, *, offset: int = 0, limit: int | None = None, category: str | None = None,
+                    query: str | None = None) -> dict[str, Any]:
+        """The papers of the folder with their local or verified title and DOI, plus the stored year, authors and abstract.
 
         The last three come from the category manifests (``year`` also from the year folder); a field no source holds
         is ``None`` and listed in the paper's ``metadata_missing`` (see :mod:`.metadata`).
+
+        Without ``limit`` every paper is returned (as before). With it, one page: ``offset``/``limit`` (at most
+        :data:`MAX_PAGE`), optionally one ``category`` and a ``query`` over path, title and DOI; ``total`` counts the
+        matches and ``next_offset`` is the next page's offset (``None`` after the last). The folder is walked at most
+        once per ``refresh_interval``; new files beyond the hashing budget are hashed in the background
+        (``refreshing: true``, ``unhashed``: how many are not listed yet).
         """
-        info = self.refresh()
+        info = self.refresh_if_stale()
         root = self._root()
-        papers = [self._dto(r) for r in self.catalog.rows()] if info["mounted"] else []
+        bound = None if limit is None else max(1, min(int(limit), MAX_PAGE))
+        start = max(0, int(offset))
+        rows = self.catalog.rows(offset=start, limit=bound, category=category or None,
+                                 query=(query or "").strip() or None) if info["mounted"] else []
+        papers = [self._dto(r) for r in rows]
         if papers and root is not None:  # year, authors and abstract as stored in the category manifests
             stored = self._stored_metadata.index(root)
             for dto in papers:
                 dto.update(stored.describe(dto["relpath"], dto["sha256"], dto["doi"]))
-        return {"papers": papers, "total": len(papers), "pending_metadata": info["pending"],
-                "truncated": info["truncated"]}
+        if bound is None and not category and not (query or "").strip():
+            total = len(papers) + start
+        else:
+            total = self.catalog.count(category=category or None, query=(query or "").strip() or None) \
+                if info["mounted"] else 0
+        out: dict[str, Any] = {"papers": papers, "total": total, "pending_metadata": info["pending"],
+                               "truncated": info["truncated"]}
+        refreshing, unhashed = bool(info.get("refreshing")), int(info.get("unhashed") or 0)
+        if bound is not None or refreshing or unhashed:  # the unpaged answer keeps the shape the frozen UI pins
+            out.update(refreshing=refreshing, unhashed=unhashed)
+        if bound is not None:
+            nxt = start + len(papers)
+            out.update(offset=start, limit=bound, next_offset=nxt if nxt < total else None)
+        return out
 
     # -- categories ----------------------------------------------------------------------------------
 
@@ -385,11 +506,7 @@ class LibraryService:
         root = self._root()
         if root is None:
             return {"categories": []}
-        counts: dict[str, int] = {}
-        for row in self.catalog.rows():
-            name = folder_of(row["relpath"])
-            if name:
-                counts[name] = counts.get(name, 0) + 1
+        counts = self.catalog.category_counts()
         names = {n for n in counts if is_valid_folder_name(n)}
         try:
             names |= {c.name for c in root.iterdir()

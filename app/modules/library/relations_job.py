@@ -1,4 +1,4 @@
-"""``library_relations``: repair the relations of an existing KG bundle on a user schema, with no model call (``:local`` only).
+"""``library_relations``: repair the relations of an existing KG bundle, with no model call (``:local`` only).
 
 Owner decision 2026-11-25 (plecos run): the relations extracted before the user-schema repairs existed are stored the way the
 model wrote them, so a bundle holds ``Measurement -has_measurement-> Species`` (invalid as given, valid reversed) and
@@ -15,8 +15,13 @@ to the stored terms:
 The counts are reported per distinct pattern. **One previous generation is kept**: before the first write, ``terms.json`` and
 ``kg.json`` are copied to ``previous/`` inside the bundle directory (a later repair replaces that copy, so exactly one
 generation back is always there). The new files replace the old ones atomically and the KG is rebuilt from the new terms.
-Idempotent: a second run finds nothing to change and writes nothing. Only a bundle locked to a user schema is accepted; a
-shipped schema's relations are judged as they always were and this job refuses them (``not_user_schema``).
+Idempotent: a second run finds nothing to change and writes nothing.
+
+A bundle on a **shipped** schema (``rsoxs_schema@0.3.1``...) is repaired only when the caller asks for the direction fix
+(``mode: "direction"`` in the start body; without it the start is refused with ``not_user_schema``, as before): a
+relation stored the wrong way round moves to the other term, and nothing becomes an attribute. The library extraction
+applies the same fix at registration since 0.1.6, so this repairs bundles built before. A user schema bundle gets every
+repair (``mode: "full"``) whatever the body says.
 """
 
 from __future__ import annotations
@@ -49,14 +54,18 @@ logger = logging.getLogger(__name__)
 
 #: Directory inside a bundle that holds the one previous generation of ``terms.json`` and ``kg.json``.
 PREVIOUS_DIRNAME = "previous"
-#: Typed ``reason`` values of the start route's refusals.
+#: Typed ``reason`` values of the start route's refusals (``not_user_schema``: a shipped schema without ``mode: "direction"``).
 REASON_NOT_USER_SCHEMA = "not_user_schema"
+#: The message of that refusal (pinned by the UI contract fixture).
+NOT_USER_SCHEMA_MESSAGE = "this KG is on a shipped schema; its relations are already judged the way that schema defines them"
 REASON_BUSY = "bundle_busy"
 REASON_IN_PROGRESS = "relations_in_progress"
 #: Outcomes of one relation (``patterns[].outcome`` and the ``counts`` keys).
 OUTCOMES = ("swapped", "attributes", "invalid", "unknown_object", "unchanged")
 #: Revision of the repair logic (part of the manifest block).
-REPAIR_REVISION = "1"
+REPAIR_REVISION = "2"
+#: ``relations_repair.mode`` of a user schema bundle (every repair) and of a shipped schema bundle (direction only).
+MODE_FULL, MODE_DIRECTION = "full", "direction"
 
 
 def _now() -> str:
@@ -145,6 +154,21 @@ def repair_terms(doc: Mapping[str, Any], helper: SchemaHelper) -> tuple[dict[str
     return out, {"counts": counts, "patterns": rows}
 
 
+def shipped_schema_file(bundle: B.Bundle) -> Path:
+    """The file of the shipped schema a bundle locked (the manifest's ``schema.path``, as the extraction resolves it).
+
+    Raises:
+        ContractError: ``NOT_FOUND`` when the bundle names no schema file or the file is not in this installation.
+    """
+    from ..resources import resolve_resource
+
+    raw = str((bundle.manifest.get("schema") or {}).get("path") or "")
+    path = Path(resolve_resource(raw)) if raw else None
+    if path is None or not path.is_file():
+        raise ContractError(ErrorCode.NOT_FOUND, "the shipped schema this KG locked is not in this installation")
+    return path
+
+
 def locked_user_schema_file(user_schemas: Any, bundle: B.Bundle) -> Path:  # noqa: ANN401  # Any: UserSchemaStore (duck-typed in tests)
     """The stored file of the user schema a bundle locked; the file must still hold the bytes the bundle recorded.
 
@@ -180,30 +204,41 @@ class LibraryRelations:
         self._clock = clock
 
     # ------------------------------------------------------------------ route side
-    def inputs(self, name: str, *, nonce: str) -> OperationInputs:
-        """The job inputs: the bundle name and a nonce (identical inputs would name the same finished job)."""
-        return library_inputs({"bundle": name}, nonce=nonce, corpus_scope=(B.validate_name(name).lower(),))
+    def inputs(self, name: str, *, nonce: str, mode: str | None = None) -> OperationInputs:
+        """The job inputs: the bundle name, ``mode`` when the direction fix was asked for, and a nonce."""
+        params: dict[str, Any] = {"bundle": name, **({"mode": MODE_DIRECTION} if mode == MODE_DIRECTION else {})}
+        return library_inputs(params, nonce=nonce, corpus_scope=(B.validate_name(name).lower(),))
 
-    def check_startable(self, name: str, *, open_jobs: Sequence[tuple[str, str]] = ()) -> dict[str, Any]:
-        """Refuse with a typed error unless a run could start now; returns ``{name, schema}`` otherwise.
+    def check_startable(self, name: str, *, open_jobs: Sequence[tuple[str, str]] = (),
+                        mode: str | None = None) -> dict[str, Any]:
+        """Refuse with a typed error unless a run could start now; returns ``{name, schema, mode}`` otherwise.
 
         Raises:
-            ContractError: ``NOT_FOUND`` (no such bundle), ``INVALID_INPUT`` ``not_user_schema`` (the bundle is on a
-                shipped schema), ``CONFLICT`` ``bundle_busy`` (a running job holds the bundle) or ``relations_in_progress``
+            ContractError: ``NOT_FOUND`` (no such bundle, or its shipped schema file is missing), ``INVALID_INPUT``
+                ``not_user_schema`` (a shipped schema without ``mode="direction"``), ``CONFLICT`` ``bundle_busy`` (a running job holds the bundle) or ``relations_in_progress``
                 (a repair of this bundle is queued or running); whatever ``schema_file_for`` raises for a lost schema file.
         """
         bundle = self.store.get(name)
-        if not is_user_schema_id(bundle.schema):
-            raise ContractError(ErrorCode.INVALID_INPUT, "this KG is on a shipped schema; its relations are already judged the "
-                                "way that schema defines them", reason=REASON_NOT_USER_SCHEMA)
-        self._schema_file_for(bundle)
+        _, mode = self._helper_args(bundle, mode)
         if open_jobs:
             raise ContractError(ErrorCode.CONFLICT, "the relations of this KG are already being repaired", retryable=False,
                                 reason=REASON_IN_PROGRESS)
         if bundle_is_locked(self.store, name):
             raise ContractError(ErrorCode.CONFLICT, "another job is working on this KG now; try again when it ends",
                                 retryable=False, reason=REASON_BUSY)
-        return {"name": name, "schema": bundle.schema}
+        return {"name": name, "schema": bundle.schema, "mode": mode}
+
+    def _helper_args(self, bundle: B.Bundle, asked: str | None) -> tuple[Path, str]:
+        """The schema file to judge with and the repair mode (``full`` for a user schema, ``direction`` for a shipped one).
+
+        Raises:
+            ContractError: ``INVALID_INPUT`` ``not_user_schema`` for a shipped schema unless ``asked`` is ``direction``.
+        """
+        if is_user_schema_id(bundle.schema):
+            return self._schema_file_for(bundle), MODE_FULL
+        if asked != MODE_DIRECTION:
+            raise ContractError(ErrorCode.INVALID_INPUT, NOT_USER_SCHEMA_MESSAGE, reason=REASON_NOT_USER_SCHEMA)
+        return shipped_schema_file(bundle), MODE_DIRECTION
 
     # ------------------------------------------------------------------ the job
     def run(self, ctx: StageContext) -> StageResult:
@@ -221,9 +256,9 @@ class LibraryRelations:
 
     def _run_locked(self, ctx: StageContext, name: str) -> StageResult:
         bundle = self.store.get(name)
-        if not is_user_schema_id(bundle.schema):
-            raise ContractError(ErrorCode.INVALID_INPUT, "this KG is on a shipped schema", reason=REASON_NOT_USER_SCHEMA)
-        helper = SchemaHelper(str(self._schema_file_for(bundle)), sanitize_descriptions=True)
+        schema_file, mode = self._helper_args(bundle, str(ctx.inputs.params.get("mode") or "") or None)
+        helper = (SchemaHelper(str(schema_file), sanitize_descriptions=True) if mode == MODE_FULL
+                  else SchemaHelper(str(schema_file), fix_relation_direction=True))
         terms_path, kg_path = bundle.file(B.TERMS_FILE), bundle.file(B.KG_FILE)
         doc = json.loads(terms_path.read_text(encoding="utf-8"))
         ctx.log(f"judging the relations of bundle {name} against {bundle.schema} (no model is used)")
@@ -242,10 +277,10 @@ class LibraryRelations:
             self._keep_previous(bundle, terms_path, kg_path)
             write_json_atomic(terms_path, new_doc)
             self._rebuild(bundle)
-        self._record(name, report, changed)
+        self._record(name, report, changed, mode)
         ctx.log("done: " + ", ".join(f"{k} {v}" for k, v in counts.items()) + ("" if changed else "; nothing to change"))
         return StageResult(progress={**{f"repair_{k}": v for k, v in counts.items()}, "done": 1, "total": 1},
-                           data={"bundle": name, "relations_repair": {**report, "changed": changed,
+                           data={"bundle": name, "relations_repair": {**report, "changed": changed, "mode": mode,
                                                                       "previous_kept": changed}})
 
     # ------------------------------------------------------------------ files
@@ -276,16 +311,16 @@ class LibraryRelations:
             Path(tmp).unlink(missing_ok=True)
             raise
 
-    def _record(self, name: str, report: Mapping[str, Any], changed: bool) -> None:
+    def _record(self, name: str, report: Mapping[str, Any], changed: bool, mode: str = MODE_FULL) -> None:
         """Write the additive ``relations_repair`` block (last run, counts, whether a previous generation was kept)."""
         bundle = self.store.get(name)
         manifest = dict(bundle.manifest)
         earlier = manifest.get("relations_repair") if isinstance(manifest.get("relations_repair"), Mapping) else {}
         manifest["relations_repair"] = {"last_run": self._clock(), "revision": REPAIR_REVISION, "counts": dict(report["counts"]),
-                                        "changed": changed,
+                                        "changed": changed, "mode": mode,
                                         "previous_kept": bool(changed or (earlier or {}).get("previous_kept"))}
         B._write_json(bundle.directory / B.MANIFEST_FILE, manifest)  # noqa: SLF001 - the bundle package's atomic writer
 
 
-__all__ = ("LibraryRelations", "OUTCOMES", "locked_user_schema_file", "PREVIOUS_DIRNAME", "REASON_BUSY", "REASON_IN_PROGRESS", "REASON_NOT_USER_SCHEMA",
+__all__ = ("LibraryRelations", "MODE_DIRECTION", "MODE_FULL", "OUTCOMES", "locked_user_schema_file", "shipped_schema_file", "PREVIOUS_DIRNAME", "REASON_BUSY", "REASON_IN_PROGRESS", "REASON_NOT_USER_SCHEMA",
            "REPAIR_REVISION", "repair_terms")

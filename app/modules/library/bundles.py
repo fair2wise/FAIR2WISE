@@ -274,7 +274,7 @@ class BundleStore:
         validate_name(name)
         if name == parent:
             raise ContractError(ErrorCode.CONFLICT, "a KG bundle with this name already exists", retryable=False)
-        return self.create(
+        child = self.create(
             name, schema=source.manifest["schema"], topic=topic or source.manifest.get("topic"),
             model=source.manifest.get("model"), backend=source.manifest.get("backend"),
             papers=[PaperRef(p.get("name", ""), p.get("sha256"), p.get("pages")) for p in source.manifest.get("papers") or []],
@@ -283,6 +283,12 @@ class BundleStore:
             processed_pdfs=_read_json(source.file(PROCESSED_FILE)),
             extraction_manifest=_read_json(source.file(EXTRACTION_MANIFEST_FILE)),
             passages=source.manifest.get("passages") if isinstance(source.manifest.get("passages"), dict) else None)
+        from .paper_references import REFERENCES_FILE
+
+        refs = source.directory / REFERENCES_FILE
+        if refs.is_file() and not refs.is_symlink():  # the parent's reference lists travel with its papers
+            _write_json(child.directory / REFERENCES_FILE, _read_json(refs))
+        return child
 
     def record_extraction(self, name: str, *, schema_id: str, model: str | None, backend: str | None,
                           papers: Iterable[PaperRef],
@@ -308,6 +314,13 @@ class BundleStore:
                     "updated_at": self._clock()}
         if passages:
             manifest["passages"] = sum_passage_blocks(bundle.manifest.get("passages"), passages)
+        _write_json(bundle.directory / MANIFEST_FILE, manifest)
+        return Bundle(name=name, directory=bundle.directory, manifest=manifest)
+
+    def record_references(self, name: str, block: Mapping[str, Any]) -> Bundle:
+        """Replace the manifest's ``references`` block (see :func:`~app.modules.library.paper_references.coverage`)."""
+        bundle = self.get(name)
+        manifest = {**bundle.manifest, "references": dict(block)}
         _write_json(bundle.directory / MANIFEST_FILE, manifest)
         return Bundle(name=name, directory=bundle.directory, manifest=manifest)
 

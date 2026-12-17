@@ -139,12 +139,13 @@ def test_scrub_urls_removes_urls_hosts_and_request_paths(text):
 
 # -- every documented operator command, from a bare exec -------------------------------------------------------------------------
 
-#: The thirteen ``[project.scripts]`` commands and what each needs from a bare ``kubectl exec`` (no supervisor environment).
+#: The fourteen ``[project.scripts]`` commands and what each needs from a bare ``kubectl exec`` (no supervisor environment).
 #: ``profile``: resolves its directories from the image profile (``apply_profile_environment``); ``args``: every directory is an
 #: argument or fixed inside the image, nothing to resolve; ``service``: runs as its own service (the supervisor starts it, an
 #: operator does not run it by exec); ``secrets``: needs only a key or e-mail the pod's own environment carries.
 DOCUMENTED_SCRIPTS = {
     "f2w-library-backfill": "profile",
+    "f2w-library-import": "profile",
     "f2w-doctor": "profile",
     "f2w-kg-adopt": "args",
     "f2w-kg-snapshot": "args",
@@ -167,7 +168,8 @@ def test_the_documented_scripts_are_exactly_the_project_scripts():
 
 @pytest.mark.parametrize("script", sorted(name for name, need in DOCUMENTED_SCRIPTS.items() if need == "profile"))
 def test_a_command_that_resolves_directories_applies_the_profile_first(script):
-    module = {"f2w-library-backfill": "backfill_library_metadata", "f2w-doctor": "doctor"}[script]
+    module = {"f2w-library-backfill": "backfill_library_metadata", "f2w-library-import": "library_import",
+              "f2w-doctor": "doctor"}[script]
     text = (REPO / "app" / "modules" / "commands" / f"{module}.py").read_text(encoding="utf-8")
     assert "apply_profile_environment()" in text or "profile_environ(" in text, f"{script} does not read the image profile"
 

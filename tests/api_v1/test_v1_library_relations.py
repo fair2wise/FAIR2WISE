@@ -68,6 +68,9 @@ def test_typed_refusals(monkeypatch, tmp_path):
     assert c.post(URL.format("nope"), json={}).status_code == 404
     shipped = c.post(URL.format("shipped"), json={})
     assert shipped.status_code == 422 and shipped.json()["reason"] == "not_user_schema"
+    direction = c.post(URL.format("shipped"), json={"mode": "direction"})   # 0.1.6: the direction fix, on request
+    assert direction.status_code == 200, direction.text
+    assert c.post(URL.format("shipped"), json={"mode": "full"}).status_code == 422
     first = c.post(URL.format("kg1"), json={})
     assert first.status_code == 200
     again = c.post(URL.format("kg1"), json={})
