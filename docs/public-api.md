@@ -174,7 +174,8 @@ limit is not), or the host's own test `make_client(ingest_budget_error=...)`. An
 
 - `verdicts`: one per paper, including the paper in progress of a paused or cancelled job: `status` (`ingested`,
   `updated`, `paused`, `cancelled`, `removed`, `failed:model`, `failed:extract`, `failed:changed` ...), `pages_done`
-  and `pages` (pages read so far of the pages to read), `resumed_at_page`, `error` (when a call or the paper failed),
+  and `pages` (pages read so far of the pages to read; on a finished paper `pages_done` is `pages_read` and `pages`
+  is the paper's page count), `resumed_at_page`, `error` (when a call or the paper failed),
   `retryable`, `terms` and `relations` (after the within-paper fold), `related_to` and `related_to_share`, `fold`
   (what the fold changed), `pages_read`, `pages_with_terms`, `model_calls`, `prompt_tokens`, `completion_tokens` (this
   run), `model_calls_total` (all runs), `model_errors`, `duration_s`, `provenance_id`;
@@ -217,11 +218,25 @@ their normalised name, and `merge_terms` does the model-checked merge across the
 whether a near-duplicate is the same thing (one extra call per term) and registers it, each step a model turn that
 resends the conversation. `max_pages` reads only a paper's first pages.
 
-**Cost per page, measured.** Merge mode, forge's run of PR #20 (`lbl/qwen-3.8-flash-next-medium`, 4 threads): 96
-calls and 767k tokens on a 7-page paper (about 14 calls and 110k tokens a page); about 20 calls a page on a 31-page
-paper; a 110-page review could not finish in 300 calls. Lexical mode: 2 calls a page in the replayed test runs (one
-reply registering every term, one closing reply); the real-model figures for lexical mode are pending the 0.1.7
-definition-of-done run (`scripts/ingest_real_run.py`) and will be added here.
+**Cost per page, measured.** Both modes on `lbl/qwen-3.8-flash-next-medium` (CBORG), 4 pages in parallel.
+
+| Paper | Mode | Calls | Tokens | Time | Terms | Relations | `related_to` |
+|---|---|---|---|---|---|---|---|
+| 10.1038/ncomms3122 (7 pages) | merge (0.1.5) | 96 | 767,000 | | 117 | 408 | 37% |
+| | lexical (0.1.7) | 15 (est. 14) | 150,480 (est. 120,822) | 55 s | 92 | 288 | 41% |
+| 10.1088/0034-4885/76/5/056502 (110 pages) | merge (0.1.5) | paused at 300, nothing kept | | | | | |
+| | lexical (0.1.7) | 241 (est. 220) | 2,243,309 (est. 1,735,813) | 642 s | 1,157 | 3,446 | 34% |
+| 10.1002/adma.202203379 (31 pages) | merge (0.1.5) | paused at 300, restarted at page 1 | | | | | |
+| | lexical (0.1.7) | 60 (est. 62) | 481,319 (est. 474,928) | 267 s | 168 | 728 | 22% |
+
+In lexical mode a page takes about 2.0-2.2 calls, 15,000-21,000 tokens and 6-9 s with 4 pages in parallel. The first
+call's reply, which registers every term, is about 3,400-3,800 completion tokens; the second call resends the page
+prompt with about 3,000 tokens more. With a limit of 20 calls a run, the 31-page paper finished in the 4 runs
+`runs_needed` predicted (pages 10, 19, 30, then done; 62 calls; no page read twice). In merge mode, one extra model
+call per term makes a page about 14 calls and 110,000 tokens.
+
+The estimates in brackets use the current figures, calibrated on these runs: calls within 10%, tokens 77-99% of
+actual.
 
 **The estimate** (`data["estimate"]`): `papers`, `pages`, `pages_with_text`, `pages_with_code`,
 `merge_during_extraction`, `max_pages`, `model_calls`, `model_calls_range`, `prompt_tokens`, `completion_tokens`,
@@ -231,7 +246,7 @@ when `exceeds_limit` is true, before anything is approved.
 
 | Mode | Calls a page with text | Range | Tokens |
 |---|---|---|---|
-| lexical (default) | 2 | 1 to 5 (4 agent calls and a JSON fallback) | the page prompt twice, plus the first reply (about 1,800 tokens) and tool results |
+| lexical (default) | 2 | 1 to 5 (4 agent calls and a JSON fallback) | the page prompt twice, a first reply of about 3,600 tokens, and about 3,200 tokens carried into the second call |
 | merge | 15 (calibrated on forge's run) | 8 to 25 | 15 calls each carrying about 1.5 times the page prompt |
 
 A page with a named code block adds one code-snippet call in both modes. The page prompt is the schema (about 12,000

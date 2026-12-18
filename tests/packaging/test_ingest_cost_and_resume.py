@@ -227,6 +227,31 @@ def test_merge_mode_keeps_the_merge_tools_and_estimates_its_cost(tmp_path, guard
         assert "fuzzy_merge_term" in model.bound[-1] and "register_term" in model.bound[-1]
 
 
+#: Forge's real-model run of 0.1.7 (lbl/qwen-3.8-flash-next-medium, lexical mode, 4 pages in parallel): the planned
+#: paper's page and character counts, then the calls and tokens it took. Numbers only; no paper text.
+MEASURED = [
+    # doi, pages, chars, calls, tokens
+    ("10.1038/ncomms3122", 7, 39352, 15, 150480),
+    ("10.1088/0034-4885/76/5/056502", 110, 292736, 241, 2243309),
+    ("10.1002/adma.202203379", 31, 53988, 60, 481319),
+]
+
+
+@pytest.mark.parametrize("doi,pages,chars,calls,tokens", MEASURED)
+def test_the_lexical_estimate_matches_forges_measured_run(doi, pages, chars, calls, tokens):
+    from app.modules.term_extractor.schema import SchemaHelper
+
+    paper = embedded_ingest.PlannedPaper.load({"key": doi, "filename": "p.pdf", "path": "p.pdf", "sha256": "0",
+                                               "doi": doi, "status": "ready", "pages": pages, "text_pages": pages,
+                                               "code_pages": 0, "chars": chars})
+    schema_chars = len(SchemaHelper(schema_path=embedded_ingest.SCHEMA_PATH).get_schema_context_for_llm())
+    estimate = embedded_ingest.estimate([paper], schema_chars)
+    assert abs(estimate["model_calls"] / calls - 1) <= 0.15  # measured: within 10%
+    assert abs(estimate["tokens"] / tokens - 1) <= 0.3  # A1 asks for +-50%; calibrated to 77-99%
+    low, high = estimate["model_calls_range"]
+    assert low <= calls <= high
+
+
 def test_max_pages_reads_only_the_first_pages(tmp_path, guarded):
     model = PageModel()
     with _client(tmp_path, model) as client:
@@ -235,7 +260,7 @@ def test_max_pages_reads_only_the_first_pages(tmp_path, guarded):
         assert plan.data["estimate"]["pages"] == 2 and plan.data["estimate"]["model_calls"] == 4
         assert sorted(model.pages) == [1, 2]
         [verdict] = status.data["verdicts"]
-        assert verdict["pages_read"] == 2 and verdict["pages"] == 5
+        assert verdict["pages_read"] == 2 and verdict["pages_done"] == 2 and verdict["pages"] == 5
         assert client.ingest_paper(DOI, max_pages=0).status is ToolStatus.INVALID
 
 

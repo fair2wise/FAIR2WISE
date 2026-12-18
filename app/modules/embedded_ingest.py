@@ -74,11 +74,13 @@ CALLS_PER_PAGE = 2
 CALLS_PER_PAGE_MIN = 1
 LEXICAL_TURNS_CAP = 4
 CALLS_PER_PAGE_MAX = LEXICAL_TURNS_CAP + 1
-#: Lexical mode: the first reply carries every ``register_term`` call of the page (tokens), the second is short; the
-#: second call's prompt also carries the first reply and the tool results.
-LEXICAL_FIRST_REPLY_TOKENS = 1800
-LEXICAL_LAST_REPLY_TOKENS = 60
-LEXICAL_TOOL_RESULT_TOKENS = 400
+#: Lexical mode, calibrated on recorded real runs (lbl/qwen-3.8-flash-next-medium, 3 papers, 378 calls): the first
+#: reply carries every ``register_term`` call of the page and is billed at about 3,400-3,800 completion tokens
+#: (reasoning included); the second call's prompt carries the page prompt again plus about 2,900-3,500 tokens (the
+#: first reply as sent back and the tool results); the last reply is about 150-170 tokens.
+LEXICAL_FIRST_REPLY_TOKENS = 3600
+LEXICAL_LAST_REPLY_TOKENS = 160
+LEXICAL_CARRIED_TOKENS = 3200
 #: Estimate, merge mode (``merge_during_extraction=True``): the page agent checks, merges (one extra model call per
 #: term) and registers each term in its own turns. Calibrated on forge's run of PR #20 with
 #: lbl/qwen-3.8-flash-next-medium: 96 calls and 767k tokens on a 7-page paper (13.7 calls a page, 8.0k tokens a
@@ -335,8 +337,7 @@ def _paper_estimate(paper: PlannedPaper, schema_chars: int, *, merge: bool,
     else:
         calls = CALLS_PER_PAGE * text_pages + code_pages
         # The second call repeats the page prompt with the first reply and the tool results.
-        prompt = 2 * page_prompt + code_prompt + text_pages * (LEXICAL_FIRST_REPLY_TOKENS +
-                                                               LEXICAL_TOOL_RESULT_TOKENS) * CHARS_PER_TOKEN
+        prompt = 2 * page_prompt + code_prompt + text_pages * LEXICAL_CARRIED_TOKENS * CHARS_PER_TOKEN
         completion = text_pages * (LEXICAL_FIRST_REPLY_TOKENS + LEXICAL_LAST_REPLY_TOKENS) + code_pages * REPLY_TOKENS
         low, high = CALLS_PER_PAGE_MIN * text_pages + code_pages, CALLS_PER_PAGE_MAX * text_pages + code_pages
     return {"pages": round(paper.pages * share), "text_pages": text_pages, "code_pages": code_pages,
@@ -1430,7 +1431,8 @@ class IngestService:
             self._record(paper.key, record)
         verdict = {**base, "status": "updated" if updated else "ingested", "terms": terms, "relations": relations,
                    "related_to": fold["related_to"], "related_to_share": fold["related_to_share"],
-                   "pages": paper.pages, "pages_read": selected, "pages_with_terms": pages_with_terms,
+                   "pages": paper.pages, "pages_read": selected, "pages_done": selected,
+                   "pages_with_terms": pages_with_terms,
                    "resumed_at_page": resumed_at, "provenance_id": provenance_id, **spent,
                    "model_calls_total": totals()["model_calls"], "fold": fold,
                    "detail": f"{terms} terms, {relations} relations"}
