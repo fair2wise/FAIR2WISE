@@ -60,6 +60,8 @@ class NoSourceAvailable(ContractError):
         failed = ", ".join(f"{name}: {state}" for name, state in self.lookups.items() if state != "ok") or "none"
         super().__init__(code, template.format(doi=doi, failed=failed), retryable=retryable, reason=why)
         self.detail = detail
+        #: Structured details a host shows (``reason``, ``lookups``, ``open_url`` ...); filled by the raiser.
+        self.data: dict[str, Any] = {}
 
 
 class SectionNotFound(ContractError):

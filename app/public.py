@@ -852,7 +852,9 @@ class EmbeddedClient:
         try:
             return fn(self.context())
         except ContractError as exc:
-            return failure(tool, exc.code, str(exc), retryable=exc.retryable)
+            result = failure(tool, exc.code, str(exc), retryable=exc.retryable)
+            data = getattr(exc, "data", None)
+            return result.model_copy(update={"data": dict(data)}) if isinstance(data, dict) and data else result
 
     # -- literature -------------------------------------------------------------------------------
 
@@ -1183,19 +1185,29 @@ class EmbeddedClient:
             return failure(tool, ErrorCode.UNAVAILABLE, "ingest needs make_client(ingest=True, state_dir=...)")
         return self._call(tool, lambda ctx: fn(service, ctx))
 
-    def ingest_paper(self, work_id: str, *, max_model_calls: int | None = None) -> ToolResult:
+    def ingest_paper(self, work_id: str, *, max_model_calls: int | None = None,
+                     merge_during_extraction: bool = False, max_pages: int | None = None) -> ToolResult:
         """Plan adding one paper (a DOI) to the client's own graph: ``awaiting_review`` with ``approval_id``.
 
         The PDF is the stored one (:meth:`store_paper_pdf`), else an open-access copy acquired now. ``data`` holds the
-        plan: ``approval_id``, ``estimate`` (``model_calls``, ``model_calls_range``, ``tokens`` ...) and ``papers``.
-        Nothing is extracted or written until :meth:`approve`. Ingesting a paper again replaces its record (one
-        record per DOI). ``max_model_calls`` caps the job: when reached it pauses (resumable), never exceeds it.
+        plan: ``approval_id``, ``estimate`` (``model_calls``, ``model_calls_range``, ``tokens``, ``exceeds_limit``,
+        ``runs_needed`` ...) and ``papers``. Nothing is extracted or written until :meth:`approve`. Ingesting a paper
+        again replaces its record (one record per DOI).
+
+        ``max_model_calls`` caps each run of the job (the start and every :meth:`resume_ingest`): at the limit the job
+        pauses after the calls in flight, keeping every finished page, and a resume continues from the next page.
+        ``merge_during_extraction=False`` (default) merges terms by name only while extracting, about 2 calls a page;
+        ``True`` also asks the model about each term's near-duplicates, about 15 calls a page (:meth:`merge_terms`
+        does that check across the whole graph instead). ``max_pages`` reads only the first pages. With no PDF to be
+        had, the result carries ``reason``, ``lookups`` and ``open_url`` as :meth:`read_paper` does.
         """
         return self._ingest_call("f2w_ingest_paper", lambda svc, ctx: svc.plan_paper(
-            ctx, work_id, max_model_calls=max_model_calls))
+            ctx, work_id, max_model_calls=max_model_calls, merge_during_extraction=merge_during_extraction,
+            max_pages=max_pages))
 
     def ingest_folder(self, path: str | Path, *, dry_run: bool = True, resume: bool = True, limit: int = 0,
-                      doi_check: str | None = None, max_model_calls: int | None = None) -> ToolResult:
+                      doi_check: str | None = None, max_model_calls: int | None = None,
+                      merge_during_extraction: bool = False, max_pages: int | None = None) -> ToolResult:
         """A verdict for every PDF in a trusted folder (``make_client(ingest_folders=[...])``).
 
         ``dry_run=True`` (default) plans and writes nothing: ``ok`` with ``verdicts``, ``counts`` and the
@@ -1204,16 +1216,19 @@ class EmbeddedClient:
         ``denied``. ``doi_check``: ``"openalex"`` (default; resolve each DOI and match its title), ``"filename"``
         (offline: the DOI is printed in the PDF and folded into the file name) or ``"none"`` (offline: the first DOI
         the PDF prints, unchecked). When OpenAlex is slow, down or refuses, the file's verdict is
-        ``skipped:openalex_unreachable`` with ``retryable: true``, not a failure.
+        ``skipped:openalex_unreachable`` with ``retryable: true``, not a failure. ``max_model_calls``,
+        ``merge_during_extraction`` and ``max_pages`` as in :meth:`ingest_paper` (``max_pages`` per paper).
         """
         return self._ingest_call("f2w_ingest_folder", lambda svc, ctx: svc.plan_folder(
             ctx, path, dry_run=dry_run, resume=resume, limit=int(limit), doi_check=doi_check,
-            max_model_calls=max_model_calls))
+            max_model_calls=max_model_calls, merge_during_extraction=merge_during_extraction, max_pages=max_pages))
 
-    def update_graph(self, work_ids: Sequence[str], *, max_model_calls: int | None = None) -> ToolResult:
+    def update_graph(self, work_ids: Sequence[str], *, max_model_calls: int | None = None,
+                     merge_during_extraction: bool = False, max_pages: int | None = None) -> ToolResult:
         """Plan re-extracting papers already in the client's graph (their records are replaced); needs approval."""
         return self._ingest_call("f2w_update_graph", lambda svc, ctx: svc.plan_update(
-            ctx, list(work_ids), max_model_calls=max_model_calls))
+            ctx, list(work_ids), max_model_calls=max_model_calls, merge_during_extraction=merge_during_extraction,
+            max_pages=max_pages))
 
     def remove_paper(self, work_id: str | Sequence[str]) -> ToolResult:
         """Plan taking papers (DOIs, or ``sha256:`` keys) out of the client's graph; needs approval.
@@ -1422,6 +1437,7 @@ def make_client(
     ingest: bool = False,
     ingest_folders: Sequence[str | Path] = (),
     ingest_budget_error: Callable[[BaseException], bool] | None = None,
+    pages_in_parallel: int = 4,
 ) -> EmbeddedClient:
     """Build an :class:`EmbeddedClient` for a host agent (forge plan section 2).
 
@@ -1466,6 +1482,8 @@ def make_client(
         ingest_budget_error: The host's test for "this model-call failure means the spending cap is spent": an
             ingest job then pauses instead of failing the paper. Besides it, :class:`BudgetExhausted` (raise it from
             the model), HTTP 402 and a 429 about a quota/budget/credit/daily cap pause the job.
+        pages_in_parallel: Pages of one paper an ingest job reads at once (1 to 32, default 4), so the host's model is
+            called from up to this many threads at a time. Set 1 for a provider with a tight rate limit.
 
     Construction reads no ``.env`` file or environment variable, opens no socket and writes no file outside
     ``state_dir``.
@@ -1503,8 +1521,9 @@ def make_client(
         raise ValueError(f"retrieval_backend must be 'lexical' or 'semantic' (got {retrieval_backend!r})")
     paths = tuple(Path(p).expanduser() for p in (graph_paths or ()))
     if graph_source == "json":
-        if not paths:
-            raise ValueError("graph_source='json' needs graph_paths (fetch the bundled graphs with f2w-fetch-kg)")
+        if not paths and not ingest:
+            raise ValueError("graph_source='json' needs graph_paths (fetch the bundled graphs with f2w-fetch-kg), "
+                             "or ingest=True to answer from the ingested graph alone")
         missing = [str(p) for p in paths if not p.is_file()]
         if missing:
             raise FileNotFoundError(f"graph_paths not found: {', '.join(missing)}")
@@ -1526,6 +1545,8 @@ def make_client(
         raise ValueError("ingest=True needs state_dir (the ingested graph is written there)")
     if ingest_folders and not ingest:
         raise ValueError("ingest_folders is only used with ingest=True")
+    if not 1 <= int(pages_in_parallel) <= 32:
+        raise ValueError("pages_in_parallel must be 1 to 32")
     if ingest_budget_error is not None and not ingest:
         raise ValueError("ingest_budget_error is only used with ingest=True")
     if materials_project:
@@ -1567,7 +1588,8 @@ def make_client(
 
         ingest_service = IngestService(state, chat_model, papers=papers, trusted_folders=ingest_folders,  # type: ignore[arg-type]
                                        fetch=discovery.fetch, model_label=model_name(chat_model),
-                                       budget_error=ingest_budget_error)
+                                       budget_error=ingest_budget_error, extract_workers=int(pages_in_parallel),
+                                       library_proxy_prefix=library_proxy_prefix)
 
     def graph_files() -> list[Path]:
         return [*bundled, *(ingest_service.graph_files() if ingest_service is not None else ())]

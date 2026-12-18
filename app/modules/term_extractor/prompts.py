@@ -1,7 +1,7 @@
 """Prompt construction for the term-extractor agent.
 
 Public API:
-    build_page_prompt(schema_ctx, filename, page_num, text, *, max_text_len=8000) -> str
+    build_page_prompt(schema_ctx, filename, page_num, text, *, max_text_len=8000, lexical=False) -> str
 """
 
 _FEW_SHOT = r"""
@@ -98,6 +98,36 @@ INSTRUCTIONS:
 """
 
 
+#: The page task when the model has only ``register_term`` (``merge_during_extraction=False``): every term in one reply,
+#: so a page costs one or two calls; near-duplicates are merged later, by name and by the model-checked merge job.
+_LEXICAL_TASK_TEMPLATE = """\
+=== EXTRACTION TASK ===
+schema_context:
+{schema_ctx}
+
+PAPER: {filename}
+PAGE: {page_num}
+
+CONTENT:
+{text}
+
+INSTRUCTIONS:
+1. Extract the key materials-science terms of this page and their relations, using ONLY the schema's classes and
+   slots.
+2. Call register_term once for EVERY term, all in this one reply (one message with several tool calls). Do not wait
+   for a result before registering the next term; there is no other tool.
+3. On each register_term pass term, definition, category (exactly one schema class), formula when the page gives
+   one, context (the sentence where the term appears, copied from the page) and relations: a list of
+   {{"relation": "<schema slot>", "related_term": "<another term>"}} objects.
+4. Relations: choose the most specific schema slot whose meaning fits (for example measures, used_in, has_property,
+   processed_by, contains). Use related_to only when no schema slot fits.
+5. Name a term the way the page names it. Add an abbreviation in parentheses only when the page itself defines that
+   abbreviation for this term; put other names the page gives the term in aliases.
+6. Do NOT output relations named 'description' or 'category'.
+7. When every term of the page is registered, reply DONE.
+"""
+
+
 def build_page_prompt(
     schema_ctx: str,
     filename: str,
@@ -105,6 +135,7 @@ def build_page_prompt(
     text: str,
     *,
     max_text_len: int = 8000,
+    lexical: bool = False,
 ) -> str:
     """Return the full extraction prompt for one page.
 
@@ -114,10 +145,11 @@ def build_page_prompt(
         page_num:   Zero-based page index (rendered as 1-based in the prompt).
         text:       Raw page text extracted from the PDF.
         max_text_len: Hard cap on page text length; tail is kept (most recent content).
+        lexical: The task for an agent that has only ``register_term`` (every term in one reply).
     """
     truncated = text[-max_text_len:] if len(text) > max_text_len else text
     return (
-        _TASK_TEMPLATE.format(
+        (_LEXICAL_TASK_TEMPLATE if lexical else _TASK_TEMPLATE).format(
             schema_ctx=schema_ctx,
             filename=filename,
             page_num=page_num + 1,

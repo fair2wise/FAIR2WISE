@@ -1,12 +1,13 @@
 """Drive LLM term extraction over PDFs, page by page, into a ``TermStore``."""
 
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, as_completed, wait
 import json
 import logging
 import os
 from pathlib import Path
 import re
+import threading
 from types import SimpleNamespace
 from typing import Any
 
@@ -25,6 +26,7 @@ from ..cborg_http import (
     require_cborg_api_key,
 )
 from ..cborg_limiter import sync_slot
+from ..contracts.errors import BudgetExhausted
 from ..literature.pdf_reader import open_pdf
 from ..llm_admission import shared_admission_enabled
 from ..llm_failures import plain_call_failure, provider_label
@@ -188,6 +190,20 @@ class _SkipGitHub(Exception):
     """Internal: the GitHub source pass is turned off for this orchestrator."""
 
 
+class PageStopped(Exception):
+    """A page was not finished because the owning job stopped (cancel, lease lost, call limit or spent budget).
+
+    Raised instead of logging a failure: the page is simply not done, and a resumed run does it again.
+    """
+
+
+#: Per worker thread: whether the last :meth:`Orchestrator.process_page` ended because the job stopped.
+_PAGE_STOP = threading.local()
+
+#: The tools a lexical page agent (``merge_during_extraction=False``) is offered.
+LEXICAL_TOOLS = ("register_term",)
+
+
 class Orchestrator:
     """Extract terms from PDF pages with an LLM agent and persist them via ``TermStore``.
 
@@ -210,6 +226,15 @@ class Orchestrator:
     #: ``pages``), ``page_done`` (``name``, ``done``, ``total``), ``paper_merging`` (``name``). Called from page
     #: threads; an exception it raises is swallowed (progress must never fail an extraction).
     events: Callable[..., None] | None = None
+    #: Set by :meth:`process_pdf`: the pages (0-based) the last call finished, and whether every selected page is done.
+    last_pages_done: list[int]
+    last_complete: bool = True
+    #: Class-level defaults for test doubles built without ``__init__``.
+    merge_during_extraction: bool = True
+    max_turns_per_page: int | None = None
+    #: ``page_gate(pages_in_flight)`` decides whether :meth:`process_pdf` starts another page (a host's call budget:
+    #: no page is started that the remaining budget cannot finish). ``None`` starts every page.
+    page_gate: Callable[[int], bool] | None = None
 
     def __init__(
         self,
@@ -235,6 +260,8 @@ class Orchestrator:
         services: Services | None = None,
         github_sources: bool = True,
         merge_use_faiss: bool | None = None,
+        merge_during_extraction: bool = True,
+        max_turns_per_page: int | None = None,
     ):
         """Build the extractor; ``chat_model`` replaces every provider client (an embedding host's model).
 
@@ -245,6 +272,11 @@ class Orchestrator:
         GitHub repositories a paper links, and ``merge_use_faiss`` chooses the merge index's search explicitly
         (``False``: numpy, no FAISS import; neither touches ``OMP_NUM_THREADS``). ``merge_top_k`` /
         ``merge_embed_model`` left unset take ``F2W_MERGE_TOP_K`` / ``F2W_MERGE_EMBED_MODEL``. Without them the behaviour is exactly the previous one.
+
+        ``merge_during_extraction=False`` (the embedded ingest's default) offers the page agent only ``register_term``
+        and asks for every term of the page in one reply: no model call per term to check for a near-duplicate
+        (terms still merge on their normalised name; the model-checked merge is a separate job). A page then costs
+        one or two agent calls. ``max_turns_per_page`` bounds the agent calls of one page in either mode.
         """
         self.model = model
         self.backend = backend
@@ -253,6 +285,8 @@ class Orchestrator:
         self.max_workers = max_workers
         self._chat_model = chat_model
         self.github_sources = github_sources
+        self.merge_during_extraction = merge_during_extraction
+        self.max_turns_per_page = max_turns_per_page
         if chat_model is None:
             self.cborg_base = cborg_base or os.environ.get("CBORG_BASE_URL", "https://api.cborg.lbl.gov")
             self.cborg_api_key = cborg_api_key or os.environ.get("CBORG_API_KEY")
@@ -309,7 +343,10 @@ class Orchestrator:
 
         llm_base = self._build_llm()
         tools = self._build_tools(llm_base)
-        self.graph = build_graph(llm=llm_base.bind_tools(tools), tools=tools)
+        if not merge_during_extraction:
+            tools = [t for t in tools if t.name in LEXICAL_TOOLS]
+        graph_kwargs: dict[str, Any] = {} if max_turns_per_page is None else {"max_turns": max_turns_per_page}
+        self.graph = build_graph(llm=llm_base.bind_tools(tools), tools=tools, **graph_kwargs)
         logger.debug("Orchestrator ready: %d tools bound", len(tools))
 
     def _build_tools(self, llm_base: ChatOpenAI) -> list[BaseTool]:
@@ -420,10 +457,26 @@ class Orchestrator:
         self._schema_context()
         return self._bounded_context[1] if self._bounded_context else None
 
+    def _stopping(self) -> bool:
+        """Whether the owning job asked for no further model call (cancel, lease lost, limit, spent budget)."""
+        return bool(self.cancel_check is not None and self.cancel_check())
+
+    def _is_stop(self, exc: BaseException) -> bool:
+        """Whether ``exc`` is the job stopping (a refused call), not a failure worth a log line."""
+        return isinstance(exc, (BudgetExhausted, PageStopped)) or self._stopping()
+
     def process_page(self, text: str, filename: str, page_num: int) -> bool:
         """Invoke the agent graph on one page of text. Returns True if any terms were added/updated."""
-        if self.cancel_check is not None and self.cancel_check():
-            return False  # the owning job stopped or lost its lease: no more LLM calls for it
+        try:
+            return self._page(text, filename, page_num)
+        except PageStopped:
+            _PAGE_STOP.stopped = True  # read by process_pdf: the page is not finished
+            return False
+
+    def _page(self, text: str, filename: str, page_num: int) -> bool:
+        """:meth:`process_page`, raising :class:`PageStopped` when the job stopped before the page was finished."""
+        if self._stopping():
+            raise PageStopped(f"{filename} page {page_num + 1}")  # no more LLM calls for this job
         if self.refusal is not None:
             return False  # CBORG refused this network address: terminal, no further call
         if not text or len(text.split()) < 20:
@@ -432,7 +485,8 @@ class Orchestrator:
         provider, model = self._provider_model()
         logger.info("%s page %d: asking %s model %s", filename, page_num + 1, provider, model)
         schema_ctx = self._schema_context()
-        prompt = build_page_prompt(schema_ctx, filename, page_num, text)
+        prompt = build_page_prompt(schema_ctx, filename, page_num, text,
+                                   lexical=not getattr(self, "merge_during_extraction", True))
         terms_before = len(self.store)
         tool_state = getattr(self, "_tool_state", None)
         if tool_state is not None:
@@ -444,6 +498,8 @@ class Orchestrator:
             except Exception as e:
                 if self._note_refusal(e):
                     return False  # terminal: no fallback call, nothing that could echo the refused address
+                if self._is_stop(e):
+                    raise PageStopped(f"{filename} page {page_num + 1}") from e  # not a failure: the job stopped
                 logger.error("%s page %d: %s", filename, page_num + 1, self._describe(e))
                 added = self._fallback_json_extract(text, filename, page_num, schema_ctx)
                 if added:
@@ -484,6 +540,8 @@ class Orchestrator:
                 timeout=240,
             )
         except Exception as exc:
+            if self._is_stop(exc):
+                raise PageStopped(f"{filename} page {page_num + 1}") from exc
             if not self._note_refusal(exc):
                 logger.warning("%s page %d: JSON fallback failed: %s", filename, page_num + 1, self._describe(exc))
             return False
@@ -644,8 +702,17 @@ class Orchestrator:
             logger.warning("passage coverage of this run: %s", sentence)
         return {"total": total, "papers": papers}
 
-    def process_pdf(self, pdf_path: str) -> int:
-        """Open a PDF and process all pages in parallel. Returns pages that yielded terms."""
+    def process_pdf(self, pdf_path: str, *, skip_pages: Sequence[int] = (), max_pages: int | None = None,
+                    on_page: Callable[[int], None] | None = None) -> int:
+        """Open a PDF and process its pages in parallel. Returns pages that yielded terms.
+
+        ``skip_pages`` (0-based) were finished by an earlier run and are not read again; ``max_pages`` reads only the
+        first pages. ``on_page(i)`` is called, on the calling thread, after page ``i`` is finished (not for a page
+        the job stopped). When :attr:`cancel_check` turns true no further page is started: the pages in flight end
+        and the rest are left for a resumed run. :attr:`last_pages_done` holds the pages finished by this call and
+        :attr:`last_complete` whether every selected page is now done.
+        """
+        self.last_pages_done, self.last_complete = [], False
         try:
             doc = open_pdf(pdf_path)
         except Exception as e:
@@ -676,11 +743,19 @@ class Orchestrator:
                            filename, blank, len(page_texts))
         self._set_paper_pages(filename, page_texts)
         self._emit("paper_chunked", name=filename, pages=total_pages)
-        pages_done = 0
+        limit = total_pages if max_pages is None else max(0, min(total_pages, int(max_pages)))
+        skipped = {int(i) for i in skip_pages if 0 <= int(i) < limit}
+        selected = [i for i in range(limit) if i not in skipped]
+        pages_done = len(skipped)
+        self.last_pages_done = []
+        stopped_marker = object()
 
-        def _process(page_num: int) -> bool:
+        def _process(page_num: int) -> object:
             text = page_texts[page_num]
+            _PAGE_STOP.stopped = False
             added = self.process_page(text, filename, page_num)
+            if _PAGE_STOP.stopped:
+                return stopped_marker
             if self.refusal is not None:
                 return bool(added)
             try:
@@ -694,25 +769,47 @@ class Orchestrator:
                 )
                 snips_added = self.store.add_code_snippets(snips, pub_meta=pub_meta)
             except Exception as e:
+                if self._is_stop(e):
+                    return stopped_marker
                 if not self._note_refusal(e):
                     logger.warning("%s page %d: code-snippet pass failed: %s", filename, page_num + 1, self._describe(e))
                 snips_added = False
             return bool(added or snips_added)
 
+        queue = list(reversed(selected))  # pop() takes the next page
         with ThreadPoolExecutor(max_workers=self.max_workers) as exe:
-            futures = {exe.submit(_process, i): i for i in range(total_pages)}
-            for fut in as_completed(futures):
-                page_i = futures[fut]
-                pages_done += 1
-                self._emit("page_done", name=filename, done=pages_done, total=total_pages)
-                try:
-                    if fut.result():
+            running: dict[Future[object], int] = {}
+
+            def fill() -> None:
+                """Start pages up to ``max_workers`` in flight; none once the job asked to stop (A4)."""
+                while (queue and len(running) < self.max_workers and not self._stopping() and self.refusal is None
+                       and (self.page_gate is None or self.page_gate(len(running)))):
+                    page_i = queue.pop()
+                    running[exe.submit(_process, page_i)] = page_i
+
+            fill()
+            while running:
+                finished, _ = wait(list(running), return_when=FIRST_COMPLETED)
+                for fut in finished:
+                    page_i = running.pop(fut)
+                    try:
+                        outcome = fut.result()
+                    except Exception as e:  # noqa: BLE001 - one page's crash must not end the paper
+                        logger.error("%s page %d: unexpected %s", filename, page_i + 1, type(e).__name__)
+                        outcome = False
+                    if outcome is stopped_marker:
+                        continue  # not finished: a resumed run does it again
+                    pages_done += 1
+                    self.last_pages_done.append(page_i)
+                    self._emit("page_done", name=filename, done=pages_done, total=limit)
+                    if outcome:
                         pages_with_terms += 1
-                        logger.debug("Page %d/%d of %s yielded terms", page_i + 1, total_pages, filename)
-                    else:
-                        logger.debug("Page %d/%d of %s: no new terms", page_i + 1, total_pages, filename)
-                except Exception as e:
-                    logger.error("%s page %d: unexpected %s", filename, page_i + 1, type(e).__name__)
+                    logger.debug("Page %d/%d of %s: %s", page_i + 1, limit, filename,
+                                 "yielded terms" if outcome else "no new terms")
+                    if on_page is not None:
+                        on_page(page_i)
+                fill()
+        self.last_complete = pages_done >= limit
 
         self._emit("paper_merging", name=filename)
         try:

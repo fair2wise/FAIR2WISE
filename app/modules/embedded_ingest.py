@@ -43,6 +43,7 @@ from datetime import UTC, datetime
 import hashlib
 import json
 import logging
+import math
 import os
 from pathlib import Path
 import re
@@ -60,17 +61,33 @@ from .contracts.tools import CostClass, Effect, ToolResult, ToolSpec, ToolStatus
 logger = logging.getLogger(__name__)
 
 #: Bumped when the ingest procedure changes in a way that should re-extract finished papers.
-EXTRACTOR_REVISION = "embedded-ingest-1"
+EXTRACTOR_REVISION = "embedded-ingest-2"
 GRAPH_ID = "f2w_ingested"
 GRAPH_FILE = f"{GRAPH_ID}.json"
 SCHEMA_PATH = "storage/schema/matkg_schema.yaml"
 
-#: Estimate: model calls per page with text. The page agent typically takes two turns (tool calls, then its reply),
-#: at least one; long tool loops take more and a failed run adds a JSON fallback call. A page with a named code block
+#: Estimate, lexical mode (``merge_during_extraction=False``, the default): the page agent has only ``register_term``
+#: and registers every term in its first reply, then answers once more (2 calls); it is stopped after
+#: :data:`LEXICAL_TURNS_CAP` calls. A failed agent run adds one JSON-fallback call; a page with a named code block
 #: adds one code-snippet call.
 CALLS_PER_PAGE = 2
 CALLS_PER_PAGE_MIN = 1
-CALLS_PER_PAGE_MAX = 5
+LEXICAL_TURNS_CAP = 4
+CALLS_PER_PAGE_MAX = LEXICAL_TURNS_CAP + 1
+#: Lexical mode: the first reply carries every ``register_term`` call of the page (tokens), the second is short; the
+#: second call's prompt also carries the first reply and the tool results.
+LEXICAL_FIRST_REPLY_TOKENS = 1800
+LEXICAL_LAST_REPLY_TOKENS = 60
+LEXICAL_TOOL_RESULT_TOKENS = 400
+#: Estimate, merge mode (``merge_during_extraction=True``): the page agent checks, merges (one extra model call per
+#: term) and registers each term in its own turns. Calibrated on forge's run of PR #20 with
+#: lbl/qwen-3.8-flash-next-medium: 96 calls and 767k tokens on a 7-page paper (13.7 calls a page, 8.0k tokens a
+#: call), about 20 calls a page on a 31-page paper.
+MERGE_MODE_CALLS_PER_PAGE = 15
+MERGE_MODE_CALLS_RANGE = (8, 25)
+#: Merge mode: each call carries the page prompt plus the conversation so far (about 1.5 times the page prompt).
+MERGE_MODE_PROMPT_FACTOR = 1.5
+MERGE_MODE_REPLY_TOKENS = 200
 CHARS_PER_TOKEN = 4
 #: Prompt text around a page besides the schema (instructions, tool descriptions, the code-snippet prompt).
 PROMPT_OVERHEAD_CHARS = 3000
@@ -295,34 +312,80 @@ class PlannedPaper:
         return cls(**{k: v for k, v in data.items() if k in names})
 
 
-def estimate(papers: Sequence[PlannedPaper], schema_chars: int) -> dict[str, Any]:
-    """Model calls and tokens the plan should take (B6); an estimate, not a bound.
+def _share(paper: PlannedPaper, max_pages: int | None) -> float:
+    """The part of ``paper`` read when only its first ``max_pages`` pages are."""
+    if not max_pages or not paper.pages or max_pages >= paper.pages:
+        return 1.0
+    return max_pages / paper.pages
 
-    ``model_calls`` is the expected count, ``model_calls_range`` the plausible low and high ends.
+
+def _paper_estimate(paper: PlannedPaper, schema_chars: int, *, merge: bool,
+                    max_pages: int | None) -> dict[str, int]:
+    share = _share(paper, max_pages)
+    text_pages = round(paper.text_pages * share)
+    code_pages = round(paper.code_pages * share)
+    chars = round(paper.chars * share)
+    page_prompt = text_pages * (schema_chars + PROMPT_OVERHEAD_CHARS) + chars  # one call per page, in characters
+    code_prompt = code_pages * PROMPT_OVERHEAD_CHARS + chars // max(text_pages, 1) * code_pages
+    if merge:
+        calls = MERGE_MODE_CALLS_PER_PAGE * text_pages + code_pages
+        prompt = round(MERGE_MODE_CALLS_PER_PAGE * MERGE_MODE_PROMPT_FACTOR * page_prompt) + code_prompt
+        completion = calls * MERGE_MODE_REPLY_TOKENS
+        low, high = MERGE_MODE_CALLS_RANGE[0] * text_pages, MERGE_MODE_CALLS_RANGE[1] * text_pages + code_pages
+    else:
+        calls = CALLS_PER_PAGE * text_pages + code_pages
+        # The second call repeats the page prompt with the first reply and the tool results.
+        prompt = 2 * page_prompt + code_prompt + text_pages * (LEXICAL_FIRST_REPLY_TOKENS +
+                                                               LEXICAL_TOOL_RESULT_TOKENS) * CHARS_PER_TOKEN
+        completion = text_pages * (LEXICAL_FIRST_REPLY_TOKENS + LEXICAL_LAST_REPLY_TOKENS) + code_pages * REPLY_TOKENS
+        low, high = CALLS_PER_PAGE_MIN * text_pages + code_pages, CALLS_PER_PAGE_MAX * text_pages + code_pages
+    return {"pages": round(paper.pages * share), "text_pages": text_pages, "code_pages": code_pages,
+            "model_calls": calls, "low": low, "high": high, "prompt_tokens": prompt // CHARS_PER_TOKEN,
+            "completion_tokens": completion}
+
+
+def estimate(papers: Sequence[PlannedPaper], schema_chars: int, *, merge_during_extraction: bool = False,
+             max_model_calls: int | None = None, max_pages: int | None = None) -> dict[str, Any]:
+    """Model calls and tokens the plan should take (B6, A1); an estimate, not a bound.
+
+    ``model_calls`` is the expected count, ``model_calls_range`` the plausible low and high ends. With a
+    ``max_model_calls`` limit (per run) the estimate says whether one run can finish (``exceeds_limit``) and how many
+    runs it takes (``runs_needed``: start plus ``resume_ingest`` calls, each allowing ``max_model_calls`` more calls).
     """
     ready = [p for p in papers if p.status == "ready"]
-    text_pages = sum(p.text_pages for p in ready)
-    code_pages = sum(p.code_pages for p in ready)
-    chars = sum(p.chars for p in ready)
-    per_turn = schema_chars + PROMPT_OVERHEAD_CHARS
-    prompt_chars = CALLS_PER_PAGE * (text_pages * per_turn + chars) + code_pages * PROMPT_OVERHEAD_CHARS + chars // max(
-        text_pages, 1) * code_pages
-    prompt_tokens = prompt_chars // CHARS_PER_TOKEN
-    calls = CALLS_PER_PAGE * text_pages + code_pages
-    return {
+    parts = [_paper_estimate(p, schema_chars, merge=merge_during_extraction, max_pages=max_pages) for p in ready]
+    calls = sum(x["model_calls"] for x in parts)
+    prompt_tokens = sum(x["prompt_tokens"] for x in parts)
+    completion = sum(x["completion_tokens"] for x in parts)
+    if merge_during_extraction:
+        method = (f"merge mode: about {MERGE_MODE_CALLS_PER_PAGE} calls per page with text "
+                  f"({MERGE_MODE_CALLS_RANGE[0]} to {MERGE_MODE_CALLS_RANGE[1]}; measured on forge's run), each "
+                  f"carrying about {MERGE_MODE_PROMPT_FACTOR}x the page prompt")
+    else:
+        method = (f"lexical mode: {CALLS_PER_PAGE} page-agent calls per page with text ({CALLS_PER_PAGE_MIN} to "
+                  f"{CALLS_PER_PAGE_MAX}: at most {LEXICAL_TURNS_CAP} agent calls and a JSON fallback) plus one call "
+                  f"per page with a code block; tokens ~ characters / {CHARS_PER_TOKEN}")
+    view: dict[str, Any] = {
         "papers": len(ready),
-        "pages": sum(p.pages for p in ready),
-        "pages_with_text": text_pages,
-        "pages_with_code": code_pages,
+        "pages": sum(x["pages"] for x in parts),
+        "pages_with_text": sum(x["text_pages"] for x in parts),
+        "pages_with_code": sum(x["code_pages"] for x in parts),
+        "merge_during_extraction": bool(merge_during_extraction),
+        "max_pages": max_pages,
         "model_calls": calls,
-        "model_calls_range": [CALLS_PER_PAGE_MIN * text_pages + code_pages, CALLS_PER_PAGE_MAX * text_pages + code_pages],
+        "model_calls_range": [sum(x["low"] for x in parts), sum(x["high"] for x in parts)],
         "prompt_tokens": prompt_tokens,
-        "completion_tokens": calls * REPLY_TOKENS,
-        "tokens": prompt_tokens + calls * REPLY_TOKENS,
-        "method": (f"{CALLS_PER_PAGE} page-agent turns per page with text ({CALLS_PER_PAGE_MIN} to "
-                   f"{CALLS_PER_PAGE_MAX}) plus one call per page with a code block; tokens ~ characters / "
-                   f"{CHARS_PER_TOKEN}, the schema prompt counted on each agent turn"),
+        "completion_tokens": completion,
+        "tokens": prompt_tokens + completion,
+        "max_model_calls": max_model_calls,
+        "exceeds_limit": bool(max_model_calls and calls > max_model_calls),
+        "runs_needed": max(1, math.ceil(calls / max_model_calls)) if max_model_calls else 1,
+        "method": method,
     }
+    if len(parts) > 1:
+        view["per_paper"] = [{"key": p.key, "filename": p.filename, "model_calls": x["model_calls"]}
+                             for p, x in zip(ready, parts, strict=True)]
+    return view
 
 
 @dataclass
@@ -417,6 +480,16 @@ class _Runtime:
     pause_reason: str = ""
     thread: threading.Thread | None = None
     page: dict[str, Any] = field(default_factory=dict)
+    journal_key: str = ""
+    #: The job's per-run limit (``max_calls`` is it plus the calls made before this run).
+    limit: int | None = None
+    #: Pages finished in this run, and the calls the papers of this run made (the observed cost of a page).
+    pages_this_run: int = 0
+    calls_this_run: int = 0
+
+    def limit_reason(self) -> str:
+        """The pause reason at the call limit."""
+        return f"max_model_calls reached ({self.limit} this run)"
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     def pause(self, reason: str) -> None:
@@ -447,7 +520,7 @@ class CountingModel:
         if rt.pause_reason:
             raise BudgetExhausted(rt.pause_reason)
         if not rt.counter.reserve(rt.max_calls):
-            rt.pause(f"max_model_calls reached ({rt.max_calls})")
+            rt.pause(rt.limit_reason())
             raise BudgetExhausted(rt.pause_reason)
         try:
             reply = self._inner.invoke(value, config, **kwargs)  # type: ignore[attr-defined]
@@ -496,14 +569,16 @@ class IngestService:
         graph_write_interval: Least seconds between graph rewrites while a multi-paper job runs (``0``: after every
             paper); the graph is always written when a job ends. A rewrite takes about 1 s at 1,000 papers and 4-5 s
             at 3,800 (it rebuilds the whole graph), so a long folder job rewrites at most once a minute by default.
-        extract_workers: Pages extracted in parallel per paper.
+        extract_workers: Pages extracted in parallel per paper (``make_client(pages_in_parallel=...)``).
+        library_proxy_prefix: Put in front of the ``open_url`` of a paper with no open-access PDF.
     """
 
     def __init__(self, state_dir: Path, chat_model: object, *, papers: object = None,
                  trusted_folders: Sequence[str | Path] = (), fetch: Callable[..., Any] | None = None,
                  on_change: Callable[[], None] | None = None, model_label: str = "host",
                  budget_error: Callable[[BaseException], bool] | None = None,
-                 graph_write_interval: float = 60.0, extract_workers: int = 4) -> None:
+                 graph_write_interval: float = 60.0, extract_workers: int = 4,
+                 library_proxy_prefix: str | None = None) -> None:
         from .literature.safe_fetch import LocalIntakePolicy
 
         self.root = Path(state_dir) / "ingest"
@@ -518,6 +593,7 @@ class IngestService:
         self.budget_error = budget_error
         self.graph_write_interval = float(graph_write_interval)
         self.extract_workers = max(1, int(extract_workers))
+        self.library_proxy_prefix = library_proxy_prefix
         roots = [Path(p).expanduser() for p in trusted_folders]
         missing = [str(p) for p in roots if not p.is_dir()]
         if missing:
@@ -558,7 +634,7 @@ class IngestService:
         meta = {k: head.get(k) for k in ("written_at", "nodes", "edges")} if isinstance(head, dict) else {}
         return {"graph_id": GRAPH_ID, "graph_path": str(self.graph_path), "exists": self.graph_path.is_file(),
                 "papers": len(self.ledger()), **meta, "trusted_folders": list(self.trusted_folders),
-                "aliases": len(self.aliases())}
+                "aliases": len(self.aliases()), "pages_in_parallel": self.extract_workers}
 
     def _paper_lock(self, key: str) -> threading.Lock:
         lock: threading.Lock = _shared(_PAPER_LOCKS, f"{self._key}|{key}", threading.Lock)
@@ -642,19 +718,35 @@ class IngestService:
             raise ContractError(ErrorCode.INVALID_INPUT, "max_model_calls must be at least 1", retryable=False)
         return int(max_model_calls)
 
+    @staticmethod
+    def _extract_options(merge_during_extraction: bool, max_pages: int | None) -> dict[str, Any]:
+        if max_pages is not None and int(max_pages) < 1:
+            raise ContractError(ErrorCode.INVALID_INPUT, "max_pages must be at least 1", retryable=False)
+        return {"merge_during_extraction": bool(merge_during_extraction),
+                "max_pages": int(max_pages) if max_pages is not None else None}
+
     def _plan(self, kind: str, papers: list[PlannedPaper], *, max_model_calls: int | None = None,
               estimate_: dict[str, Any] | None = None, options: Mapping[str, Any] | None = None) -> Plan:
+        limit = self._limit(max_model_calls)
+        opts = dict(options or {})
+        if estimate_ is None:
+            estimate_ = estimate(papers, self.schema_chars() if papers else 0,
+                                 merge_during_extraction=bool(opts.get("merge_during_extraction")),
+                                 max_model_calls=limit, max_pages=opts.get("max_pages"))
         plan = Plan(approval_id=f"f2w-approval:{uuid.uuid4().hex}", kind=kind, papers=papers,
-                    estimate=estimate_ if estimate_ is not None else estimate(
-                        papers, self.schema_chars() if papers else 0),
-                    created_at=_now(), max_model_calls=self._limit(max_model_calls), options=dict(options or {}))
+                    estimate=estimate_, created_at=_now(), max_model_calls=limit, options=opts)
         with self.state.edit() as state:
             state["plans"][plan.approval_id] = plan.dump()
         return plan
 
     def _awaiting(self, tool: str, plan: Plan, note: str) -> ToolResult:
-        return ToolResult(tool=tool, status=ToolStatus.AWAITING_REVIEW, data=plan.view(),
-                          warnings=(f"{note}; nothing is written until approve('{plan.approval_id}')",))
+        notes = [f"{note}; nothing is written until approve('{plan.approval_id}')"]
+        est = plan.estimate
+        if est.get("exceeds_limit"):  # A5: say it before the approval, not after 300 wasted calls
+            notes.append(f"about {est['model_calls']} model calls are expected but max_model_calls is "
+                         f"{plan.max_model_calls}: the job pauses at the limit and needs about {est['runs_needed']} "
+                         "runs (resume_ingest continues from the next unread page); raise the limit or set max_pages")
+        return ToolResult(tool=tool, status=ToolStatus.AWAITING_REVIEW, data=plan.view(), warnings=tuple(notes))
 
     def _stored_paper(self, ctx: RequestContext, work_id: str, *, acquire: bool) -> PlannedPaper:
         """The PDF of ``work_id`` (a DOI) from the paper store, acquiring an open-access copy when allowed.
@@ -678,10 +770,7 @@ class IngestService:
                 if result.ok:
                     ref = result.ref
                 else:
-                    raise ContractError(
-                        ErrorCode.UNAVAILABLE,
-                        f"no PDF of {doi_only(work_id)} could be stored ({result.reason or result.status}); "
-                        "store one with store_paper_pdf(work_id, pdf) and ingest again", retryable=False)
+                    raise self._no_source(doi_only(work_id), result)
             else:
                 raise ContractError(ErrorCode.NOT_FOUND, f"{doi_only(work_id)} is not in the paper store")
         path = Path(papers.store.local_path(ctx, ref))
@@ -689,20 +778,43 @@ class IngestService:
         return self.measure(PlannedPaper(key=paper_key(doi, sha), filename=f"{_dir_name(doi)}.pdf", path=str(path),
                                          sha256=sha, doi=doi_only(work_id)))
 
+    def _no_source(self, doi: str, result: Any) -> ContractError:  # noqa: ANN401  # Any: AcquireResult
+        """What ``read_paper`` reports for a paper with no PDF (B1): ``reason``, ``lookups``, ``open_url`` ..."""
+        from .library.open_link import open_url
+        from .literature.reading import NoSourceAvailable
+
+        exc = NoSourceAvailable(doi, result.status, reason=result.reason, lookups=result.lookups,
+                                attempts=len(result.attempts))
+        exc.data = {"reason": exc.reason, "lookups": dict(result.lookups), "download_attempts": len(result.attempts),
+                    "open_access": dict(getattr(result, "open_access", {}) or {}),
+                    "oa_status": str(getattr(result, "oa_status", "") or ""),
+                    "open_url": open_url(self.library_proxy_prefix, doi, None),
+                    "next_step": "store a PDF the person obtained with store_paper_pdf(work_id, pdf) and ingest again"}
+        return exc
+
     def plan_paper(self, ctx: RequestContext, work_id: str, *, max_model_calls: int | None = None,
+                   merge_during_extraction: bool = False, max_pages: int | None = None,
                    tool: str = "f2w_ingest_paper") -> ToolResult:
-        """Plan ingesting one paper (a DOI): its stored PDF, else an open-access copy. Re-ingesting updates it."""
+        """Plan ingesting one paper (a DOI): its stored PDF, else an open-access copy. Re-ingesting updates it.
+
+        ``merge_during_extraction=False`` (default) merges terms by name only while extracting (about 2 calls a page);
+        ``True`` also asks the model about each term's near-duplicates (about 15 calls a page; :meth:`plan_merge`
+        does that check over the whole graph instead). ``max_pages`` reads only the first pages.
+        """
+        options = self._extract_options(merge_during_extraction, max_pages)
         paper = self._stored_paper(ctx, work_id, acquire=True)
         if paper.status != "ready":
             raise ContractError(ErrorCode.INVALID_INPUT, f"{paper.doi}: {paper.detail}", retryable=False)
         paper.already_ingested = paper.key in self.ledger()
-        plan = self._plan("ingest_paper", [paper], max_model_calls=max_model_calls)
+        plan = self._plan("ingest_paper", [paper], max_model_calls=max_model_calls, options=options)
         return self._awaiting(tool, plan, "re-ingest: the paper's record is replaced" if paper.already_ingested
                               else "planned")
 
     def plan_update(self, ctx: RequestContext, work_ids: Sequence[str], *, max_model_calls: int | None = None,
+                    merge_during_extraction: bool = False, max_pages: int | None = None,
                     tool: str = "f2w_update_graph") -> ToolResult:
         """Plan re-extracting papers that are already in the writable graph (their records are replaced)."""
+        options = self._extract_options(merge_during_extraction, max_pages)
         if not work_ids:
             raise ContractError(ErrorCode.INVALID_INPUT, "work_ids is empty", retryable=False)
         ledger = self.ledger()
@@ -714,8 +826,8 @@ class IngestService:
                                     retryable=False)
             paper.already_ingested = True
             papers.append(paper)
-        return self._awaiting(tool, self._plan("update_graph", papers, max_model_calls=max_model_calls),
-                              "planned update")
+        return self._awaiting(tool, self._plan("update_graph", papers, max_model_calls=max_model_calls,
+                                               options=options), "planned update")
 
     def plan_rebuild(self, tool: str = "f2w_rebuild_graph") -> ToolResult:
         """Plan rebuilding the writable graph from every ingested paper's terms (no model call)."""
@@ -746,6 +858,7 @@ class IngestService:
 
     def plan_folder(self, ctx: RequestContext, folder: str | Path, *, dry_run: bool = True, resume: bool = True,
                     limit: int = 0, doi_check: str | None = None, max_model_calls: int | None = None,
+                    merge_during_extraction: bool = False, max_pages: int | None = None,
                     tool: str = "f2w_ingest_folder") -> ToolResult:
         """A verdict for every PDF in a trusted folder; with ``dry_run=False`` also a plan to approve.
 
@@ -757,6 +870,7 @@ class IngestService:
         from .literature.folder_ingest import ingest_folder, list_pdfs
         from .literature.intake import prepare_local_pdf
 
+        options = self._extract_options(merge_during_extraction, max_pages)
         if self.policy is None:
             raise ContractError(ErrorCode.DENIED, "no folder is trusted for ingest (make_client(ingest_folders=[...]))",
                                 retryable=False)
@@ -833,12 +947,16 @@ class IngestService:
         if dry_run or not any(p.status == "ready" for p in planned):
             data = {"folder": root.name, "dry_run": dry_run, "doi_check": check, "counts": counts,
                     "retryable": retryable, "stopped_reason": stopped,
-                    "estimate": estimate(planned, self.schema_chars() if keys else 0),
+                    "estimate": estimate(planned, self.schema_chars() if keys else 0,
+                                         merge_during_extraction=options["merge_during_extraction"],
+                                         max_model_calls=self._limit(max_model_calls),
+                                         max_pages=options["max_pages"]),
                     "verdicts": [p.view() for p in planned]}
             status = ToolStatus.OK if planned else ToolStatus.EMPTY
             notes.insert(0, "dry run: nothing planned or written" if dry_run else "no file is ready to ingest")
             return ToolResult(tool=tool, status=status, data=data, warnings=tuple(notes))
-        plan = self._plan("ingest_folder", planned, max_model_calls=max_model_calls, options={"doi_check": check})
+        plan = self._plan("ingest_folder", planned, max_model_calls=max_model_calls,
+                          options={"doi_check": check, **options})
         result = self._awaiting(tool, plan, f"planned folder ingest of {plan.estimate['papers']} paper(s)")
         return result.model_copy(update={
             "data": {**(result.data or {}), "folder": root.name, "doi_check": check, "counts": counts,
@@ -1016,8 +1134,12 @@ class IngestService:
 
     def _start(self, job_id: str) -> None:
         job = self._job_data(job_id)
-        runtime = _Runtime(job_id=job_id, counter=CallCounter(job.get("used")), max_calls=job.get("max_model_calls"),
-                           budget_check=self.budget_error)
+        counter = CallCounter(job.get("used"))
+        limit = job.get("max_model_calls")
+        # The limit is per run (start or resume_ingest): a paper bigger than one run finishes over several (A3).
+        runtime = _Runtime(job_id=job_id, counter=counter,
+                           max_calls=counter.calls + int(limit) if limit is not None else None,
+                           budget_check=self.budget_error, limit=int(limit) if limit is not None else None)
         thread = threading.Thread(target=self._run, args=(runtime,), name=f"f2w-ingest-{job_id[-8:]}", daemon=True)
         runtime.thread = thread
         with _REGISTRY:
@@ -1043,6 +1165,7 @@ class IngestService:
             if key is None:
                 self._finish(rt, None, None, owner)
                 return
+            rt.journal_key = key
             self._update_job(rt.job_id, state=JOB_RUNNING, error="", started_at=job.get("started_at") or _now(),
                              runs=int(job.get("runs") or 0) + 1, journal_key=key, pid=os.getpid())
             before = self._graph_counts()
@@ -1056,7 +1179,7 @@ class IngestService:
                     self._run_merge(rt, plan)
                 else:
                     self._run_papers(rt, plan, journal, key, owner)
-                self._update_job(rt.job_id, graph=self._graph_delta(before))
+                self._update_job(rt.job_id, graph={**self._graph_delta(before), **self._relation_share(rt.job_id)})
                 self._finish(rt, journal, key, owner)
             except Exception as exc:  # noqa: BLE001 - a job failure is a state the host reads, not a crash
                 logger.warning("ingest job failed: %s", type(exc).__name__, exc_info=True)
@@ -1108,12 +1231,23 @@ class IngestService:
                 if time.monotonic() - last_write >= self.graph_write_interval:
                     self.write_graph()
                     last_write, dirty = time.monotonic(), False
-            if verdict["status"] not in ("cancelled", "paused"):
-                verdicts.append(verdict)
+            verdicts.append(verdict)  # a paused or stopped paper too: "paused at page 15/31" (A6)
             self._update_job(rt.job_id, verdicts=verdicts, used=rt.counter.view())
         if dirty:
             self.write_graph()
         self._update_job(rt.job_id, verdicts=verdicts, used=rt.counter.view(), current="")
+
+    def _relation_share(self, job_id: str) -> dict[str, Any]:
+        """``related_to`` share over the relations of the papers this job finished (C4)."""
+        verdicts = [v for v in self._job_data(job_id).get("verdicts") or [] if v.get("status") in ("ingested", "updated")]
+        relations = sum(int(v.get("relations") or 0) for v in verdicts)
+        vague = sum(int(v.get("related_to") or 0) for v in verdicts)
+        return {"relations": relations, "related_to": vague,
+                "related_to_share": round(vague / relations, 3) if relations else 0.0}
+
+    def _partial_dir(self, key: str) -> Path:
+        """Where an unfinished paper keeps its pages' terms between runs (A3)."""
+        return self.root / "papers" / f".{_dir_name(key)}.partial"
 
     def _run_removal(self, rt: _Runtime, plan: Plan) -> None:
         verdicts = []
@@ -1121,6 +1255,7 @@ class IngestService:
             with self._paper_lock(paper.key):
                 folder = self.root / "papers" / _dir_name(paper.key)
                 found = paper.key in self.ledger()
+                shutil.rmtree(self._partial_dir(paper.key), ignore_errors=True)
                 if folder.exists():
                     shutil.rmtree(folder, ignore_errors=True)
                 with self._graph_lock:
@@ -1137,8 +1272,13 @@ class IngestService:
 
     def orchestrator(self, model: object, terms_path: Path, *, cancel: Callable[[], bool],
                      known: Callable[[str], dict[str, Any] | None],
-                     events: Callable[..., None] | None = None) -> Any:  # noqa: ANN401  # Any: Orchestrator
-        """F2W's term extractor over the host's model, offline services, no FAISS and no GitHub fetch (B2)."""
+                     events: Callable[..., None] | None = None,
+                     merge_during_extraction: bool = False) -> Any:  # noqa: ANN401  # Any: Orchestrator
+        """F2W's term extractor over the host's model, offline services, no FAISS and no GitHub fetch (B2).
+
+        Lexical mode (``merge_during_extraction=False``) offers the page agent only ``register_term`` and stops it
+        after :data:`LEXICAL_TURNS_CAP` calls a page.
+        """
         from .agents.chem_checker import ChemicalFormulaValidator
         from .embedded import model_name
         from .term_extractor.orchestrator import Orchestrator
@@ -1149,22 +1289,33 @@ class IngestService:
                             schema_path=SCHEMA_PATH, chebi_obo_path=None, max_workers=self.extract_workers,
                             merge_top_k=12, merge_embed_model="hashing-trigram", chat_model=model,
                             merge_encoder=hashing_encoder, services=services, github_sources=False,
-                            merge_use_faiss=False)
+                            merge_use_faiss=False, merge_during_extraction=merge_during_extraction,
+                            max_turns_per_page=None if merge_during_extraction else LEXICAL_TURNS_CAP)
         orch.cancel_check = cancel
         orch.known_publications = known
         orch.events = events
         return orch
 
     def ingest_one(self, rt: _Runtime, plan: Plan, paper: PlannedPaper) -> dict[str, Any]:
-        """Extract one paper into its own terms file and replace its record (under its lock)."""
+        """Extract one paper, page by page, and replace its record when every page is done (under its lock).
+
+        Finished pages and their terms are kept in the paper's partial folder after each page (A3): a paused,
+        cancelled or interrupted paper continues from its next unread page on resume. When the job stops (limit,
+        spent budget, cancel) no further page is started and the paper's verdict is ``paused`` (or ``cancelled``)
+        with ``pages_done`` / ``pages`` (A6).
+        """
         started = time.monotonic()
         before = rt.counter.view()
         base = {"key": paper.key, "doi": paper.doi, "filename": paper.filename, "sha256": paper.sha256}
+        merge = bool(plan.options.get("merge_during_extraction"))
+        max_pages = plan.options.get("max_pages")
 
         def used() -> dict[str, Any]:
             now = rt.counter.view()
             return {"model_calls": now["model_calls"] - before["model_calls"],
                     "model_errors": now["model_errors"] - before["model_errors"],
+                    "prompt_tokens": now["prompt_tokens"] - before["prompt_tokens"],
+                    "completion_tokens": now["completion_tokens"] - before["completion_tokens"],
                     "duration_s": round(time.monotonic() - started, 3)}
 
         source = Path(paper.path)
@@ -1173,59 +1324,140 @@ class IngestService:
                     "detail": "the file changed or vanished after planning", "retryable": False}
         stem = _dir_name(paper.key)
         final = self.root / "papers" / stem
-
-        def events(kind: str, **info: Any) -> None:  # noqa: ANN401  # Any: event fields
-            if kind == "page_done":
-                rt.page = {"filename": paper.filename, "pages_done": info.get("done"), "pages": info.get("total")}
+        work = self._partial_dir(paper.key)
+        progress_path = work / "progress.json"
+        identity = {"sha256": paper.sha256, "revision": EXTRACTOR_REVISION, "merge_during_extraction": merge}
 
         with self._paper_lock(paper.key):
-            work = self.root / "papers" / f".{stem}.{uuid.uuid4().hex[:8]}.tmp"
-            work.mkdir(parents=True)
-            try:
-                pdf = work / f"{stem}.pdf"
+            progress = _read_json(progress_path, {}) if work.is_dir() else {}
+            if not isinstance(progress, dict) or any(progress.get(k) != v for k, v in identity.items()):
+                shutil.rmtree(work, ignore_errors=True)  # another file, revision or mode: start the paper over
+                progress = {**identity, "pages_done": [], "model_calls": 0, "prompt_tokens": 0,
+                            "completion_tokens": 0, "runs": 0}
+            work.mkdir(parents=True, exist_ok=True)
+            pdf = work / f"{stem}.pdf"
+            if not pdf.is_file():
                 shutil.copyfile(source, pdf)
-                pub = {"doi": paper.doi or None, "paper_title": paper.title or None}
-                orch = self.orchestrator(CountingModel(self.chat_model, rt), work / "terms.json",
-                                         cancel=rt.stopping, known=lambda name: pub if name == pdf.name else None,
-                                         events=events)
-                pages_with_terms = orch.process_pdf(str(pdf))
-                rt.page = {}
-                if rt.cancel.is_set() or rt.closing.is_set():
-                    return {**base, "status": "cancelled", "detail": "stopped mid-paper; it is redone on resume",
-                            **used()}
-                if rt.pause_reason:
-                    return {**base, "status": "paused", "detail": f"{rt.pause_reason}; redone on resume", **used()}
-                spent = used()
-                if spent["model_errors"] and spent["model_errors"] >= spent["model_calls"]:
-                    return {**base, "status": "failed:model", "retryable": True, **spent,
-                            "error": rt.counter.last_error, "detail": "every model call for this paper failed"}
-                orch.store.save()
-                pdf.unlink()
-                terms = len(orch.store)
-                relations = sum(len(r.relations or []) for r in orch.store.all_records())
-                updated = final.exists()
-                ingested_at = _now()
-                provenance_id = "f2w-prov:" + hashlib.sha256(
-                    f"{paper.key}|{paper.sha256}|{EXTRACTOR_REVISION}|{rt.job_id}|{ingested_at}".encode()
-                ).hexdigest()[:32]
-                record = {"key": paper.key, "doi": paper.doi, "title": paper.title, "source_paper": pdf.name,
-                          "sha256": paper.sha256, "provenance_id": provenance_id, "ingested_at": ingested_at,
-                          "job_id": rt.job_id, "approval_id": plan.approval_id, "model": self.model_label,
-                          "extractor_revision": EXTRACTOR_REVISION, "terms": terms, "relations": relations,
-                          "pages": paper.pages}
-                (work / "record.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
-                self._swap(work, final)
-                self._record(paper.key, record)
-            finally:
-                if work.exists():
-                    shutil.rmtree(work, ignore_errors=True)
-        spent = used()
+            done: set[int] = {int(i) for i in progress.get("pages_done") or []}
+            resumed_at = len(done)
+            progress["runs"] = int(progress.get("runs") or 0) + 1
+            selected = min(paper.pages, int(max_pages)) if max_pages else paper.pages
+
+            def totals() -> dict[str, int]:
+                now = used()
+                return {k: int(progress_base.get(k) or 0) + int(now[k])
+                        for k in ("model_calls", "prompt_tokens", "completion_tokens")}
+
+            progress_base = {k: progress.get(k) or 0 for k in ("model_calls", "prompt_tokens", "completion_tokens")}
+            pub = {"doi": paper.doi or None, "paper_title": paper.title or None}
+            orch = self.orchestrator(CountingModel(self.chat_model, rt), work / "terms.json",
+                                     cancel=rt.stopping, known=lambda name: pub if name == pdf.name else None,
+                                     merge_during_extraction=merge)
+            journal = self._journal_db() if rt.journal_key else None
+            expected = MERGE_MODE_CALLS_PER_PAGE if merge else CALLS_PER_PAGE
+
+            def page_gate(in_flight: int) -> bool:
+                """Start a page only when the run's remaining calls can finish it (no page cut for want of calls)."""
+                if rt.max_calls is None:
+                    return True
+                remaining = rt.max_calls - rt.counter.calls
+                cost = math.ceil((rt.calls_this_run + used()["model_calls"]) / rt.pages_this_run) \
+                    if rt.pages_this_run else expected
+                if remaining > 0 and remaining >= (in_flight + 1) * cost:
+                    return True
+                if in_flight:
+                    return False  # wait for the pages in flight, then decide again
+                if remaining > 0 and rt.pages_this_run == 0:
+                    return True  # one page at a time: a run always tries to make progress
+                rt.pause(f"{rt.limit_reason()}: the next page needs about {cost} calls, {max(remaining, 0)} are left")
+                return False
+
+            orch.page_gate = page_gate
+
+            def on_page(page_i: int) -> None:
+                rt.pages_this_run += 1
+                done.add(page_i)
+                orch.store.save()  # the page's terms first, then the page is marked done
+                state = {**progress, **totals(), "pages_done": sorted(done), "pages": selected, "updated_at": _now()}
+                _write_json_atomic(progress_path, state)
+                rt.page = {"filename": paper.filename, "pages_done": len(done), "pages": selected}
+                if journal is not None:
+                    journal.save(rt.journal_key, paper.sha256, "pages",
+                                 {"pages_done": len(done), "pages": selected}, "")
+
+            rt.page = {"filename": paper.filename, "pages_done": len(done), "pages": selected}
+            pages_with_terms = orch.process_pdf(str(pdf), skip_pages=sorted(done), max_pages=max_pages,
+                                                on_page=on_page)
+            rt.page = {}
+            rt.calls_this_run += used()["model_calls"]
+            orch.store.save()
+            _write_json_atomic(progress_path, {**progress, **totals(), "pages_done": sorted(done), "pages": selected,
+                                               "updated_at": _now()})
+            spent = used()
+            position = {"pages_done": len(done), "pages": selected, "resumed_at_page": resumed_at,
+                        "model_calls_total": totals()["model_calls"]}
+            if rt.cancel.is_set() or rt.closing.is_set():
+                return {**base, "status": "cancelled", **spent, **position,
+                        "detail": f"stopped at page {len(done)}/{selected}; resume_ingest continues from the next page"}
+            if rt.pause_reason:
+                return {**base, "status": "paused", **spent, **position,
+                        "detail": f"paused at page {len(done)}/{selected}: {rt.pause_reason}; resume_ingest "
+                                  "continues from the next page"}
+            if spent["model_errors"] and spent["model_errors"] >= spent["model_calls"]:
+                return {**base, "status": "failed:model", "retryable": True, **spent, **position,
+                        "error": rt.counter.last_error, "detail": "every model call for this paper failed"}
+            if not orch.last_complete:
+                return {**base, "status": "failed:extract", "retryable": True, **spent, **position,
+                        "error": getattr(orch, "refusal", None) or "pages were left unread",
+                        "detail": f"{selected - len(done)} page(s) could not be read; resume_ingest retries them"}
+            fold = self._fold(work / "terms.json", pdf)
+            pdf.unlink()
+            progress_path.unlink(missing_ok=True)
+            terms, relations = fold["terms"], fold["relations"]
+            updated = final.exists()
+            ingested_at = _now()
+            provenance_id = "f2w-prov:" + hashlib.sha256(
+                f"{paper.key}|{paper.sha256}|{EXTRACTOR_REVISION}|{rt.job_id}|{ingested_at}".encode()
+            ).hexdigest()[:32]
+            record = {"key": paper.key, "doi": paper.doi, "title": paper.title, "source_paper": pdf.name,
+                      "sha256": paper.sha256, "provenance_id": provenance_id, "ingested_at": ingested_at,
+                      "job_id": rt.job_id, "approval_id": plan.approval_id, "model": self.model_label,
+                      "extractor_revision": EXTRACTOR_REVISION, "terms": terms, "relations": relations,
+                      "related_to": fold["related_to"], "pages": paper.pages, "pages_read": selected,
+                      "merge_during_extraction": merge}
+            (work / "record.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
+            self._swap(work, final)
+            self._record(paper.key, record)
         verdict = {**base, "status": "updated" if updated else "ingested", "terms": terms, "relations": relations,
-                   "pages": paper.pages, "pages_with_terms": pages_with_terms, "provenance_id": provenance_id,
-                   **spent, "detail": f"{terms} terms, {relations} relations"}
+                   "related_to": fold["related_to"], "related_to_share": fold["related_to_share"],
+                   "pages": paper.pages, "pages_read": selected, "pages_with_terms": pages_with_terms,
+                   "resumed_at_page": resumed_at, "provenance_id": provenance_id, **spent,
+                   "model_calls_total": totals()["model_calls"], "fold": fold,
+                   "detail": f"{terms} terms, {relations} relations"}
         if spent["model_errors"]:
             verdict["error"] = f"{spent['model_errors']} model call(s) failed; last: {rt.counter.last_error}"
         return verdict
+
+    def _fold(self, terms_path: Path, pdf: Path) -> dict[str, Any]:
+        """Fold the paper's terms without a model call (C1-C4) and write them back; returns the fold report."""
+        from .literature.pdf_reader import open_pdf
+        from .term_extractor.paper_fold import fold_paper_terms, schema_ranges
+        from .term_extractor.passages import page_texts_from_doc
+        from .term_extractor.schema import SchemaHelper
+
+        data = _read_json(terms_path, {})
+        data = data if isinstance(data, dict) else {}
+        try:
+            with open_pdf(str(pdf)) as doc:
+                text = "\n".join(page_texts_from_doc(doc))
+        except Exception:  # noqa: BLE001 - no text: the abbreviation check cannot confirm, the fold still runs
+            text = ""
+        classes, slot_range = schema_ranges(SchemaHelper(schema_path=SCHEMA_PATH))
+        folded, report = fold_paper_terms(data.get("terms") or [], text, classes=classes, slot_range=slot_range)
+        data["terms"] = folded
+        data["fold"] = report.view()
+        _write_json_atomic(terms_path, data)
+        return report.view()
 
     @staticmethod
     def _swap(work: Path, final: Path) -> None:

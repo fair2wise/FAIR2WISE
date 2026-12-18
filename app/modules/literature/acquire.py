@@ -13,7 +13,9 @@ re-downloaded. Otherwise candidate URLs are gathered in cost order:
 
 When nothing is acquired, :attr:`AcquireResult.reason` says why: ``not_open_access`` (every lookup answered and none
 lists an open copy), ``lookups_incomplete`` (a lookup was skipped, refused or failed, so the paper may still be open)
-or ``download_failed`` (open copies are listed but none could be fetched).
+or ``download_failed`` (open copies are listed but none could be fetched). When candidate URLs were tried but every
+registry that states a work's open-access status (OpenAlex ``open_access.is_oa``, Unpaywall ``is_oa``) says it is
+closed, the reason is ``not_open_access``: the URLs were guesses at a paywalled paper, not a failed download.
 
 Candidate URLs are mapped through F2W's existing OA URL rules
 (``download_pdfs.select_openalex_oa_pdfs`` / ``select_unpaywall_oa_pdfs`` /
@@ -62,6 +64,10 @@ class AcquireResult:
     source_url: str = ""
     attempts: list[dict[str, Any]] = field(default_factory=list)
     lookups: dict[str, str] = field(default_factory=dict)
+    #: ``{registry: is_oa}`` from the registries that state it (``openalex``, ``unpaywall``).
+    open_access: dict[str, bool] = field(default_factory=dict)
+    #: OpenAlex ``open_access.oa_status`` (``gold``, ``green``, ``bronze``, ``hybrid``, ``diamond``, ``closed``), if known.
+    oa_status: str = ""
 
     @property
     def ok(self) -> bool:
@@ -76,6 +82,8 @@ class AcquireResult:
         if self.status == "invalid_doi":
             return "invalid_doi"
         if self.attempts:
+            if self.open_access and not any(self.open_access.values()):
+                return "not_open_access"  # every registry asked says closed: a paywall, not a failed download
             return "download_failed"
         if any(state != "ok" for state in self.lookups.values()):
             return "lookups_incomplete"
@@ -222,6 +230,10 @@ class PaperAcquirer:
         if not work:
             work = self._openalex_work(doi, result)
         if work:
+            oa = work.get("open_access")
+            if isinstance(oa, Mapping) and isinstance(oa.get("is_oa"), bool):
+                result.open_access["openalex"] = bool(oa["is_oa"])
+                result.oa_status = str(oa.get("oa_status") or "")
             urls.extend(openalex_work_urls(work))
             urls.extend(landing_pdf_urls(work))
         email = self.settings.polite_mailto
@@ -229,6 +241,8 @@ class PaperAcquirer:
             body = self._lookup("unpaywall", f"https://api.unpaywall.org/v2/{bare}", result,
                                 params={"email": email})
             if body:
+                if isinstance(body.get("is_oa"), bool):
+                    result.open_access["unpaywall"] = bool(body["is_oa"])
                 urls.extend(unpaywall_urls(body))
         else:
             result.lookups["unpaywall"] = "skipped:no_contact_email"

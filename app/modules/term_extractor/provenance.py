@@ -272,6 +272,10 @@ def extract_code_snippets(
             fn = (snip.get("function_name") or "").strip().lower()
             llm_context[fn or "__anonymous__"] = snip
     except Exception as e:
+        from ..contracts.errors import BudgetExhausted
+
+        if isinstance(e, BudgetExhausted):
+            raise  # the job stopped: the page is not finished (not a failure to log)
         logger.warning("LLM code-context extraction failed (%s p.%s): %s — regex only", source_paper, page, e)
 
     results: list[dict[str, Any]] = []
