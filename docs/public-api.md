@@ -1,4 +1,4 @@
-# FAIR2WISE public API for host agents (v0.1.6)
+# FAIR2WISE public API for host agents (v0.1.7)
 
 This is the contract a host agent (forge) codes against when it imports F2W as a Python package. It covers
 `f2w.public.make_client` and the objects it returns. Everything named in `f2w.public.__all__` is public; anything
@@ -8,7 +8,7 @@ else in the package may change without notice. The older, context-taking `F2WCli
 ## 1. Install
 
 ```bash
-pip install "fair2wise[agents] @ git+https://github.com/fair2wise/FAIR2WISE@v0.1.6"
+pip install "fair2wise[agents] @ git+https://github.com/fair2wise/FAIR2WISE@v0.1.7"
 ```
 
 * Python 3.12. The import name is `f2w`.
@@ -73,12 +73,14 @@ client = make_client(
     ingest=False,                  # True: papers can be ingested into a graph under state_dir (needs state_dir)
     ingest_folders=(),             # folders ingest_folder may read (with ingest=True)
     ingest_budget_error=None,      # host's test: does this model failure mean "spending cap spent"? (pauses the job)
+    pages_in_parallel=4,           # pages of one paper an ingest job reads at once (1-32); 1 for a rate-limited provider
 )  # -> EmbeddedClient
 agent = create_literature_agent(client=client, chat_model=chat_model)  # -> EmbeddedLiteratureAgent
 ```
 
 Errors at construction: `TypeError` (the model has no `invoke`), `ValueError` (unknown or unavailable
-`graph_source`, `graph_paths` without `"json"`, `"json"` without `graph_paths`, `materials_project=True` without
+`graph_source`, `graph_paths` without `"json"`, `"json"` without `graph_paths` (allowed with `ingest=True`: the client
+then answers from the ingested graph alone), `pages_in_parallel` outside 1-32, `materials_project=True` without
 a key or without `"json"`, `max_result_chars` below 1000, an invalid `library_proxy_prefix`, a `corpus_dir` that is
 not a directory, `ingest=True` without `state_dir`, `ingest_folders` without `ingest=True` or naming a missing
 directory), `FileNotFoundError` (a missing
@@ -130,9 +132,9 @@ the person's decision on with `approve` or `reject`.
 
 | Method | Tool name | Notes |
 |---|---|---|
-| `client.ingest_paper(work_id, *, max_model_calls=None)` | `f2w_ingest_paper` | Plan one paper (a DOI): the PDF stored with `store_paper_pdf`, else an open-access copy acquired now. `awaiting_review`; `data`: `approval_id`, `kind`, `estimate`, `max_model_calls`, `papers` (one entry: `key`, `doi`, `pages`, `text_pages`, `already_ingested` ...). Ingesting a paper again replaces its record. |
-| `client.ingest_folder(path, *, dry_run=True, resume=True, limit=0, doi_check=None, max_model_calls=None)` | `f2w_ingest_folder` | A verdict for every PDF in a trusted folder (`ready`, `skipped:already_ingested`, `skipped:duplicate_doi`, `skipped:no_doi`, `skipped:no_text`, `skipped:openalex_unreachable`, `failed:read` ...; each with `retryable`), `counts`, `retryable` (how many) and the `estimate`. `dry_run=True` plans and writes nothing (`ok`); `dry_run=False` also returns a plan (`awaiting_review`). `resume=True` skips files already ingested from the same bytes. A folder outside `ingest_folders` is `denied`. `doi_check`: see below. |
-| `client.update_graph(work_ids, *, max_model_calls=None)` | `f2w_update_graph` | Plan re-extracting papers already in the graph (their records are replaced). `invalid` for a paper never ingested. |
+| `client.ingest_paper(work_id, *, max_model_calls=None, merge_during_extraction=False, max_pages=None)` | `f2w_ingest_paper` | Plan one paper (a DOI): the PDF stored with `store_paper_pdf`, else an open-access copy acquired now. `awaiting_review`; `data`: `approval_id`, `kind`, `estimate`, `max_model_calls`, `options`, `papers` (one entry: `key`, `doi`, `pages`, `text_pages`, `already_ingested` ...). Ingesting a paper again replaces its record. `merge_during_extraction` and `max_pages`: see "Extraction modes". With no PDF to be had, `data` is the "No PDF" data below. |
+| `client.ingest_folder(path, *, dry_run=True, resume=True, limit=0, doi_check=None, max_model_calls=None, merge_during_extraction=False, max_pages=None)` | `f2w_ingest_folder` | A verdict for every PDF in a trusted folder (`ready`, `skipped:already_ingested`, `skipped:duplicate_doi`, `skipped:no_doi`, `skipped:no_text`, `skipped:openalex_unreachable`, `failed:read` ...; each with `retryable`), `counts`, `retryable` (how many) and the `estimate`. `dry_run=True` plans and writes nothing (`ok`); `dry_run=False` also returns a plan (`awaiting_review`). `resume=True` skips files already ingested from the same bytes. A folder outside `ingest_folders` is `denied`. `doi_check`: see below. |
+| `client.update_graph(work_ids, *, max_model_calls=None, merge_during_extraction=False, max_pages=None)` | `f2w_update_graph` | Plan re-extracting papers already in the graph (their records are replaced). `invalid` for a paper never ingested. |
 | `client.remove_paper(work_id)` | `f2w_remove_paper` | Plan taking a paper (a DOI, a `sha256:` key, or a list of them) out of the graph: its terms, its ledger record and its graph entries. `not_found` when it was never ingested. Undoes a bad ingest. |
 | `client.merge_terms(*, min_score=0.6, top_k=8, max_model_calls=None)` | `f2w_merge_terms` | Plan F2W's model-checked merge across ingested papers: see "Merging" below. |
 | `client.rebuild_graph()` | `f2w_rebuild_graph` | Plan rebuilding the graph from every ingested paper's terms (no model call). |
@@ -141,8 +143,8 @@ the person's decision on with `approve` or `reject`.
 | `client.pending_approvals()` | `f2w_pending_approvals` | `data["approvals"]`: plans waiting for a decision, including those a delegated turn proposed and those made before a restart. |
 | `client.ingest_status(job_id)` | `f2w_ingest_status` | The job: see "Job details" below. `partial` while unfinished, paused, interrupted or with failed papers; `error` when the job itself failed. |
 | `client.ingest_jobs()` | `f2w_ingest_jobs` | `data["jobs"]`: every job of this `state_dir`, including those from before a restart (a job that was running then is `interrupted`). |
-| `client.cancel_ingest(job_id)` | `f2w_cancel_ingest` | Stop after the calls in flight. Finished papers stay; the paper in progress is discarded and redone on resume. |
-| `client.resume_ingest(job_id, *, max_model_calls=None)` | `f2w_resume_ingest` | Continue a `paused`, `interrupted`, `cancelled` or `failed` job under its approval, without a new one. Papers that finished are not redone (verdicts marked `resumed`); failed papers are retried. `max_model_calls` replaces the job's limit. |
+| `client.cancel_ingest(job_id)` | `f2w_cancel_ingest` | Stop after the calls in flight. Finished papers stay, and so do the finished pages of the paper in progress: a resume continues it from its next page. |
+| `client.resume_ingest(job_id, *, max_model_calls=None)` | `f2w_resume_ingest` | Continue a `paused`, `interrupted`, `cancelled` or `failed` job under its approval, without a new one. Papers that finished are not redone (verdicts marked `resumed`), nor the finished pages of a paper in progress; failed papers are retried. `max_model_calls` replaces the job's per-run limit. |
 | `client.wait_for_ingest(job_id, timeout=None)` | `f2w_ingest_status` | Block until the job's current run ends (scripts, tests). |
 
 **Restarts.** Plans, approvals and jobs are kept in `state_dir/ingest/state.json`, progress per paper in
@@ -152,10 +154,15 @@ the person's decision on with `approve` or `reject`.
 become `interrupted` too. Several clients over one `state_dir` share its jobs; one job runs at a time per
 `state_dir` (others wait, `queued`), also across processes.
 
-**Budget.** `max_model_calls` (on the planning calls, or on `resume_ingest`) is a hard limit for the job, counted
-across its runs: the call that would exceed it is not made. When the limit is reached, or the host's model fails
-because its spending cap is spent, the job is `paused` (`data["pause_reason"]`): the paper in progress is discarded,
-not marked failed, and `resume_ingest` continues it. A spent cap is recognised from `f2w.public.BudgetExhausted`
+**Budget.** `max_model_calls` (on the planning calls, or on `resume_ingest`) is a hard limit **per run** of the job:
+the start and each `resume_ingest` may make that many calls (before 0.1.7 it counted across runs). The call that would
+exceed it is not made, and no page is started that the run's remaining calls cannot finish (judged from the calls a
+finished page took so far in the run; the first page of a run is always tried). When the limit is reached, or the
+host's model fails because its spending cap is spent, no new page is started, the calls in flight end, and the job is
+`paused` (`data["pause_reason"]`, for example `max_model_calls reached (300 this run): the next page needs about 2
+calls, 1 are left`). Nothing is logged as a failure. The paper in progress keeps its finished pages and is not marked
+failed: its verdict is `paused` with `pages_done` / `pages`, and `resume_ingest` continues it from the next page. A
+paper bigger than one run's limit therefore finishes over several runs; the plan says how many (`runs_needed`). A spent cap is recognised from `f2w.public.BudgetExhausted`
 (raise it from the model), HTTP 402, a 429 whose message is about a quota, budget, credit or daily cap (a plain rate
 limit is not), or the host's own test `make_client(ingest_budget_error=...)`. Any other model failure is counted
 (`used["model_errors"]`); a paper whose every call failed gets `failed:model` (retryable) and is retried on resume.
@@ -165,11 +172,16 @@ limit is not), or the host's own test `make_client(ingest_budget_error=...)`. An
 (while running: `pages_done` of `pages`), `used` (`model_calls`, `model_errors`, `prompt_tokens`,
 `completion_tokens` so far), `max_model_calls`, `pause_reason`, `error`, `estimate`, `resumable`, `runs`, and:
 
-- `verdicts`: one per paper: `status` (`ingested`, `updated`, `removed`, `failed:model`, `failed:changed` ...),
-  `error` (when a call or the paper failed), `retryable`, `terms`, `relations`, `pages`, `pages_with_terms`,
-  `model_calls`, `model_errors`, `duration_s`, `provenance_id`;
-- `graph` (at the end of each run): `entities_before`, `entities_after`, `entities_added`, and the same for `links`
-  (negative after a removal or a merge).
+- `verdicts`: one per paper, including the paper in progress of a paused or cancelled job: `status` (`ingested`,
+  `updated`, `paused`, `cancelled`, `removed`, `failed:model`, `failed:extract`, `failed:changed` ...), `pages_done`
+  and `pages` (pages read so far of the pages to read; on a finished paper `pages_done` is `pages_read` and `pages`
+  is the paper's page count), `resumed_at_page`, `error` (when a call or the paper failed),
+  `retryable`, `terms` and `relations` (after the within-paper fold), `related_to` and `related_to_share`, `fold`
+  (what the fold changed), `pages_read`, `pages_with_terms`, `model_calls`, `prompt_tokens`, `completion_tokens` (this
+  run), `model_calls_total` (all runs), `model_errors`, `duration_s`, `provenance_id`;
+- `graph` (at the end of each run): `entities_before`, `entities_after`, `entities_added`, the same for `links`
+  (negative after a removal or a merge), and `relations`, `related_to`, `related_to_share` over the papers the job
+  finished.
 
 **The graph.** Each paper's extraction is kept under `state_dir/ingest/papers/<key>/`. The graph
 `state_dir/ingest/graph/f2w_ingested.json` (graph id `f2w_ingested`) is built from all of them in one pass and
@@ -199,15 +211,60 @@ download), the more-cited name is the canonical one, and the model confirms each
 alias (`state_dir/ingest/aliases.json`): the graph puts the variant's records and relations on the canonical term
 and keeps the variant in its `aliases`. A paused merge resumes where it stopped.
 
-**The estimate** (`data["estimate"]`): `papers`, `pages`, `pages_with_text`, `pages_with_code`, `model_calls` (2 per
-page with text, the page agent's tool-call turn and reply, plus 1 per page with a named code block for the
-code-snippet pass), `model_calls_range` (1 to 5 agent turns per page),
-`prompt_tokens`, `completion_tokens` and `tokens` (characters / 4, the schema prompt counted on each agent turn).
-It is an estimate. `ingest_status` reports what was actually used, with tokens taken from the model's
-`usage_metadata` when it reports them.
+**Extraction modes.** `merge_during_extraction=False` (the default) offers the page agent only `register_term` and
+asks for every term of the page in one reply; the agent is stopped after 4 calls a page. Terms of one paper merge on
+their normalised name, and `merge_terms` does the model-checked merge across the graph as its own job.
+`merge_during_extraction=True` is the extractor's full loop: per term it checks for an existing term, asks the model
+whether a near-duplicate is the same thing (one extra call per term) and registers it, each step a model turn that
+resends the conversation. `max_pages` reads only a paper's first pages.
 
-**Extraction** is F2W's term extractor with the host's model: the page agent needs `bind_tools`, and pages are read
-four at a time, so the model is called from several threads at once. No CBORG or Ollama client is built, no
+**Cost per page, measured.** Both modes on `lbl/qwen-3.8-flash-next-medium` (CBORG), 4 pages in parallel.
+
+| Paper | Mode | Calls | Tokens | Time | Terms | Relations | `related_to` |
+|---|---|---|---|---|---|---|---|
+| 10.1038/ncomms3122 (7 pages) | merge (0.1.5) | 96 | 767,000 | | 117 | 408 | 37% |
+| | lexical (0.1.7) | 15 (est. 14) | 150,480 (est. 120,822) | 55 s | 92 | 288 | 41% |
+| 10.1088/0034-4885/76/5/056502 (110 pages) | merge (0.1.5) | paused at 300, nothing kept | | | | | |
+| | lexical (0.1.7) | 241 (est. 220) | 2,243,309 (est. 1,735,813) | 642 s | 1,157 | 3,446 | 34% |
+| 10.1002/adma.202203379 (31 pages) | merge (0.1.5) | paused at 300, restarted at page 1 | | | | | |
+| | lexical (0.1.7) | 60 (est. 62) | 481,319 (est. 474,928) | 267 s | 168 | 728 | 22% |
+
+In lexical mode a page takes about 2.0-2.2 calls, 15,000-21,000 tokens and 6-9 s with 4 pages in parallel. The first
+call's reply, which registers every term, is about 3,400-3,800 completion tokens; the second call resends the page
+prompt with about 3,000 tokens more. With a limit of 20 calls a run, the 31-page paper finished in the 4 runs
+`runs_needed` predicted (pages 10, 19, 30, then done; 62 calls; no page read twice). In merge mode, one extra model
+call per term makes a page about 14 calls and 110,000 tokens.
+
+The estimates in brackets use the current figures, calibrated on these runs: calls within 10%, tokens 77-99% of
+actual.
+
+**The estimate** (`data["estimate"]`): `papers`, `pages`, `pages_with_text`, `pages_with_code`,
+`merge_during_extraction`, `max_pages`, `model_calls`, `model_calls_range`, `prompt_tokens`, `completion_tokens`,
+`tokens`, `max_model_calls`, `exceeds_limit` (the expected calls exceed one run's limit), `runs_needed` (runs at that
+limit: the start plus `resume_ingest` calls), `method`, and `per_paper` for several papers. The planning call warns
+when `exceeds_limit` is true, before anything is approved.
+
+| Mode | Calls a page with text | Range | Tokens |
+|---|---|---|---|
+| lexical (default) | 2 | 1 to 5 (4 agent calls and a JSON fallback) | the page prompt twice, a first reply of about 3,600 tokens, and about 3,200 tokens carried into the second call |
+| merge | 15 (calibrated on forge's run) | 8 to 25 | 15 calls each carrying about 1.5 times the page prompt |
+
+A page with a named code block adds one code-snippet call in both modes. The page prompt is the schema (about 12,000
+characters), 3,000 characters of instructions and the page text; tokens are characters / 4. It is an estimate:
+`ingest_status` reports what was used, with tokens from the model's `usage_metadata` when it reports them.
+
+**The within-paper fold.** When a paper's pages are all read, its terms are folded without a model call
+(`f2w.term_extractor.paper_fold`): names equal after normalising case, hyphens, plurals and a trailing `(ABBR)`
+become one term, as do a term and its verified abbreviation or listed alias, and names that differ only in a last word
+ending with the other's (`Las Conchas fire` / `Las Conchas wildfire`). A parenthesised abbreviation is kept only
+when the paper's first definition of it follows the same long form (otherwise it is removed and the term flagged
+`abbreviation_mismatch`). A folded term takes the most specific category of its names (one table,
+`paper_fold.CATEGORY_RANK`); a relation to a name the paper never registered creates that term with the relation
+slot's range class, or the relation is dropped when the range is not a schema class, so no node is `Unknown`. The
+verdict's `terms`, `relations` and `related_to_share` are counted after the fold; `fold` lists what was merged.
+
+**Extraction** is F2W's term extractor with the host's model: the page agent needs `bind_tools`, and
+`pages_in_parallel` pages (default 4) are read at a time, so the model is called from up to that many threads at once. No CBORG or Ollama client is built, no
 provider setting is read, and no environment variable is read or set (the merge index uses numpy, never FAISS, so
 `OMP_NUM_THREADS` is left alone); merge candidates are ranked by a character-trigram hashing encoder (no model
 download); formulas are checked without the Materials Project; no code is fetched from GitHub; nothing talks to a
@@ -223,12 +280,12 @@ after the host calls `approve` with it.
 
 ### No PDF
 
-When `read_paper`, `read_section` or a figure method cannot store a PDF, `data` says why and where the person can
-open the paper:
+When `read_paper`, `read_section`, a figure method or `ingest_paper` cannot store a PDF, `data` says why and where the
+person can open the paper (`ingest_paper` adds `open_access`, `oa_status` and `next_step`):
 
 | `data` key | Value |
 |---|---|
-| `reason` | `not_open_access` (every source answered and none lists an open copy; status `error`, `error_code` `not_found`), `lookups_incomplete` (a source was skipped, throttled or refused, so the paper may still be open; `unavailable`), `download_failed` (open copies are listed but none could be fetched; `unavailable`, `retryable`), `not_stored` (no acquisition configured). |
+| `reason` | `not_open_access` (every source answered and none lists an open copy, or the candidate URLs failed and every registry that states a work's open-access status, OpenAlex and Unpaywall, says it is closed; status `error`, `error_code` `not_found`), `lookups_incomplete` (a source was skipped, throttled or refused, so the paper may still be open; `unavailable`), `download_failed` (open copies are listed but none could be fetched; `unavailable`, `retryable`), `not_stored` (no acquisition configured). |
 | `lookups` | Each source asked and its outcome (`ok`, `skipped:no_contact_email`, `http_429`, `unavailable:ReadTimeout`, ...). |
 | `download_attempts` | How many candidate PDF URLs were tried. |
 | `open_url` | `https://doi.org/<doi>`, behind `library_proxy_prefix` when one is set: a link for the person's browser (F2W never requests it). After the person downloads the PDF, `store_paper_pdf` makes it readable. |
@@ -314,6 +371,8 @@ Removing or renaming anything in `f2w.public.__all__`, or changing a signature i
 (0.2.0). Additions bump the patch version (0.1.5 added the methods from `store_paper_pdf` to
 `summarize_paper_terms`, the ingest family of section 4.1 and the `max_result_chars`, `library_proxy_prefix`,
 `corpus_dir`, `ingest`, `ingest_folders` and `ingest_budget_error` arguments, and `BudgetExhausted`; 0.1.6 changed
-nothing here: it is the library release of `docs/library-at-scale.md`). The package version equals the release tag
-(`v0.1.6`), and CI
+nothing here: it is the library release of `docs/library-at-scale.md`; 0.1.7 added `pages_in_parallel`,
+`merge_during_extraction` and `max_pages`, and changed two ingest behaviours forge asked for: `max_model_calls` is
+per run, and the default extraction is lexical). The package version equals the release tag
+(`v0.1.7`), and CI
 (`package-smoke.yml`) checks this on every tag.

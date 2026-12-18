@@ -11,6 +11,7 @@ import re
 from langchain_core.tools import BaseTool, tool
 
 from . import passages
+from ..contracts.errors import BudgetExhausted
 from .merge_index import TermMergeIndex, build_merge_prompt, clean_term
 from .models import ContextSnippet, PropertyRecord, RelationRecord, TermRecord, union_aliases, union_evidence
 from .schema import SchemaHelper, judge_relations, mark_invalid_relations
@@ -203,6 +204,8 @@ def build_tools(state: ToolState) -> list[BaseTool]:
         try:
             response = (state.llm_invoke(prompt) or "").strip()
         except Exception as e:
+            if isinstance(e, BudgetExhausted):
+                raise  # the job stopped: the page ends unfinished, no failure line
             logger.warning("fuzzy_merge_term: LLM call failed for '%s': %s", name, e)
             return "no_match"
 
@@ -253,6 +256,8 @@ def build_tools(state: ToolState) -> list[BaseTool]:
         try:
             candidate = (state.llm_invoke(repair_prompt) or "").strip().split()[0]
         except Exception as e:
+            if isinstance(e, BudgetExhausted):
+                raise  # the job stopped: the page ends unfinished, no failure line
             logger.warning("repair_formula: LLM repair failed for '%s': %s", formula, e)
             return json.dumps({**validation, "formula": formula})
 

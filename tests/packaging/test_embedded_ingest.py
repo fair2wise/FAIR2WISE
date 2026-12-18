@@ -213,13 +213,18 @@ def test_a_cancelled_job_resumes_without_redoing_finished_papers(tmp_path, guard
     state["client"] = type("C", (), {"cancel_ingest": lambda self, j: service.cancel(j)})()
     first_run = service.wait(state["job"], timeout=120)
     assert first_run["state"] == "cancelled", first_run
-    assert [v["filename"] for v in first_run["verdicts"]] == ["10.5555_first.pdf"]
+    assert [(v["filename"], v["status"]) for v in first_run["verdicts"]] == [
+        ("10.5555_first.pdf", "ingested"), ("10.5555_second.pdf", "cancelled")]  # the stopped paper shows (A6)
+    # The page in flight when the cancel came finished and was kept (A3): resuming makes no call for it.
+    assert first_run["verdicts"][1]["pages_done"] == 1 and first_run["verdicts"][1]["pages"] == 1
+    second_calls = sum("SECOND" in p for p in model.prompts)
     first_calls = sum("FIRST" in p for p in model.prompts)
 
     assert service.resume(state["job"]).status is ToolStatus.OK
     second_run = service.wait(state["job"], timeout=120)
     assert second_run["state"] == "completed", second_run
     assert sum("FIRST" in p for p in model.prompts) == first_calls  # finished paper not redone (B5)
+    assert sum("SECOND" in p for p in model.prompts) == second_calls  # nor its finished page (A3)
     assert [v.get("resumed", False) for v in second_run["verdicts"]] == [True, False]
     assert sorted(service.ledger()) == ["10.5555/first", "10.5555/second"]
     service.close()
@@ -471,11 +476,12 @@ def test_max_model_calls_pauses_the_job_and_resume_continues_it(tmp_path, guarde
         assert "max_model_calls" in paused.data["pause_reason"]
         assert paused.status is ToolStatus.PARTIAL and "resume_ingest" in paused.warnings[0]
         assert not any(v["status"].startswith("failed") for v in paused.data["verdicts"])  # paused, not failed
-        again = client.resume_ingest(job)  # same limit: pauses at once, no call
+        stopped = [v for v in paused.data["verdicts"] if v["status"] == "paused"]
+        assert stopped and {"pages_done", "pages", "model_calls"} <= set(stopped[0])  # A6
+        again = client.resume_ingest(job)  # the limit is per run: one more call, enough for the second paper
         assert again.status is ToolStatus.OK
-        assert client.wait_for_ingest(job, timeout=60).data["state"] == "paused" and len(model.prompts) == 1
-        client.resume_ingest(job, max_model_calls=1000)
         done = client.wait_for_ingest(job, timeout=120).data
+        assert len(model.prompts) == 2
         assert done["state"] == "completed", done
         assert [v["status"] for v in done["verdicts"]] == ["ingested", "ingested"]
         assert done["used"]["model_calls"] == len(model.prompts)
@@ -506,7 +512,8 @@ def test_a_spent_budget_pauses_the_job_without_failing_the_paper(tmp_path, guard
                                                   ).data["approval_id"]).data["job_id"]
         paused = client.wait_for_ingest(job, timeout=120).data
         assert paused["state"] == "paused", paused
-        assert [v["filename"] for v in paused["verdicts"]] == ["10.5555_first.pdf"]  # the second is not failed
+        assert [(v["filename"], v["status"]) for v in paused["verdicts"]] == [
+            ("10.5555_first.pdf", "ingested"), ("10.5555_second.pdf", "paused")]  # the second is paused, not failed
         assert "budget" in paused["pause_reason"]
         refilled.set()  # the next day
         client.resume_ingest(job)

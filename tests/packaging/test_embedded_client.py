@@ -434,7 +434,7 @@ def test_versions_agree():
     from app.modules.tracing.runtime import FALLBACK_VERSION
 
     version = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]["version"]
-    assert version == FALLBACK_VERSION == "0.1.6"
+    assert version == FALLBACK_VERSION == "0.1.7"
 
 
 # ------------------------------------------------------------------------------------------- follow-ups from forge
