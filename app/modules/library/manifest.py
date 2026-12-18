@@ -135,6 +135,85 @@ def record_upload(root: Path, category: str, *, relpath: str, sha256: str, doi: 
         return out
 
 
+def record_uploads(root: Path, category: str, rows: list[dict[str, Any]], *, now: str) -> dict[str, Any]:
+    """Add many papers to ``<root>/<category>/manifest.json`` in one locked read-modify-write (bulk import).
+
+    Each item of ``rows`` takes the keyword arguments of :func:`record_upload` (``relpath``, ``sha256``, ``doi``,
+    ``title``, ``year``, ``source`` ...). The same duplicate rule applies (same hash, same path, or same DOI with its PDF
+    still on disk), checked against sets, so a 10,000-row manifest is read and written once per call.
+
+    Returns:
+        ``{"added": n, "already_listed": n, "path", "detail"}``; an unreadable manifest is left unchanged (``added`` 0).
+    """
+    manifest = root / category / "manifest.json"
+    out: dict[str, Any] = {"added": 0, "already_listed": 0, "path": f"{category}/manifest.json", "detail": ""}
+    if not rows:
+        return out
+    try:
+        with (root / category / ".manifest.lock").open("a+") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                if manifest.is_file():
+                    try:
+                        data = json.loads(manifest.read_text(encoding="utf-8"))
+                        papers = data.setdefault("papers", []) if isinstance(data, dict) else None
+                        papers = papers if isinstance(papers, list) else None
+                    except (OSError, ValueError):
+                        papers = None
+                    if papers is None:
+                        out["detail"] = "manifest is not readable JSON with a papers list; left unchanged"
+                        return out
+                else:
+                    data = {"corpus": category, "papers": []}
+                    papers = data["papers"]
+                shas = {str(r.get("pdf_sha256")) for r in papers if isinstance(r, dict) and r.get("pdf_sha256")}
+                paths = {str(r.get("pdf_path")) for r in papers if isinstance(r, dict) and r.get("pdf_path")}
+                dois = {_doi_key(r.get("doi")): str(r.get("pdf_path") or "") for r in papers
+                        if isinstance(r, dict) and _doi_key(r.get("doi"))}
+                for item in rows:
+                    path = f"{PDF_PATH_PREFIX}/{item['relpath']}"
+                    key = _doi_key(item.get("doi"))
+                    listed = dois.get(key) if key else None
+                    same_doi = bool(listed) and listed != path and (
+                        root / str(listed).removeprefix(f"{PDF_PATH_PREFIX}/")).is_file()
+                    if item["sha256"] in shas or path in paths or same_doi:
+                        out["already_listed"] += 1
+                        continue
+                    papers.append(_row(now=now, **item))
+                    shas.add(item["sha256"])
+                    paths.add(path)
+                    if key:
+                        dois.setdefault(key, path)
+                    out["added"] += 1
+                if out["added"]:
+                    tmp = manifest.with_suffix(".json.tmp")
+                    tmp.write_text(json.dumps(data, indent=2, sort_keys=False) + "\n", encoding="utf-8")
+                    tmp.replace(manifest)
+                out["detail"] = f"{out['added']} added to the manifest"
+                return out
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+    except OSError as exc:
+        logger.warning("manifest update failed for %s: %s", category, exc)
+        out["detail"] = f"manifest not updated: {exc}"
+        return out
+
+
+def manifest_shas(root: Path, category: str) -> set[str] | None:
+    """The ``pdf_sha256`` values listed in a category's manifest (``set()`` when absent, ``None`` when unreadable)."""
+    manifest = root / category / "manifest.json"
+    if not manifest.is_file():
+        return set()
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    papers = data.get("papers") if isinstance(data, dict) else None
+    if not isinstance(papers, list):
+        return None
+    return {str(r["pdf_sha256"]) for r in papers if isinstance(r, dict) and r.get("pdf_sha256")}
+
+
 def remove_upload(root: Path, category: str, *, sha256: str) -> bool:
     """Remove the row with this ``pdf_sha256`` from ``<root>/<category>/manifest.json`` (undo of a filed upload).
 
@@ -209,6 +288,10 @@ def fill_missing(row: dict[str, Any], *, authors: list[str] | None, abstract: st
     return filled
 
 
+#: The manifest row key a backfill run stamps on a row the registry had nothing for (so a rerun can skip it).
+BACKFILL_MARK = "metadata_backfill"
+
+
 def fill_row_metadata(manifest: Path, match: Callable[[dict[str, Any]], bool], *, authors: list[str] | None,
                       abstract: str | None, title: str | None = None, venue: str | None = None,
                       year: int | None = None) -> list[str]:
@@ -221,8 +304,24 @@ def fill_row_metadata(manifest: Path, match: Callable[[dict[str, Any]], bool], *
     Returns:
         The names of the fields filled.
     """
-    if not (authors or abstract or title or venue or year) or not manifest.is_file():
-        return []
+    fields = {"authors": authors, "abstract": abstract, "title": title, "venue": venue, "year": year}
+    return fill_rows_metadata(manifest, [(match, fields, None)])[0]
+
+
+def fill_rows_metadata(manifest: Path,
+                       items: list[tuple[Callable[[dict[str, Any]], bool], dict[str, Any], dict[str, Any] | None]],
+                       ) -> list[list[str]]:
+    """:func:`fill_row_metadata` for many rows in one locked read-modify-write (the backfill's batches).
+
+    Each item is ``(match, fields, mark)``: ``fields`` holds the keyword arguments of :func:`fill_missing` and
+    ``mark``, when given, is stored on the matched row under :data:`BACKFILL_MARK` (an outcome the next run reads).
+
+    Returns:
+        The names of the fields filled, one list per item (empty for an unmatched row or an unwritable manifest).
+    """
+    filled: list[list[str]] = [[] for _ in items]
+    if not items or not manifest.is_file():
+        return filled
     try:
         with (manifest.parent / ".manifest.lock").open("a+") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -230,11 +329,20 @@ def fill_row_metadata(manifest: Path, match: Callable[[dict[str, Any]], bool], *
                 data = json.loads(manifest.read_text(encoding="utf-8"))
                 papers = data.get("papers") if isinstance(data, dict) else None
                 if not isinstance(papers, list):
-                    return []
-                row = next((r for r in papers if isinstance(r, dict) and match(r)), None)
-                filled = (fill_missing(row, authors=authors, abstract=abstract, title=title, venue=venue, year=year)
-                          if row is not None else [])
-                if filled:
+                    return filled
+                rows = [r for r in papers if isinstance(r, dict)]
+                changed = False
+                for i, (match, fields, mark) in enumerate(items):
+                    row = next((r for r in rows if match(r)), None)
+                    if row is None:
+                        continue
+                    if any(fields.values()):
+                        filled[i] = fill_missing(row, **fields)
+                    if mark is not None and row.get(BACKFILL_MARK) != mark:
+                        row[BACKFILL_MARK] = mark
+                        changed = True
+                    changed = changed or bool(filled[i])
+                if changed:
                     tmp = manifest.with_suffix(".json.tmp")
                     tmp.write_text(json.dumps(data, indent=2, sort_keys=False) + "\n", encoding="utf-8")
                     tmp.replace(manifest)
@@ -243,7 +351,8 @@ def fill_row_metadata(manifest: Path, match: Callable[[dict[str, Any]], bool], *
                 fcntl.flock(lock, fcntl.LOCK_UN)
     except (OSError, ValueError) as exc:
         logger.warning("manifest metadata not updated in %s: %s", manifest.parent.name, type(exc).__name__)
-        return []
+        return [[] for _ in items]
 
 
-__all__ = ("PDF_PATH_PREFIX", "fill_missing", "fill_row_metadata", "is_empty", "record_upload")
+__all__ = ("BACKFILL_MARK", "PDF_PATH_PREFIX", "fill_missing", "fill_row_metadata", "fill_rows_metadata", "is_empty",
+           "manifest_shas", "record_upload", "record_uploads")

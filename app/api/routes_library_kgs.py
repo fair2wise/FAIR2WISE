@@ -9,7 +9,7 @@ list is read-only over the live catalog: nothing here calls or changes ``PUT /se
 from __future__ import annotations
 
 import os
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.responses import FileResponse
@@ -60,6 +60,16 @@ class PassagesBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     nonce: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class RelationsBody(PassagesBody):
+    """Body of ``POST /v1/library/kgs/{name}/relations``: ``nonce``, and ``mode`` (``"direction"``: shipped schemas).
+
+    ``mode: "direction"`` fixes only the direction of relations stored the wrong way round in a bundle on a shipped
+    schema; a user schema bundle gets every repair whatever the body says.
+    """
+
+    mode: Literal["direction"] | None = None
 
 
 class ContinueBody(BaseModel):
@@ -167,12 +177,12 @@ def install(app: FastAPI, service: KgLibrary) -> FastAPI:
         return project_dict(request, dump(handle))
 
     @router.post("/kgs/{name}/relations")
-    def repair_relations(name: str, body: PassagesBody, request: Request,
+    def repair_relations(name: str, body: RelationsBody, request: Request,
                          ctx: RequestContext = Depends(fresh_context)) -> dict[str, Any]:
         """Start ``library_relations``: repair the relations of a bundle on a user schema (no model is used); answers the job handle.
 
-        Refused with a typed error when the bundle does not exist (404), is on a shipped schema (422 ``not_user_schema``),
-        is held by a running job (409 ``bundle_busy``) or is already being repaired (409 ``relations_in_progress``).
+        Refused with a typed error when the bundle does not exist (404), is on a shipped schema and the body does not ask
+        for ``mode: "direction"`` (422 ``not_user_schema``), is held by a running job (409 ``bundle_busy``) or is already being repaired (409 ``relations_in_progress``).
         One previous generation of ``terms.json`` and ``kg.json`` is kept in the bundle. Status, progress and cancel are
         the ordinary job routes.
         """
@@ -184,11 +194,13 @@ def install(app: FastAPI, service: KgLibrary) -> FastAPI:
         open_jobs = [(job.kind, job.job_id) for state in (JobState.QUEUED, JobState.RUNNING)
                      for job in ops.jobs.store.list_jobs_scoped(kind=LIBRARY_RELATIONS_KIND, state=state, limit=1000)
                      if job.inputs.params.get("bundle") == name]
-        repair.check_startable(name, open_jobs=open_jobs)
-        handle = ops.submit_job(ctx, LIBRARY_RELATIONS_KIND, repair.inputs(name, nonce=body.nonce or os.urandom(8).hex()))
+        repair.check_startable(name, open_jobs=open_jobs, mode=body.mode)
+        handle = ops.submit_job(ctx, LIBRARY_RELATIONS_KIND,
+                                repair.inputs(name, nonce=body.nonce or os.urandom(8).hex(), mode=body.mode))
         return project_dict(request, dump(handle))
 
     return app
 
 
-__all__ = ("ContinueBody", "EstimateBody", "ExportBody", "PassagesBody", "PublishBody", "install", "kg_library")
+__all__ = ("ContinueBody", "EstimateBody", "ExportBody", "PassagesBody", "PublishBody", "RelationsBody", "install",
+           "kg_library")

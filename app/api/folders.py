@@ -214,20 +214,28 @@ class FolderRoots:
                 "count": total, "truncated": total > len(entries)}
 
     def index_folder(self, label: str, path: str | None = None, *,
-                     limit: int = MAX_INDEX_DOCUMENTS) -> dict[str, Any]:
+                     limit: int = MAX_INDEX_DOCUMENTS, max_documents: int | None = None,
+                     max_folders: int | None = None) -> dict[str, Any]:
         """Bounded inventory of the documents (PDFs) under one folder, recursively, without following links.
 
         This is the read-only part of the donor's index run: what would be indexed. Starting an
         ingest over it is a job (``POST /v1/jobs``), not a side effect of this read.
+
+        ``limit`` is clamped to :data:`MAX_INDEX_DOCUMENTS` (the folder browser's request bound). A trusted
+        caller (the library catalog) passes ``max_documents`` / ``max_folders`` instead to set its own bounds.
         """
         resolved, relative = self.resolve(label, path)
-        bound = max(1, min(int(limit), MAX_INDEX_DOCUMENTS))
+        if max_documents is not None:
+            bound = max(1, int(max_documents))
+        else:
+            bound = max(1, min(int(limit), MAX_INDEX_DOCUMENTS))
+        folder_bound = MAX_INDEX_FOLDERS if max_folders is None else max(1, int(max_folders))
         documents: list[dict[str, Any]] = []
         total = folders = 0
         truncated = False
         for current, dirnames, filenames in os.walk(resolved, followlinks=False):
             folders += 1
-            if folders > MAX_INDEX_FOLDERS:
+            if folders > folder_bound:
                 truncated = True
                 break
             dirnames[:] = sorted(d for d in dirnames if not d.startswith(".")

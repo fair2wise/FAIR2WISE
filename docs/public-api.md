@@ -1,4 +1,4 @@
-# FAIR2WISE public API for host agents (v0.1.5)
+# FAIR2WISE public API for host agents (v0.1.6)
 
 This is the contract a host agent (forge) codes against when it imports F2W as a Python package. It covers
 `f2w.public.make_client` and the objects it returns. Everything named in `f2w.public.__all__` is public; anything
@@ -8,7 +8,7 @@ else in the package may change without notice. The older, context-taking `F2WCli
 ## 1. Install
 
 ```bash
-pip install "fair2wise[agents] @ git+https://github.com/fair2wise/FAIR2WISE@v0.1.5"
+pip install "fair2wise[agents] @ git+https://github.com/fair2wise/FAIR2WISE@v0.1.6"
 ```
 
 * Python 3.12. The import name is `f2w`.
@@ -313,6 +313,7 @@ warnings joined), `warnings`, `error_code`, `retryable`, `citations` (evidence i
 Removing or renaming anything in `f2w.public.__all__`, or changing a signature incompatibly, bumps the minor version
 (0.2.0). Additions bump the patch version (0.1.5 added the methods from `store_paper_pdf` to
 `summarize_paper_terms`, the ingest family of section 4.1 and the `max_result_chars`, `library_proxy_prefix`,
-`corpus_dir`, `ingest`, `ingest_folders` and `ingest_budget_error` arguments, and `BudgetExhausted`). The package
-version equals the release tag (`v0.1.5`), and CI
+`corpus_dir`, `ingest`, `ingest_folders` and `ingest_budget_error` arguments, and `BudgetExhausted`; 0.1.6 changed
+nothing here: it is the library release of `docs/library-at-scale.md`). The package version equals the release tag
+(`v0.1.6`), and CI
 (`package-smoke.yml`) checks this on every tag.

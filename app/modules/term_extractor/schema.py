@@ -154,15 +154,21 @@ class RelationJudgement:
 
 
 def judge_relations(schema: Any, term_data: dict[str, Any], category_of: Callable[[str], str]) -> RelationJudgement:  # noqa: ANN401  # Any: a SchemaHelper or a duck-typed double
-    """:meth:`SchemaHelper.judge_relations` for any schema object; a schema without ``repair_relations`` changes nothing."""
+    """:meth:`SchemaHelper.judge_relations` for any schema object.
+
+    A schema with ``repair_relations`` (user schemas) gets every repair; one with only ``fix_relation_direction`` (a
+    shipped schema in the library extraction) gets only the direction fix (no attributes); a schema with neither changes
+    nothing.
+    """
     out = RelationJudgement()
-    if not getattr(schema, "repair_relations", False):
+    repair = bool(getattr(schema, "repair_relations", False))
+    if not (repair or getattr(schema, "fix_relation_direction", False)):
         return out
     subject_class = str(term_data.get("category") or "")
     kept: list[dict[str, Any]] = []
     for rel in term_data.get("relations") or []:
         pred = str(rel.get("relation") or "")
-        if rel.get("verified") and schema.is_attribute_slot(pred):
+        if repair and rel.get("verified") and schema.is_attribute_slot(pred):
             out.attributes.append({"property": pred, "value": str(rel.get("related_term") or "")[:MAX_ATTRIBUTE_VALUE_CHARS]})
             continue
         if rel.get("verified") and subject_class:
@@ -205,7 +211,7 @@ class SchemaHelper:
     """
 
     def __init__(self, schema_path: str = "matkg_schema.yaml", fuzzy_cutoff: int = 80, *,
-                 sanitize_descriptions: bool = False):
+                 sanitize_descriptions: bool = False, fix_relation_direction: bool = False):
         """Load ``schema_path``.
 
         Args:
@@ -214,6 +220,9 @@ class SchemaHelper:
             sanitize_descriptions: Opt in for schemas whose text is not ours (user and model-written ones): every class
                 and slot description is reduced to one line, stripped of control characters and capped before it can
                 become prompt text. Shipped schemas leave this off and render exactly as before.
+            fix_relation_direction: Store a relation that is invalid as given but valid with subject and object exchanged
+                the right way round (:meth:`judge_relations`), also for a shipped schema. Only the direction is fixed:
+                the prompt and every other rule stay exactly as without it. Implied by ``sanitize_descriptions``.
         """
         from ..resources import resolve_resource
 
@@ -221,6 +230,8 @@ class SchemaHelper:
         #: Relation repairs (attributes, swapped subject and object) are for schemas whose text is not ours; a shipped
         #: schema keeps the original behaviour exactly.
         self.repair_relations = sanitize_descriptions
+        #: The direction fix alone (no attributes, no prompt change): the library extraction sets it for shipped schemas.
+        self.fix_relation_direction = bool(fix_relation_direction or sanitize_descriptions)
         self.schema_path = schema_path
         self.fuzzy_cutoff = fuzzy_cutoff
         self.schema_view = SchemaView(str(resolve_resource(schema_path)))
@@ -515,7 +526,8 @@ class SchemaHelper:
         """Judge the relations of a term that :meth:`validate_and_fix_term` already normalised, in place.
 
         The one rule used by the extraction and the schema preview, so they cannot disagree. Only for a schema with
-        :attr:`repair_relations`; otherwise nothing changes. The subject is the term being registered. For each verified
+        :attr:`repair_relations` (with :attr:`fix_relation_direction` alone, only the swap applies); otherwise nothing
+        changes. The subject is the term being registered. For each verified
         relation: a slot with a literal range is an attribute of the term (removed from ``relations``); a relation that is
         invalid as given but valid with subject and object swapped is removed and reported in ``swapped`` (the caller
         stores it on the object term); any other invalid relation stays and is marked ``verified=False``. A relation whose

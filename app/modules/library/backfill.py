@@ -8,8 +8,14 @@ is never replaced. Rows without a DOI or arXiv id are reported as ``unfillable``
 * A dry run (the default of the command) never touches the network and writes nothing: it counts what would be asked.
 * ``apply`` fetches through the hardened helpers the Harvester uses (egress policy, ``OPENALEX_API_KEY`` as an
   ``Authorization`` header, the process-wide 3 s arXiv spacing, one ``Retry-After`` wait) and rewrites a manifest
-  atomically under its per-category lock, one row at a time, so an interrupted run loses nothing and a rerun skips
-  every row that is already filled.
+  atomically under its per-category lock in batches of ``flush_every`` rows (one rewrite per batch, not per row, so a
+  10,000-row manifest is not rewritten 10,000 times). The batch in hand is written also when the run is interrupted
+  (an exception, ``KeyboardInterrupt``; the command turns ``SIGTERM`` into one), so at most the row being asked is
+  lost, and a rerun skips every row that is already filled.
+* A row the sources had nothing for (``not_found``, ``no_data``) is stamped ``metadata_backfill: {"outcome", "checked",
+  "repair"}`` in the manifest, and a rerun skips it (``already_checked``) unless ``recheck`` is set; a row that failed
+  (a timeout, an HTTP error) is not stamped and is asked again. So a run over thousands of rows resumes where it
+  stopped instead of asking the registry about the same unknown papers again.
 * Hosts touched: ``api.openalex.org`` and ``export.arxiv.org`` only.
 
 Disclosure: the report holds counts, library-relative PDF paths and short codes. Authors, abstracts and titles are
@@ -21,6 +27,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 import json
 import logging
 from pathlib import Path
@@ -39,7 +46,7 @@ from ..literature.legacy_download import (
 from ..term_extractor.pub_clean import is_junk_title
 from .arrange import is_valid_folder_name
 from .bibmeta import cap_abstract, clean_author_list, openalex_abstract, openalex_authors
-from .manifest import PDF_PATH_PREFIX, fill_row_metadata, is_empty
+from .manifest import BACKFILL_MARK, PDF_PATH_PREFIX, fill_missing, fill_rows_metadata, is_empty
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +56,12 @@ OPENALEX_SELECT = "id,doi,authorships,abstract_inverted_index"
 OPENALEX_SELECT_REPAIR = "id,doi,title,publication_year,primary_location,authorships,abstract_inverted_index"
 OPENALEX_SOURCE, ARXIV_SOURCE = "openalex", "arxiv"
 #: Outcome codes of one row (the report counts each).
-OUTCOMES = ("updated", "not_found", "no_data", "failed", "unfillable", "already_filled", "deferred", "would_fetch")
+OUTCOMES = ("updated", "not_found", "no_data", "failed", "unfillable", "already_filled", "already_checked", "deferred",
+            "would_fetch")
+#: Manifest rows written per locked rewrite.
+DEFAULT_FLUSH_EVERY = 25
+#: Rows asked between two progress calls.
+PROGRESS_EVERY = 50
 
 _ARXIV_ID = re.compile(r"^(?:\d{4}\.\d{4,5}|[a-z][a-z\-]*(?:\.[A-Za-z]{2})?/\d{7})(?:v\d+)?$")
 
@@ -99,7 +111,8 @@ class BackfillReport:
             "unreadable_manifests": self.unreadable_manifests, "stopped": self.stopped or None,
             "rows": [{"category": r.category, "pdf_path": r.pdf_path, "outcome": r.outcome, "code": r.code,
                       "filled": r.filled}
-                     for r in self.rows if r.outcome not in ("already_filled", "unfillable")],
+                     for r in self.rows if r.outcome not in ("already_filled", "already_checked", "unfillable",
+                                                             "deferred", "would_fetch")],
             "unfillable": [{"category": r.category, "pdf_path": r.pdf_path} for r in self.rows
                            if r.outcome == "unfillable"],
         }
@@ -205,7 +218,9 @@ def _matcher(row: Mapping[str, Any]) -> Callable[[dict[str, Any]], bool]:
 
 def backfill(root: Path, *, apply: bool = False, limit: int | None = None, delay: float = 1.0,
              category: str | None = None, openalex: OpenAlexFetch | None = None, arxiv: ArxivFetch | None = None,
-             sleep: Callable[[float], None] = time.sleep, repair: bool = False) -> BackfillReport:
+             sleep: Callable[[float], None] = time.sleep, repair: bool = False, recheck: bool = False,
+             flush_every: int = DEFAULT_FLUSH_EVERY,
+             progress: Callable[[dict[str, Any]], None] | None = None) -> BackfillReport:
     """Fill the missing authors/abstracts of the manifest rows under ``root`` (see the module docstring).
 
     Args:
@@ -222,6 +237,9 @@ def backfill(root: Path, *, apply: bool = False, limit: int | None = None, delay
         repair: Also repair the publication record: a missing or junk title (a file path, an ``f2w://`` URI, a file name)
             is replaced by the registry's, and a missing ``venue`` and ``publication_year`` are filled. Without it only
             authors and abstracts are filled, as before.
+        recheck: Ask again about rows an earlier run found nothing for (``metadata_backfill`` stamp).
+        flush_every: Rows per manifest write.
+        progress: Called every :data:`PROGRESS_EVERY` rows asked with the running counts (and once at the end).
 
     Returns:
         The report. A :class:`BackfillAbort` (no key, quota spent) stops the run: the remaining rows are
@@ -230,6 +248,23 @@ def backfill(root: Path, *, apply: bool = False, limit: int | None = None, delay
     report = BackfillReport(applied=apply)
     oa = openalex or openalex_fetcher(repair=repair)
     ax = arxiv or arxiv_fetcher(repair=repair)
+    today = datetime.now(UTC).date().isoformat()
+    try:
+        asked = _run(root, report, oa, ax, apply=apply, limit=limit, delay=delay, category=category, sleep=sleep,
+                     repair=repair, recheck=recheck, flush_every=flush_every, progress=progress, today=today)
+    except KeyboardInterrupt:  # the batch in hand was written by the manifest's ``finally``
+        report.stopped = report.stopped or "interrupted"
+        asked = sum(1 for r in report.rows if r.outcome not in ("already_filled", "already_checked", "unfillable",
+                                                                "deferred"))
+    if progress is not None:
+        progress({"asked": asked, "done": True, **report.counts()})
+    return report
+
+
+def _run(root: Path, report: BackfillReport, oa: OpenAlexFetch, ax: ArxivFetch, *, apply: bool, limit: int | None,
+         delay: float, category: str | None, sleep: Callable[[float], None], repair: bool, recheck: bool,
+         flush_every: int, progress: Callable[[dict[str, Any]], None] | None, today: str) -> int:
+    """The row loop of :func:`backfill`; returns how many rows were asked (or would be, in a dry run)."""
     asked = 0
     for manifest in _manifests(root, category):
         cat = manifest.parent.name
@@ -242,41 +277,78 @@ def backfill(root: Path, *, apply: bool = False, limit: int | None = None, delay
         if not isinstance(papers, list):
             report.unreadable_manifests.append(f"{cat}/manifest.json")
             continue
-        for row in (r for r in papers if isinstance(r, dict)):
-            where = str(row.get("pdf_path") or row.get("doi") or row.get("arxiv_id") or "?").removeprefix(
-                f"{PDF_PATH_PREFIX}/")
-            need_authors, need_abstract = is_empty(row.get("authors")), is_empty(row.get("abstract"))
-            need_record = repair and (is_empty(row.get("title")) or is_junk_title(row.get("title"))
-                                      or is_empty(row.get("venue")) or row.get("publication_year") is None)
-            if not (need_authors or need_abstract or need_record):
-                report.rows.append(RowResult(cat, where, "already_filled"))
-                continue
-            doi, arxiv_id = _doi_key(row.get("doi")), _arxiv_key(row.get("arxiv_id"))
-            if not doi and not arxiv_id:
-                report.rows.append(RowResult(cat, where, "unfillable", "no_doi_or_arxiv_id"))
-                continue
-            if report.stopped or (limit is not None and asked >= limit):
-                report.rows.append(RowResult(cat, where, "deferred"))
-                continue
-            if not apply:
+        batch: list[tuple[RowResult, Callable[[dict[str, Any]], bool], dict[str, Any], dict[str, Any] | None]] = []
+
+        def flush(manifest: Path = manifest,
+                  batch: list[tuple[RowResult, Callable[[dict[str, Any]], bool], dict[str, Any],
+                                    dict[str, Any] | None]] = batch) -> None:
+            if not batch:
+                return
+            done = fill_rows_metadata(manifest, [(match, fields, mark) for _, match, fields, mark in batch])
+            for (result, *_), filled in zip(batch, done, strict=True):
+                if result.outcome == "updated":
+                    result.filled = filled
+                    if not filled:
+                        result.outcome = "no_data"
+            batch.clear()
+
+        try:
+            for row in (r for r in papers if isinstance(r, dict)):
+                where = str(row.get("pdf_path") or row.get("doi") or row.get("arxiv_id") or "?").removeprefix(
+                    f"{PDF_PATH_PREFIX}/")
+                need_authors, need_abstract = is_empty(row.get("authors")), is_empty(row.get("abstract"))
+                need_record = repair and (is_empty(row.get("title")) or is_junk_title(row.get("title"))
+                                          or is_empty(row.get("venue")) or row.get("publication_year") is None)
+                if not (need_authors or need_abstract or need_record):
+                    report.rows.append(RowResult(cat, where, "already_filled"))
+                    continue
+                doi, arxiv_id = _doi_key(row.get("doi")), _arxiv_key(row.get("arxiv_id"))
+                if not doi and not arxiv_id:
+                    report.rows.append(RowResult(cat, where, "unfillable", "no_doi_or_arxiv_id"))
+                    continue
+                mark = row.get(BACKFILL_MARK)
+                if (not recheck and isinstance(mark, dict) and mark.get("outcome") in ("not_found", "no_data")
+                        and (bool(mark.get("repair")) or not repair)):
+                    report.rows.append(RowResult(cat, where, "already_checked", str(mark.get("outcome"))))
+                    continue
+                if report.stopped or (limit is not None and asked >= limit):
+                    report.rows.append(RowResult(cat, where, "deferred"))
+                    continue
+                if not apply:
+                    asked += 1
+                    report.rows.append(RowResult(cat, where, "would_fetch"))
+                    continue
+                if asked:
+                    sleep(delay)
                 asked += 1
-                report.rows.append(RowResult(cat, where, "would_fetch"))
-                continue
-            if asked:
-                sleep(delay)
-            asked += 1
-            result = _fetch_row(oa, ax, doi, arxiv_id, need_authors, need_abstract, need_record)
-            result.category, result.pdf_path = cat, where
-            if result.outcome == "found":
-                filled = fill_row_metadata(manifest, _matcher(row), authors=result.authors, abstract=result.abstract,
-                                           title=result.title if repair else None, venue=result.venue if repair else None,
-                                           year=result.year if repair else None)
-                result.outcome, result.filled = ("updated", filled) if filled else ("no_data", [])
-            if result.code in ("openalex_no_key", "openalex_quota"):
-                report.stopped = result.code
-                result.outcome = "deferred"
-            report.rows.append(RowResult(cat, where, result.outcome, result.code, result.filled))
-    return report
+                fetched = _fetch_row(oa, ax, doi, arxiv_id, need_authors, need_abstract, need_record)
+                result = RowResult(cat, where, fetched.outcome, fetched.code)
+                if fetched.code in ("openalex_no_key", "openalex_quota"):
+                    report.stopped = fetched.code
+                    result.outcome = "deferred"
+                elif fetched.outcome == "found":
+                    result.outcome = "updated"  # settled by the flush: no field filled means no_data
+                    fields = {"authors": fetched.authors, "abstract": fetched.abstract,
+                              "title": fetched.title if repair else None, "venue": fetched.venue if repair else None,
+                              "year": fetched.year if repair else None}
+                    stamp = {"outcome": "no_data", "checked": today, "repair": repair}
+                    batch.append((result, _matcher(row), fields, stamp if not _would_fill(row, fields) else None))
+                elif fetched.outcome == "not_found":
+                    batch.append((result, _matcher(row), {}, {"outcome": "not_found", "checked": today,
+                                                              "repair": repair}))
+                report.rows.append(result)
+                if len(batch) >= flush_every:
+                    flush()
+                if progress is not None and asked % PROGRESS_EVERY == 0:
+                    progress({"asked": asked, **report.counts()})
+        finally:
+            flush()
+    return asked
+
+
+def _would_fill(row: Mapping[str, Any], fields: Mapping[str, Any]) -> bool:
+    """Whether :func:`~.manifest.fill_missing` would change ``row`` (decides the ``no_data`` stamp up front)."""
+    return bool(fill_missing(json.loads(json.dumps(row)), **fields))
 
 
 @dataclass
@@ -322,4 +394,4 @@ def _fetch_row(oa: OpenAlexFetch, ax: ArxivFetch, doi: str, arxiv_id: str, need_
     return out
 
 
-__all__ = ("BackfillAbort", "BackfillReport", "OUTCOMES", "RowResult", "arxiv_fetcher", "backfill", "openalex_fetcher")
+__all__ = ("BackfillAbort", "BackfillReport", "DEFAULT_FLUSH_EVERY", "OUTCOMES", "RowResult", "arxiv_fetcher", "backfill", "openalex_fetcher")

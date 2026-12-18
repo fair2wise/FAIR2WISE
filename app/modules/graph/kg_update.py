@@ -68,19 +68,30 @@ def _splash_graphql(
 
 
 def rebuild_kg(terms_json: str, kg_json: str) -> JsonObject:
-    """Convert ``terms_json`` to MatKG ``kg_json`` (keeps provenance and snippets, also for nodes that already existed)."""
+    """Convert ``terms_json`` to MatKG ``kg_json`` (keeps provenance and snippets, also for nodes that already existed).
+
+    A library bundle whose ``references.json`` sits next to ``terms_json`` also gets its citation layer (Publication
+    nodes and ``rel:cites`` edges, :mod:`~app.modules.library.paper_references`); any other terms file converts as before.
+    """
     from ..json2kg import convert_terms_to_graph
+    from ..library.paper_references import apply_to_kg_file
 
     out = Path(kg_json)
     out.parent.mkdir(parents=True, exist_ok=True)
     # An extracted bundle keeps every record's passages, pages, properties and publications even when the node was
     # created first as a relation-target stub (pilot 2026-11-24); the legacy CLI and snapshot path stay frozen (T23A).
     graph = convert_terms_to_graph(Path(terms_json), out, merge_existing=True)
+    cites = apply_to_kg_file(out, Path(terms_json).parent)
+    nodes, edges = len(graph.get("things", [])), len(graph.get("associations", []))
+    if cites is not None:  # the layer was written into the file; count what is there now
+        done = json.loads(out.read_text(encoding="utf-8"))
+        nodes, edges = len(done.get("things", [])), len(done.get("associations", []))
     return {
         "status": "success",
         "kg_json": str(out),
-        "nodes": len(graph.get("things", [])),
-        "edges": len(graph.get("associations", [])),
+        "nodes": nodes,
+        "edges": edges,
+        **({"citations": cites} if cites is not None else {}),
     }
 
 

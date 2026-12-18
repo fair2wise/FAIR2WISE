@@ -12,13 +12,13 @@ from __future__ import annotations
 import re
 from typing import Any, cast
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Query, Request
 from pydantic import BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
 
 from ..modules.contracts.context import RequestContext
 from ..modules.contracts.errors import ContractError, ErrorCode
-from ..modules.library.service import LibraryService
+from ..modules.library.service import MAX_PAGE, LibraryService
 from .multipart_upload import PartFile, read_single_file
 from .routes_common import Prefixed, context, project
 from .upload_limits import read_upload_limited
@@ -52,9 +52,19 @@ def install(app: FastAPI) -> FastAPI:
         return cast(dict[str, Any], project(request, library_service(request).status()))
 
     @router.get("/papers")
-    def papers(request: Request, ctx: RequestContext = Depends(context)) -> dict[str, Any]:
-        """The papers of the mounted folder: name, title, DOI, verification and index status."""
-        return cast(dict[str, Any], project(request, library_service(request).list_papers()))
+    def papers(request: Request, ctx: RequestContext = Depends(context),
+               offset: int = Query(default=0, ge=0), limit: int | None = Query(default=None, ge=1, le=MAX_PAGE),
+               category: str | None = Query(default=None, max_length=64),
+               q: str | None = Query(default=None, max_length=200)) -> dict[str, Any]:
+        """The papers of the mounted folder: name, title, DOI, verification and index status.
+
+        Without ``limit`` every paper (as before). With it one page (``offset``, ``limit`` up to 5,000), optionally of
+        one ``category`` and matching ``q`` (path, title or DOI); ``total`` and ``next_offset`` page through the rest.
+        The folder is walked at most every ``F2W_LIBRARY_REFRESH_SECONDS``; new files are hashed in the background
+        (``refreshing``, ``unhashed``).
+        """
+        return cast(dict[str, Any], project(request, library_service(request).list_papers(
+            offset=offset, limit=limit, category=category, query=q)))
 
     @router.get("/categories")
     def categories(request: Request, ctx: RequestContext = Depends(context)) -> dict[str, Any]:

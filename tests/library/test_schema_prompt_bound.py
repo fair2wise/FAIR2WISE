@@ -62,6 +62,7 @@ def test_the_default_factory_passes_the_budget_only_for_user_schemas(monkeypatch
         X.default_orchestrator_factory(model="m", output_file="o", schema_path="s", backend={"name": name}, user_schema=user)
     assert seen[0]["schema_prompt_budget"] == BUDGET_OLLAMA and seen[1]["schema_prompt_budget"] == BUDGET_CBORG
     assert "schema_prompt_budget" not in seen[2] and "sanitize_schema_descriptions" not in seen[2]
+    assert seen[2]["fix_relation_direction"] is True and "fix_relation_direction" not in seen[0]   # 0.1.6: shipped only
 
 
 class CondensedFake(FakeOrchestrator):

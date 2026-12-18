@@ -316,3 +316,21 @@ def test_a_kg_on_a_user_schema_is_not_publishable_and_says_the_kg_is_unaffected(
     assert out.status_code == 501, out.text
     assert P.REASON_USER_SCHEMA in out.text
     assert w.jobs.store.list_jobs() == [] and list(w.release.iterdir()) == []   # nothing exported, nothing queued
+
+
+def test_a_bundle_with_citation_links_publishes(w):
+    """0.1.6: Publication nodes and ``rel:cites`` edges (the citation layer) pass export, adoption and staging."""
+    from app.modules.library import paper_references as R
+
+    doc = json.loads(w._legacy)
+    refs = {"parser": R.PARSER_REVISION, "papers": {"a.pdf": {
+        "sha256": "s", "doi": "10.1000/a", "title": "Paper A", "parser": R.PARSER_REVISION, "status": "ok",
+        "references": [{"index": 1, "raw": "Outside work (2001)", "doi": "10.5555/out", "title": "Outside work"},
+                       {"index": 2, "raw": "A preprint", "arxiv": "2101.01234", "title": "A preprint"}]}}}
+    assert R.apply_to_graph(doc, refs)["cites"] == 2
+    w.bundle("Cites", kg=doc)
+    resp = w.publish("Cites")
+    assert resp.status_code == 200, resp.text
+    assert w.run_job(resp.json()["job_id"]) is JobState.SUCCEEDED, w.view(resp.json()["job_id"])
+    graph = json.loads((w.storage_kg / "cites" / "v1" / "graph.json").read_text())
+    assert sum(1 for e in graph["associations"] if e["predicate"] == "rel:cites") == 2

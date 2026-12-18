@@ -2,7 +2,7 @@
 
 The image supervisor gives the app's processes the values of the image profile (``/etc/fair2wise/profile.json``: ``env`` and
 ``locked_env``), such as ``F2W_WORKDIR`` and ``F2W_LIBRARY_DIR``. A process started by ``exec`` does not inherit them, so an
-operator command that needs a directory (``f2w-library-backfill``, ``f2w-doctor``) completes its environment from the profile
+operator command that needs a directory (``f2w-library-backfill``, ``f2w-library-import``, ``f2w-doctor``) completes its environment from the profile
 first: a variable that is set and not blank always wins, and a missing or unreadable profile changes nothing.
 """
 from __future__ import annotations
