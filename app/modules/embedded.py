@@ -30,6 +30,7 @@ from .contracts.errors import ContractError, ErrorCode
 from .contracts.tools import ToolResult, ToolStatus
 
 if TYPE_CHECKING:
+    from .contracts.context import RequestContext
     from .runtime_bridge.retrieval import LegacyRetrievalService
 
 
@@ -107,7 +108,10 @@ def run_sync[T](factory: Callable[[], Awaitable[T]]) -> T:
 
     try:
         asyncio.get_running_loop()
+        running = True
     except RuntimeError:
+        running = False
+    if not running:  # outside the except block, so a failure here carries no "no running event loop" context
         return asyncio.run(main())
     box: dict[str, Any] = {}
 
@@ -210,6 +214,43 @@ class ThreadedChatModel:
         return getattr(self._inner, name)
 
 
+class LangChainTextModel:
+    """The vision ``TextModel`` (``chat(prompt) -> str``) over an injected LangChain chat model (blocking ``invoke``)."""
+
+    def __init__(self, chat_model: object) -> None:
+        self.chat_model = chat_model
+
+    def chat(self, prompt: str, *, temperature: float = 0.0, timeout: int = 240,
+             trace_label: str | None = None) -> str:
+        """Send ``prompt`` as one user message; ``temperature``/``timeout`` stay the host model's own settings."""
+        reply = self.chat_model.invoke(_to_langchain([{"role": "user", "content": prompt}]))  # type: ignore[attr-defined]
+        return message_text(getattr(reply, "content", reply))
+
+
+class AcquiringPaperSource:
+    """The vision ``PaperSource`` that acquires an open-access PDF first (as ``lit_read_paper`` does), then reads it.
+
+    Args:
+        acquirer: ``literature.acquire.PaperAcquirer``.
+        stored: ``vision.tools.StoredPaperSource`` over the same store, index and parse service.
+    """
+
+    def __init__(self, acquirer: Any, stored: Any) -> None:  # noqa: ANN401  # Any: duck-typed F2W services
+        self.acquirer = acquirer
+        self.stored = stored
+
+    def load(self, ctx: RequestContext, doi: str) -> Any:  # noqa: ANN401  # Any: vision.tools.LoadedPaper
+        """Acquire ``doi`` if needed (``NoSourceAvailable`` says why not), then load the stored paper."""
+        from .literature.legacy import doi_only
+        from .literature.reading import NoSourceAvailable
+
+        result = self.acquirer.acquire(ctx, doi)
+        if not result.ok and result.status != "invalid_doi":
+            raise NoSourceAvailable(doi_only(doi), result.status, reason=result.reason, lookups=result.lookups,
+                                    attempts=len(result.attempts))
+        return self.stored.load(ctx, doi)
+
+
 class NoGraphRetrieval:
     """The retrieval service of a client built with ``graph_source="none"``: every query is ``unavailable``."""
 
@@ -225,6 +266,58 @@ class NoGraphRetrieval:
         raise ContractError(ErrorCode.UNAVAILABLE,
                             "no knowledge graph is configured (graph_source='none'); build the client with "
                             "graph_source='json' and graph_paths=[...] (see f2w-fetch-kg) to answer from a graph")
+
+
+class LiveRetrieval:
+    """``answer_from_knowledge`` over a list of graph files that can grow (an ingesting host's graphs, B4).
+
+    With no file the query is ``unavailable`` (as :class:`NoGraphRetrieval`); otherwise a
+    :class:`SerializedRetrieval` over ``build(files)`` answers, rebuilt when the list changes or a file is replaced.
+
+    Args:
+        files: Returns the graph files right now.
+        build: ``files -> LegacyRetrievalService``.
+    """
+
+    def __init__(self, files: Callable[[], Sequence[Path]],
+                 build: Callable[[tuple[str, ...]], LegacyRetrievalService]) -> None:
+        self._files = files
+        self._build = build
+        self._service: SerializedRetrieval | None = None
+        self._key: tuple[tuple[str, int], ...] | None = None
+        self._lock = threading.Lock()
+        self._retired_calls = 0
+
+    @property
+    def calls(self) -> int:
+        """Queries run, across rebuilds."""
+        return self._retired_calls + (self._service.calls if self._service is not None else 0)
+
+    def _current(self) -> SerializedRetrieval | None:
+        paths = tuple(Path(p) for p in self._files())
+        if not paths:
+            return None
+        key = files_key(paths)
+        with self._lock:
+            if self._service is None or key != self._key:
+                if self._service is not None:
+                    self._retired_calls += self._service.calls
+                self._service = SerializedRetrieval(self._build(tuple(str(p) for p in paths)))
+                self._key = key
+            return self._service
+
+    async def query(self, question: str, *, history: Sequence[dict[str, str]] | None = None,
+                    source_rag: bool | None = None, use_live_tiled: bool | None = None) -> Any:  # noqa: ANN401  # Any: legacy verdict
+        """Answer from the current graphs.
+
+        Raises:
+            ContractError: ``UNAVAILABLE`` while there is no graph yet.
+        """
+        service = self._current()
+        if service is None:
+            raise ContractError(ErrorCode.UNAVAILABLE, "no knowledge graph yet: nothing was ingested and no "
+                                "graph_paths were given")
+        return await service.query(question, history=history, source_rag=source_rag, use_live_tiled=use_live_tiled)
 
 
 class SerializedRetrieval:
@@ -255,17 +348,40 @@ class SerializedRetrieval:
             self._lock.release()
 
 
+def files_key(paths: Sequence[Path]) -> tuple[tuple[str, int], ...]:
+    """``(path, mtime_ns)`` of each file: changes when a file is replaced (the ingest graph is swapped atomically)."""
+    out = []
+    for path in paths:
+        try:
+            out.append((str(path), path.stat().st_mtime_ns))
+        except OSError:
+            out.append((str(path), 0))
+    return tuple(out)
+
+
 class GraphLookup:
     """Model-free lexical lookup over JSON knowledge graphs (loaded on first use, one at a time).
 
     Args:
-        paths: JSON KG files; the graph id of each is ``multi_kg.graph_id_for_path`` (``matkg_rsoxs_v4`` style).
+        paths: JSON KG files, or a callable returning them (a list that grows when a host ingests papers); the
+            graph id of each is ``multi_kg.graph_id_for_path`` (``matkg_rsoxs_v4`` style). The graphs reload when
+            the list changes or a file is replaced, so an ingested paper is found without a restart.
     """
 
-    def __init__(self, paths: Sequence[str | Path]) -> None:
-        self.paths = tuple(Path(p) for p in paths)
+    def __init__(self, paths: Sequence[str | Path] | Callable[[], Sequence[str | Path]]) -> None:
+        if callable(paths):
+            self._paths_fn: Callable[[], Sequence[str | Path]] = paths
+        else:
+            fixed = tuple(Path(p) for p in paths)
+            self._paths_fn = lambda: fixed
         self._graphs: dict[str, Any] | None = None
+        self._key: tuple[tuple[str, int], ...] | None = None
         self._lock = threading.Lock()
+
+    @property
+    def paths(self) -> tuple[Path, ...]:
+        """The graph files right now."""
+        return tuple(Path(p) for p in self._paths_fn())
 
     @property
     def graph_ids(self) -> tuple[str, ...]:
@@ -275,12 +391,16 @@ class GraphLookup:
         return tuple(graph_id_for_path(str(p)) for p in self.paths)
 
     def _loaded(self) -> dict[str, Any]:
+        paths = self.paths
+        key = files_key(paths)
         with self._lock:
-            if self._graphs is None:
+            if self._graphs is None or key != self._key:
                 from . import kg_rag_api as krag
+                from .f2w_agent.multi_kg import graph_id_for_path
 
-                self._graphs = {gid: krag.KnowledgeGraph(str(path), graph_source="json", retrieval_backend="lexical")
-                                for gid, path in zip(self.graph_ids, self.paths)}
+                self._graphs = {graph_id_for_path(str(path)): krag.KnowledgeGraph(
+                    str(path), graph_source="json", retrieval_backend="lexical") for path in paths}
+                self._key = key
             return self._graphs
 
     def find(self, question: str, *, limit: int = 10, graphs: Sequence[str] = ()) -> list[dict[str, Any]]:
@@ -326,15 +446,19 @@ class GraphLookup:
 
 
 __all__ = (
+    "AcquiringPaperSource",
     "CONTRACT_STATUSES",
     "GRAPH_SOURCES",
     "GraphLookup",
     "GraphSource",
     "LangChainChatClient",
+    "LangChainTextModel",
+    "LiveRetrieval",
     "NoGraphRetrieval",
     "SerializedRetrieval",
     "ThreadedChatModel",
     "contract_status",
+    "files_key",
     "envelope",
     "failure",
     "message_text",

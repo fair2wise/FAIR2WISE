@@ -145,6 +145,9 @@ class F2WApplication:
         admission: Object with ``slot``/``aslot``; default ``ProviderAdmission()``.
         limits: ``RuntimeLimits``; default ``RuntimeLimits(max_retries=0)`` so a failed
             QA call is not silently re-run (the legacy path makes one attempt).
+        direct_limits: ``RuntimeLimits`` for calls made directly on this instance (the SDK methods), not by the
+            supervisor; default ``limits``. An embedding host raises ``max_output_chars`` here so its own calls get
+            whole results while delegated turns keep the model-context bound.
         provider: Admission key for supervisor model calls.
         system_prompt: Supervisor prompt; default ``QA_DELEGATION_PROMPT``.
         identity_port: ALS identity port for :meth:`context` (unused on ``:local``).
@@ -156,6 +159,11 @@ class F2WApplication:
         literature: Optional ``literature.tools.LiteratureToolset`` (T05): registers the six ``lit_*``
             tools beside ``answer_from_knowledge`` (the SDK literature methods run them through this
             instance's executor; T15).
+        vision: Optional ``vision.tools.VisionToolset`` (T09): registers the ``vision_*`` and ``science_*`` tools and
+            the ``read_paper_figures`` skill.
+        ingest: Optional ``embedded_ingest.IngestTools``: registers the ``ingest_propose_*`` and ``ingest_job_status``
+            tools and the ``ingest_papers`` skill (planning and status only; nothing is written without the host's
+            approval).
         evidence: Optional candidate evidence source for the SDK evidence methods (T15): any object
             with ``evidence`` (``evidence_id -> EvidenceRecord``) and ``quantities``
             (``quantity_id -> QuantityRecord``) mappings, such as ``evidence.InMemoryEvidenceSink``.
@@ -172,6 +180,7 @@ class F2WApplication:
         event_sink: EventSink | None = None,
         admission: Admission | None = None,
         limits: RuntimeLimits | None = None,
+        direct_limits: RuntimeLimits | None = None,
         provider: str = "cborg",
         system_prompt: str | None = None,
         identity_port: TiledIdentityPort | None = None,
@@ -181,6 +190,8 @@ class F2WApplication:
         knowledge: KnowledgeOperations | None = None,
         literature: ToolPack | None = None,
         evidence: EvidenceSource | None = None,
+        vision: ToolPack | None = None,
+        ingest: ToolPack | None = None,
     ) -> None:
         from .agent_runtime.executor import RuntimeLimits, ToolExecutor
         from .agent_runtime.policies import InMemoryEventSink
@@ -208,11 +219,14 @@ class F2WApplication:
         self.knowledge = knowledge
         self.literature = literature
         self.evidence = evidence
+        self.vision = vision
         self.registry = build_read_registry(PinnedArgsService(retrieval), self.ledger, name=name,
-                                            knowledge=knowledge, literature=literature)
+                                            knowledge=knowledge, literature=literature, vision=vision,
+                                            ingest=ingest)
         self.skills = build_read_skills(self.registry)
+        self.direct_limits = direct_limits if direct_limits is not None else self.limits
         self.executor = ToolExecutor(self.registry, event_sink=self.event_sink, admission=self.admission,
-                                     limits=self.limits, clock=clock)
+                                     limits=self.direct_limits, clock=clock)
         self._owned_checkpointer: ManagedCheckpointer | None = None
         self._managed: ManagedCheckpointer | None = None
         self._saver: BaseCheckpointSaver[Any] | None = None

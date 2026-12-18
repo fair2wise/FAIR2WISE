@@ -14,7 +14,10 @@ What it checks, with every socket blocked (``socket.connect``/``getaddrinfo`` ra
    LangChain chat model (``langchain_core``'s ``FakeMessagesListChatModel``, given ``bind_tools``) answers
    ``search_literature``, ``answer_from_knowledge_sync`` (the judge call goes to the fake model) and one ``delegate``
    (the supervisor plans with the fake model and calls ``lit_search_papers``);
-4. no CBORG or Ollama client class is ever instantiated.
+4. no CBORG or Ollama client class is ever instantiated;
+5. with ``--ingest`` (the ``[ingest]`` extra installed): a client built with ``ingest=True`` plans an ingest of a
+   stored PDF (``awaiting_review`` with an estimate, nothing written), runs it after ``approve`` with a fake model
+   (no provider client, no socket), and ``query_knowledge`` finds the new term in the same process.
 
 Prints one JSON summary line and exits non-zero on the first failed check. ``--package app`` runs the same checks on
 a checkout loaded under its installed name (the suite does this; tests/packaging/test_embedded_client.py).
@@ -119,6 +122,85 @@ def fake_model() -> Any:
     ])
 
 
+def text_pdf(*pages: str) -> bytes:
+    """A small multi-page PDF with one text line per page (no PDF library needed)."""
+    objects: list[bytes] = [b"<< /Type /Catalog /Pages 2 0 R >>", b""]
+    kids = []
+    for text in pages:
+        stream = f"BT /F1 9 Tf 20 720 Td ({text}) Tj ET".encode()
+        page_no, content_no = len(objects) + 1, len(objects) + 2
+        kids.append(f"{page_no} 0 R")
+        objects.append(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 2400 792] /Contents %d 0 R "
+                       b"/Resources << /Font << /F1 %d 0 R >> >> >>" % (content_no, 3 + 2 * len(pages)))
+        objects.append(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
+    objects[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(pages)} >>".encode()
+    objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    out += b"%" + b"x" * 4000 + b"\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    for offset in offsets:
+        out += b"%010d 00000 n \n" % offset
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+    return bytes(out)
+
+
+INGEST_DOI = "10.5555/f2w.smoke"
+INGEST_TEXT = ("Polystyrene films were annealed and studied with resonant soft X-ray scattering at the carbon edge "
+               "to resolve the domain spacing of the block copolymer morphology in each sample.")
+
+
+class ExtractModel:
+    """A fake chat model for the term extractor: every reply is one JSON term (thread-safe enough: append only)."""
+
+    model_name = "smoke-extract-model"
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def bind_tools(self, tools: Any, **kwargs: Any) -> ExtractModel:
+        return self
+
+    def invoke(self, messages: Any, *args: Any, **kwargs: Any) -> Any:
+        from langchain_core.messages import AIMessage
+
+        self.calls += 1
+        return AIMessage(content=json.dumps({"terms": [{"term": "polystyrene", "definition": "A polymer.",
+                                                        "category": "Material", "context": INGEST_TEXT,
+                                                        "relations": []}], "snippets": []}))
+
+
+def run_ingest(workdir: Path, *, pkg: str = "f2w") -> dict[str, Any]:
+    """Check 5: plan, approve and run one ingest offline; the new term is found without a restart."""
+    import httpx
+
+    public = importlib.import_module(f"{pkg}.public")
+    forbid_provider_clients(pkg)
+    model = ExtractModel()
+    state = workdir / "ingest-state"
+    http = httpx.Client(transport=openalex_transport())
+    with public.make_client(model, state_dir=state, ingest=True, http_client=http) as client:
+        stored = client.store_paper_pdf(INGEST_DOI, text_pdf(INGEST_TEXT, INGEST_TEXT))
+        check(stored.status.value == "ok", f"store_paper_pdf -> {stored.status} {stored.warnings}")
+        plan = client.ingest_paper(INGEST_DOI)
+        check(plan.status.value == "awaiting_review", f"ingest_paper -> {plan.status} {plan.warnings}")
+        check(model.calls == 0 and not (state / "ingest" / "graph").exists(), "planning called a model or wrote")
+        job = client.approve(plan.data["approval_id"]).data["job_id"]
+        final = client.wait_for_ingest(job, timeout=300)
+        check(final.data["state"] == "completed", f"ingest job -> {final.data['state']} {final.data['error']}")
+        hits = client.query_knowledge("polystyrene").data or {}
+        found = [h for h in hits.get("hits", []) if h["graph_id"] == "f2w_ingested"]
+        check(bool(found), "query_knowledge did not find the ingested term")
+        summary = {"estimate": plan.data["estimate"], "used": final.data["used"], "hits": len(found)}
+    check(model.calls == summary["used"]["model_calls"] > 0, "the job's call count does not match the model's")
+    check(_BLOCKED == [], f"sockets were opened during ingest: {_BLOCKED}")
+    return summary
+
+
 def forbid_provider_clients(pkg: str) -> None:
     """Make every CBORG/Ollama client constructor fail loudly (F4: none may be built on this path)."""
     def refuse(name: str) -> Any:
@@ -201,10 +283,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--workdir", type=Path, default=None, help="scratch directory (default: a temp dir)")
     parser.add_argument("--package", default="f2w", help="import name (f2w installed; app for a checkout)")
+    parser.add_argument("--ingest", action="store_true", help="also run the ingest check (needs the [ingest] extra)")
     args = parser.parse_args(argv)
     block_network()
     workdir = args.workdir or Path(tempfile.mkdtemp(prefix="f2w-smoke-"))
     summary = run(workdir.resolve(), pkg=args.package)
+    if args.ingest:
+        summary["ingest"] = run_ingest(workdir.resolve(), pkg=args.package)
     sys.stdout.write(json.dumps(summary, default=str) + "\n")
     return 0
 

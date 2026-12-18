@@ -400,7 +400,10 @@ def make_answer_tool(service: Any, ledger: LegacyResultLedger) -> Callable[[Any]
                 use_live_tiled=args.get("use_live_tiled"),
             )
         except Exception as exc:  # noqa: BLE001 - mapped to a typed result; original kept for legacy
-            logger.warning("tool call failed", exc_info=True)
+            if isinstance(exc, ContractError):  # an expected, typed outcome (e.g. no graph configured): one line
+                logger.info("answer_from_knowledge: %s (%s)", exc.code.value, exc)
+            else:
+                logger.warning("tool call failed", exc_info=True)
             if is_control_flow(exc):
                 raise
             ledger.put(provenance_id, LegacyEntry(error=exc))

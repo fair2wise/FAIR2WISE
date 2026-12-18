@@ -356,7 +356,7 @@ def test_doi_lookup_and_citations_tools(store):
 
     router = Router().add("GET", "api.openalex.org", "/works/doi:", by_doi)
     router.add("GET", "api.openalex.org", "/works", (200, {"results": [openalex_work("10.1/c", "Citer")]}))
-    router.add("POST", "api.semanticscholar.org", "/graph/v1/paper/", (503, {}))
+    router.add("GET", "api.semanticscholar.org", "/recommendations/v1/papers/forpaper/", (503, {}))
     toolset, _ = _toolset(store, router)
     result = toolset.get_papers_by_doi(inv(local_ctx(), dois="10.1/ok, 10.1/gone, 10.1/down"))
     assert result.status is ToolStatus.PARTIAL and result.data["not_found"] == ["10.1/gone"]

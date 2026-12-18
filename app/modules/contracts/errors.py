@@ -89,3 +89,7 @@ class CapabilityError(ContractError):
         )
         self.operation = operation
         self.backend = backend
+
+
+class BudgetExhausted(RuntimeError):  # noqa: N818 - the public name a host raises from its model wrapper
+    """The model's spending cap is spent: a host raises it from its chat model and an ingest job pauses (resumable)."""

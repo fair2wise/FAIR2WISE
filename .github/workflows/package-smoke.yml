@@ -74,3 +74,11 @@ jobs:
           cd /tmp
           env -i PATH=/usr/bin:/bin HOME=/tmp/smoke-home /tmp/smoke-venv/bin/python -I smoke_installed_client.py \
             --workdir /tmp/smoke-work | tail -n 1
+      - name: Install the [ingest] extra and run the offline ingest smoke
+        run: |
+          wheel="$(ls "$PWD"/dist/fair2wise-*.whl)"
+          /tmp/smoke-venv/bin/pip install --quiet "${wheel}[agents,ingest]"
+          /tmp/smoke-venv/bin/pip check
+          cd /tmp
+          env -i PATH=/usr/bin:/bin HOME=/tmp/smoke-home-ingest /tmp/smoke-venv/bin/python -I smoke_installed_client.py \
+            --ingest --workdir /tmp/smoke-work-ingest | tail -n 1

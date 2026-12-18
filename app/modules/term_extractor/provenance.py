@@ -202,6 +202,16 @@ Output JSON:
 }}"""
 
 
+#: A named code block (function or class with an indented body). Only pages with one get the code-snippet model call.
+NAMED_CODE_BLOCK_RE = re.compile(
+    r"((?:(?:import|from|library|require|using)\s+\S[^\n]*\n)*"
+    r"(?:def|class|function|func)\s+(\w+)\s*[\(\[{]"
+    r"[^\n]*\n"
+    r"(?:[ \t]+[^\n]+\n){1,})",
+    re.MULTILINE,
+)
+
+
 def extract_code_snippets(
     page_text: str,
     chat_client: SyncChatClient,
@@ -219,13 +229,7 @@ def extract_code_snippets(
     if not page_text or len(page_text.split()) < 20:
         return []
 
-    named_block_re = re.compile(
-        r"((?:(?:import|from|library|require|using)\s+\S[^\n]*\n)*"
-        r"(?:def|class|function|func)\s+(\w+)\s*[\(\[{]"
-        r"[^\n]*\n"
-        r"(?:[ \t]+[^\n]+\n){1,})",
-        re.MULTILINE,
-    )
+    named_block_re = NAMED_CODE_BLOCK_RE
 
     regex_results: list[dict[str, Any]] = []
     seen_fn_names: set[str] = set()

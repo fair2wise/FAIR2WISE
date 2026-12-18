@@ -91,7 +91,7 @@ QA_DELEGATION_PROMPT = (
 def build_read_registry(
     service: object, ledger: LegacyResultLedger, *, name: str = "f2w", freeze: bool = True,
     paper_summary: ToolPackOne | None = None, literature: ToolPack | None = None, vision: ToolPack | None = None,
-    knowledge: ToolPack | None = None,
+    knowledge: ToolPack | None = None, ingest: ToolPack | None = None,
 ) -> ToolRegistry:
     """Fresh registry holding ``answer_from_knowledge`` bound to ``service`` and ``ledger``.
 
@@ -110,6 +110,8 @@ def build_read_registry(
         extra.extend(science_registrations())
     if knowledge is not None:  # T19E: the five T19C operations; absent unless the caller passes a bundle
         extra.extend(knowledge.registrations())
+    if ingest is not None:  # embedded ingest: planning/status tools only (an approval stays with the host)
+        extra.extend(ingest.registrations())
     return build_registry(None, include=(), extra=extra, name=name, freeze=freeze)
 
 
@@ -123,6 +125,10 @@ def build_read_skills(registry: ToolRegistry) -> SkillRegistry:
     for skill in (ANALYZE_KNOWLEDGE_GRAPH_SKILL, AUDIT_LITERATURE_CORPUS_SKILL):  # T19E
         if all(name in registry for name in skill.tools):
             skills.append(skill)
+    from ..embedded_ingest import INGEST_SKILL
+
+    if all(name in registry for name in INGEST_SKILL.tools):
+        skills.append(INGEST_SKILL)
     return build_skill_registry(registry, skills=skills, require_coverage=True)
 
 

@@ -118,6 +118,12 @@ class IngestJournal:
                 (state, self._clock(), key, owner),
             )
 
+    def release(self, key: str) -> None:
+        """Mark ``key``'s run as ``interrupted`` and drop its lease (its owner is known to be gone)."""
+        with self._tx() as con:
+            con.execute("UPDATE jobs SET state='interrupted', lease_until=0, updated=? WHERE id=? AND state='running'",
+                        (self._clock(), key))
+
     def checkpoint(self, key: str, operation: str, stage: str) -> dict[str, Any] | None:
         """The settled result of a stage, else ``None``."""
         with self._lock:

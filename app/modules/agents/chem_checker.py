@@ -24,8 +24,9 @@ class ChemicalFormulaValidator:
 
     _REDUCE_PATTERN = re.compile(r"\s+")
 
-    def __init__(self, api_key: str | None = None, timeout: int = 60):
-        self.api_key = api_key or os.getenv("MP_API_KEY")
+    def __init__(self, api_key: str | None = None, timeout: int = 60, *, read_environment: bool = True):
+        """``read_environment=False`` never reads ``MP_API_KEY`` (an embedding host passes the key or none)."""
+        self.api_key = api_key or (os.getenv("MP_API_KEY") if read_environment else None)
         self.timeout = timeout
         self._mp_disabled = False
 

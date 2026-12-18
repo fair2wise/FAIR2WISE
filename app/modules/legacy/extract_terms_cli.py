@@ -53,8 +53,8 @@ from ..cborg_http import openai_http_kwargs, require_cborg_api_key
 from ..cli_output import output
 from ..literature.pdf_reader import PdfDocument, open_pdf
 from ..term_extractor.merge_index import (
-    DEFAULT_EMBED_MODEL,
-    DEFAULT_MERGE_TOP_K,
+    default_embed_model,
+    default_merge_top_k,
     TermMergeIndex,
     build_merge_prompt,
     clean_term,
@@ -609,7 +609,7 @@ class LLMTermExtractor:
         max_workers: int = 50,
         chat_client: ChatClient | None = None,
         chebi_obo_path: str | None = None,
-        merge_top_k: int = DEFAULT_MERGE_TOP_K,
+        merge_top_k: int = default_merge_top_k(),
         merge_embed_model: str = "",
         merge_index: TermMergeIndex | None = None,
     ):
@@ -703,7 +703,7 @@ class LLMTermExtractor:
 
         self.merge_top_k = max(1, int(merge_top_k))
         self._merge_index = merge_index or TermMergeIndex(
-            model_name=merge_embed_model or DEFAULT_EMBED_MODEL,
+            model_name=merge_embed_model or default_embed_model(),
             top_k=self.merge_top_k,
         )
 
@@ -1947,7 +1947,7 @@ def run_extraction(
     temperature: float = 0.0,
     context_length: int = 50,
     max_workers: int = 4,
-    merge_top_k: int = DEFAULT_MERGE_TOP_K,
+    merge_top_k: int = default_merge_top_k(),
     merge_embed_model: str = "",
 ) -> dict[str, Any]:
     """Run term extraction on a folder of PDFs and write the results JSON.
@@ -2092,12 +2092,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--merge-top-k",
         type=int,
-        default=DEFAULT_MERGE_TOP_K,
+        default=default_merge_top_k(),
         help="Nearest existing terms to send to the LLM during fuzzy merge.",
     )
     parser.add_argument(
         "--merge-embed-model",
-        default=os.environ.get("F2W_MERGE_EMBED_MODEL", DEFAULT_EMBED_MODEL),
+        default=default_embed_model(),
         help="SentenceTransformer model for merge candidate retrieval.",
     )
     return parser.parse_args()

@@ -58,12 +58,14 @@ LangGraph code. Construction opens no network connection.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast, overload
 import uuid
 
 from .modules.application import DelegatedOutcome, F2WApplication
 from .modules.contracts import RequestContext, ToolResult
+from .modules.contracts.errors import BudgetExhausted
 from .modules.contracts.json_types import JsonValue
 from .modules.embedded import contract_status, envelope
 from .modules.security.authorization import DeploymentSettings
@@ -86,6 +88,7 @@ if TYPE_CHECKING:  # the operations service is imported only by callers that pas
     from .modules.security.tiled_identity import TiledCredential
 
 __all__ = (
+    "BudgetExhausted",
     "EmbeddedClient",
     "EmbeddedLiteratureAgent",
     "F2WClient",
@@ -227,7 +230,7 @@ class F2WClient:
                                       name=f"{self._app.registry.name}-summary")
             app = self._app
             executor = ToolExecutor(registry, event_sink=app.event_sink, admission=app.admission,
-                                    limits=app.limits, clock=app.clock)
+                                    limits=getattr(app, "direct_limits", app.limits), clock=app.clock)
             self._summary = (executor, tool)
         return self._summary
 
@@ -761,7 +764,8 @@ class EmbeddedClient:
 
     def __init__(self, client: F2WClient, *, chat_model: object, graph_source: GraphSource,
                  graph_paths: Sequence[Path], state_dir: Path | None, session_id: str = "embedded",
-                 http_to_close: object = None, materials_project: bool = False) -> None:
+                 http_to_close: object = None, materials_project: bool = False, papers: object = None,
+                 corpus_audit: bool = False, ingest: object = None) -> None:
         """Wrap ``client`` (use :func:`make_client` rather than calling this directly).
 
         ``http_to_close`` is an HTTP client the factory built; :meth:`close` closes it.
@@ -774,6 +778,9 @@ class EmbeddedClient:
         self._state_dir = state_dir
         self._session_id = session_id
         self._materials_project = materials_project
+        self._papers = papers
+        self._corpus_audit = corpus_audit
+        self._ingest = ingest
 
     # -- introspection ------------------------------------------------------------------------
 
@@ -793,11 +800,16 @@ class EmbeddedClient:
         return self._graph_source
 
     def info(self) -> dict[str, Any]:
-        """A JSON-ready status summary (for a host's status endpoint); reads no file and calls no model.
+        """A JSON-ready status summary (for a host's status endpoint); calls no model.
 
         Keys: ``version``, ``graph_source``, ``graph_ids``, ``graph_paths``, ``model``, ``state_dir``,
-        ``paper_reading`` (whether PDFs can be acquired and read), ``materials_project`` (whether graph answers may
-        call the Materials Project), ``tools`` (registered tool names).
+        ``paper_reading`` (whether PDFs can be acquired and read), ``figure_reading`` (the ``read_figures`` family),
+        ``graph_analysis`` (``graph_statistics``/``compare_graphs``/``paper_subgraph``), ``corpus_audit``,
+        ``materials_project`` (whether graph answers may call the Materials Project), ``ingest`` (whether papers can
+        be ingested into the client's own graph), ``ingest_folders`` (how many folders are trusted), ``ingest_graph``
+        (with ingest: ``graph_id`` ``f2w_ingested``, ``graph_path``, ``exists``, ``papers``, ``nodes``, ``edges``,
+        ``written_at``, ``trusted_folders`` and the merge ``aliases`` count; ``None`` without ingest), ``tools``
+        (registered tool names). With ingest it reads two small files under ``state_dir/ingest``.
         """
         from importlib.metadata import PackageNotFoundError, version
 
@@ -817,7 +829,13 @@ class EmbeddedClient:
             "model": model_name(self._chat_model),
             "state_dir": str(self._state_dir) if self._state_dir is not None else None,
             "paper_reading": getattr(literature, "reader", None) is not None,
+            "figure_reading": "vision_extract_figures" in self._client.application.registry,
+            "graph_analysis": "kg_compute_statistics" in self._client.application.registry and lookup is not None,
+            "corpus_audit": self._corpus_audit,
             "materials_project": self._materials_project,
+            "ingest": self._ingest is not None,
+            "ingest_folders": len(getattr(getattr(self._ingest, "policy", None), "allowed_roots", ()) or ()),
+            "ingest_graph": self._ingest.info() if self._ingest is not None else None,  # type: ignore[attr-defined]
             "tools": sorted(spec.name for spec in self._client.application.registry.list()),
         }
 
@@ -910,6 +928,190 @@ class EmbeddedClient:
         """``lit_read_paper_section``: one bounded section with page and source version (``available_sections`` on a miss)."""
         return self._call("lit_read_paper_section", lambda ctx: self._client.read_section(ctx, work_id, section))
 
+    def store_paper_pdf(self, work_id: str, pdf: bytes) -> ToolResult:
+        """Store a PDF the person obtained themselves (for example through ``open_url``) as the paper ``work_id`` (DOI).
+
+        Afterwards :meth:`read_paper`, :meth:`read_section` and the figure methods read it like an open-access copy.
+        ``invalid`` when ``work_id`` is not a DOI or ``pdf`` is not a PDF; ``unavailable`` without ``state_dir``.
+        """
+        from .modules.contracts.errors import ErrorCode
+        from .modules.contracts.tools import ToolStatus
+        from .modules.embedded import failure
+        from .modules.literature.legacy import doi_key, doi_only
+        from .modules.literature.safe_fetch import PDF_MAGIC
+        from .modules.literature.store import AssetKind
+
+        tool = "store_paper_pdf"
+        papers: Any = self._papers
+        if papers is None:
+            return failure(tool, ErrorCode.UNAVAILABLE, "paper storage needs make_client(state_dir=...)")
+        if not doi_key(work_id):
+            return failure(tool, ErrorCode.INVALID_INPUT, "work_id must be a DOI")
+        if not isinstance(pdf, (bytes, bytearray)) or not bytes(pdf).startswith(PDF_MAGIC):
+            return failure(tool, ErrorCode.INVALID_INPUT, "pdf is not a PDF file")
+
+        def run(ctx: RequestContext) -> ToolResult:
+            ref = papers.store.put(ctx, bytes(pdf), media_type="application/pdf",
+                                   metadata={"kind": AssetKind.SOURCE_PDF.value, "doi": doi_only(work_id),
+                                             "provenance": "user_supplied"})
+            papers.index.add_doi_alias(work_id, ref)
+            return ToolResult(tool=tool, status=ToolStatus.OK,
+                              data={"doi": doi_only(work_id), "source_version": ref, "bytes": len(pdf)})
+
+        return self._call(tool, run)
+
+    # -- citations ----------------------------------------------------------------------------------
+
+    def _openalex_id(self, work_id: str) -> str | None:
+        """The OpenAlex ``W`` id of ``work_id`` (a ``W`` id or a DOI), or ``None`` when OpenAlex does not know it."""
+        from .modules.literature.legacy import doi_key
+        from .modules.literature.openalex import bare_doi
+
+        text = work_id.strip().rstrip("/").rsplit("/", 1)[-1] if not doi_key(work_id) else ""
+        if text[:1].upper() == "W" and text[1:].isdigit():
+            return "W" + text[1:]
+        oa = getattr(self._client.application.literature, "client", None)
+        if oa is None or not doi_key(work_id):
+            return None
+        work = oa.fetch(f"works/https://doi.org/{bare_doi(work_id)}", {"select": "id"})
+        wid = str(work.get("id") or "") if isinstance(work, Mapping) else ""
+        return wid.rsplit("/", 1)[-1] or None
+
+    def citing_works(self, work_id: str, *, limit: int = 10) -> ToolResult:
+        """``lit_find_citing_papers``: later works citing ``work_id`` (a DOI or OpenAlex ``W`` id), most-cited first.
+
+        ``limit`` is 1 to 25. ``ok`` with no data when nothing cites it; ``error``/``not_found`` when OpenAlex does
+        not know the work.
+        """
+        from .modules.contracts.errors import ErrorCode
+        from .modules.embedded import failure
+
+        tool = "lit_find_citing_papers"
+        try:
+            wid = self._openalex_id(work_id)
+        except Exception as exc:  # noqa: BLE001 - a failed lookup is a typed result, never raised to the host
+            return failure(tool, ErrorCode.UNAVAILABLE, f"OpenAlex did not answer ({type(exc).__name__})",
+                           retryable=True)
+        if wid is None:
+            return failure(tool, ErrorCode.NOT_FOUND, f"OpenAlex knows no work {work_id}")
+        return self._call(tool, lambda ctx: self._client._run_tool(ctx, tool, {"openalex_id": wid,
+                                                                                "max_results": limit}))
+
+    def related_works(self, work_id: str, *, limit: int = 10) -> ToolResult:
+        """``lit_find_related_papers``: papers on the same problem as ``work_id`` (a DOI or OpenAlex ``W`` id).
+
+        Semantic Scholar recommendations, else OpenAlex's related works: then ``partial`` with a warning naming the
+        fallback (Semantic Scholar throttles clients without ``SEMANTIC_SCHOLAR_API_KEY``). ``limit`` is 1 to 20.
+        """
+        tool = "lit_find_related_papers"
+        return self._call(tool, lambda ctx: self._client._run_tool(ctx, tool, {"paper_id": work_id.strip(),
+                                                                                "max_results": limit}))
+
+    # -- figures and tables -------------------------------------------------------------------------
+
+    def _vision(self, tool: str, work_id: str, **args: Any) -> ToolResult:  # noqa: ANN401  # Any: tool arguments
+        from .modules.contracts.errors import ErrorCode
+        from .modules.embedded import failure
+
+        if tool not in self._client.application.registry:
+            return failure(tool, ErrorCode.UNAVAILABLE, "figure reading needs make_client(state_dir=...) and the "
+                                                        "[parser] extra")
+        payload = {"doi": work_id, **{k: v for k, v in args.items() if v not in (None, "", False)}}
+        return self._call(tool, lambda ctx: self._client._run_tool(ctx, tool, payload))
+
+    def read_figures(self, work_id: str, *, figure_id: str | None = None, page: int | None = None,
+                     use_ocr: bool = False) -> ToolResult:
+        """``vision_extract_figures``: a paper's figures and panels with geometry, readings and uncertainties.
+
+        Read from the PDF text layer (acquired like :meth:`read_paper`); each reading carries a page/figure/panel
+        locator. Withheld readings are findings, not gaps to fill.
+        """
+        return self._vision("vision_extract_figures", work_id, figure_id=figure_id, page=page, use_ocr=use_ocr)
+
+    def classify_figure(self, work_id: str, *, figure_id: str | None = None, panel: str | None = None) -> ToolResult:
+        """``vision_classify_figure``: what kind of figure or panel it is, from its caption (text only)."""
+        return self._vision("vision_classify_figure", work_id, figure_id=figure_id, panel=panel)
+
+    def read_scale_bars(self, work_id: str, *, figure_id: str | None = None, panel: str | None = None) -> ToolResult:
+        """``vision_read_scale``: per-panel scale bars (measured length with the stated length; ambiguous withheld)."""
+        return self._vision("vision_read_scale", work_id, figure_id=figure_id, panel=panel)
+
+    def read_q_range(self, work_id: str, *, figure_id: str | None = None, panel: str | None = None) -> ToolResult:
+        """``vision_read_qrange``: per-panel q-axis ranges in nm^-1 with the unit source."""
+        return self._vision("vision_read_qrange", work_id, figure_id=figure_id, panel=panel)
+
+    def read_orientation(self, work_id: str, *, figure_id: str | None = None) -> ToolResult:
+        """``vision_read_orientation``: orientation statements the paper makes about a figure."""
+        return self._vision("vision_read_orientation", work_id, figure_id=figure_id)
+
+    def read_tables(self, work_id: str, *, table_id: str | None = None, page: int | None = None) -> ToolResult:
+        """``vision_extract_tables``: a paper's tables with cell text and geometry."""
+        return self._vision("vision_extract_tables", work_id, table_id=table_id, page=page)
+
+    # -- knowledge-graph analysis and corpus audit ----------------------------------------------------
+
+    def _knowledge(self, tool: str, args: Mapping[str, Any]) -> ToolResult:
+        from .modules.contracts.errors import ErrorCode
+        from .modules.embedded import failure
+
+        if tool not in self._client.application.registry:
+            need = "make_client(corpus_dir=...)" if tool == "curate_audit_corpus" else "graph_source='json'"
+            return failure(tool, ErrorCode.UNAVAILABLE, f"{tool} needs {need}")
+        return self._call(tool, lambda ctx: self._client._run_tool(ctx, tool, dict(args)))
+
+    def _graph_id(self, graph_id: str | None) -> str:
+        lookup = self._client.graph_lookup
+        ids = list(lookup.graph_ids) if lookup is not None else []
+        if graph_id:
+            return graph_id
+        return ids[0] if len(ids) == 1 else ""
+
+    def graph_statistics(self, graph_id: str | None = None) -> ToolResult:
+        """``kg_compute_statistics``: counts by type, degree and growth of one graph (the only one when omitted)."""
+        return self._knowledge("kg_compute_statistics", {"graph_id": self._graph_id(graph_id)})
+
+    def compare_graphs(self, graph_ids: Sequence[str]) -> ToolResult:
+        """``kg_compare_snapshots``: what changed across 2 to 12 graphs, in the given order."""
+        return self._knowledge("kg_compare_snapshots", {"graph_ids": list(graph_ids)})
+
+    def paper_subgraph(self, paper: str, *, graph_id: str | None = None, max_nodes: int | None = None,
+                       max_edges: int | None = None) -> ToolResult:
+        """``kg_paper_subgraph``: what one graph holds about one paper (DOI or title)."""
+        args: dict[str, Any] = {"graph_id": self._graph_id(graph_id), "paper": paper}
+        if max_nodes is not None:
+            args["max_nodes"] = max_nodes
+        if max_edges is not None:
+            args["max_edges"] = max_edges
+        return self._knowledge("kg_paper_subgraph", args)
+
+    def audit_corpus(self, corpus: str, *, sections: Sequence[str] | None = None) -> ToolResult:
+        """``curate_audit_corpus``: a read-only audit of one extracted-terms corpus in ``corpus_dir``."""
+        args: dict[str, Any] = {"corpus": corpus}
+        if sections is not None:
+            args["sections"] = list(sections)
+        return self._knowledge("curate_audit_corpus", args)
+
+    def summarize_paper_terms(self, terms_path: str | Path, manifest_path: str | Path, filename: str, *,
+                              paper_id: str | None = None, max_terms: int | None = None,
+                              query: str = "") -> ToolResult:
+        """``lit_summarize_extracted_terms``: a deterministic summary of one paper's F2W-extracted terms.
+
+        ``terms_path`` (extracted-terms JSON), ``manifest_path`` (extraction manifest JSON) and ``filename`` (the
+        paper's PDF filename in both) are files of an F2W extraction run, chosen by the host; they are never model
+        arguments. Not reachable through :meth:`EmbeddedLiteratureAgent.delegate`.
+        """
+        from .modules.contracts.errors import ContractError
+        from .modules.embedded import failure, run_sync
+        from .modules.operations.papers import PaperScope
+
+        scope = PaperScope(terms_path=str(terms_path), manifest_path=str(manifest_path), filename=filename,
+                           paper_id=paper_id)
+        try:
+            return run_sync(lambda: self._client.summarize_paper_terms(self.context(), scope, max_terms=max_terms,
+                                                                       query=query))
+        except ContractError as exc:
+            return failure("lit_summarize_extracted_terms", exc.code, str(exc), retryable=exc.retryable)
+
     # -- evidence and knowledge ---------------------------------------------------------------------
 
     def get_evidence(self, evidence_ids: Sequence[str]) -> ToolResult:
@@ -970,10 +1172,134 @@ class EmbeddedClient:
         """The person-facing projection of a result (:meth:`F2WClient.disclose`)."""
         return self._client.disclose(payload)
 
+    # -- ingest into the client's own graph (make_client(ingest=True)) -----------------------------
+
+    def _ingest_call(self, tool: str, fn: Callable[[Any, RequestContext], ToolResult]) -> ToolResult:
+        from .modules.contracts.errors import ErrorCode
+        from .modules.embedded import failure
+
+        service: Any = self._ingest
+        if service is None:
+            return failure(tool, ErrorCode.UNAVAILABLE, "ingest needs make_client(ingest=True, state_dir=...)")
+        return self._call(tool, lambda ctx: fn(service, ctx))
+
+    def ingest_paper(self, work_id: str, *, max_model_calls: int | None = None) -> ToolResult:
+        """Plan adding one paper (a DOI) to the client's own graph: ``awaiting_review`` with ``approval_id``.
+
+        The PDF is the stored one (:meth:`store_paper_pdf`), else an open-access copy acquired now. ``data`` holds the
+        plan: ``approval_id``, ``estimate`` (``model_calls``, ``model_calls_range``, ``tokens`` ...) and ``papers``.
+        Nothing is extracted or written until :meth:`approve`. Ingesting a paper again replaces its record (one
+        record per DOI). ``max_model_calls`` caps the job: when reached it pauses (resumable), never exceeds it.
+        """
+        return self._ingest_call("f2w_ingest_paper", lambda svc, ctx: svc.plan_paper(
+            ctx, work_id, max_model_calls=max_model_calls))
+
+    def ingest_folder(self, path: str | Path, *, dry_run: bool = True, resume: bool = True, limit: int = 0,
+                      doi_check: str | None = None, max_model_calls: int | None = None) -> ToolResult:
+        """A verdict for every PDF in a trusted folder (``make_client(ingest_folders=[...])``).
+
+        ``dry_run=True`` (default) plans and writes nothing: ``ok`` with ``verdicts``, ``counts`` and the
+        ``estimate``. ``dry_run=False`` also returns a plan to approve (``awaiting_review``, ``approval_id``).
+        ``resume=True`` skips files already ingested from the same bytes. A folder outside the trusted ones is
+        ``denied``. ``doi_check``: ``"openalex"`` (default; resolve each DOI and match its title), ``"filename"``
+        (offline: the DOI is printed in the PDF and folded into the file name) or ``"none"`` (offline: the first DOI
+        the PDF prints, unchecked). When OpenAlex is slow, down or refuses, the file's verdict is
+        ``skipped:openalex_unreachable`` with ``retryable: true``, not a failure.
+        """
+        return self._ingest_call("f2w_ingest_folder", lambda svc, ctx: svc.plan_folder(
+            ctx, path, dry_run=dry_run, resume=resume, limit=int(limit), doi_check=doi_check,
+            max_model_calls=max_model_calls))
+
+    def update_graph(self, work_ids: Sequence[str], *, max_model_calls: int | None = None) -> ToolResult:
+        """Plan re-extracting papers already in the client's graph (their records are replaced); needs approval."""
+        return self._ingest_call("f2w_update_graph", lambda svc, ctx: svc.plan_update(
+            ctx, list(work_ids), max_model_calls=max_model_calls))
+
+    def remove_paper(self, work_id: str | Sequence[str]) -> ToolResult:
+        """Plan taking papers (DOIs, or ``sha256:`` keys) out of the client's graph; needs approval.
+
+        Undoes a bad ingest: the paper's terms, its ledger record and its graph entries go; ``not_found`` when it
+        was never ingested.
+        """
+        ids = [work_id] if isinstance(work_id, str) else list(work_id)
+        return self._ingest_call("f2w_remove_paper", lambda svc, ctx: svc.plan_remove(ids))
+
+    def merge_terms(self, *, min_score: float = 0.6, top_k: int = 8,
+                    max_model_calls: int | None = None) -> ToolResult:
+        """Plan F2W's model-checked merge of near-duplicate terms across ingested papers; needs approval.
+
+        Candidates come from character-trigram similarity (``>= min_score``, same category, ``top_k`` per term);
+        the model confirms each with the extractor's merge prompt. An accepted pair becomes an alias the graph
+        applies (the variant is kept as an alias of the canonical term). The estimate counts one call per term
+        with a candidate.
+        """
+        return self._ingest_call("f2w_merge_terms", lambda svc, ctx: svc.plan_merge(
+            min_score=min_score, top_k=top_k, max_model_calls=max_model_calls))
+
+    def rebuild_graph(self) -> ToolResult:
+        """Plan rebuilding the client's graph from every ingested paper (no model call); needs approval."""
+        return self._ingest_call("f2w_rebuild_graph", lambda svc, ctx: svc.plan_rebuild())
+
+    def approve(self, approval_id: str, *, approved_by: str = "host") -> ToolResult:
+        """Pass on the person's approval of a plan: its job starts; ``data["job_id"]`` follows it."""
+        return self._ingest_call("f2w_approve", lambda svc, ctx: svc.approve(approval_id, approved_by=approved_by))
+
+    def reject(self, approval_id: str, *, reason: str = "") -> ToolResult:
+        """Pass on the person's rejection of a plan; nothing is written."""
+        return self._ingest_call("f2w_reject", lambda svc, ctx: svc.reject(approval_id, reason=reason))
+
+    def pending_approvals(self) -> ToolResult:
+        """The plans waiting for a decision (``data["approvals"]``), including those a delegated turn proposed."""
+        from .modules.contracts.tools import ToolStatus
+
+        return self._ingest_call("f2w_pending_approvals", lambda svc, ctx: ToolResult(
+            tool="f2w_pending_approvals", status=ToolStatus.OK, data={"approvals": svc.approvals()}))
+
+    def ingest_status(self, job_id: str) -> ToolResult:
+        """Progress of an ingest job (``partial`` while it is unfinished).
+
+        ``data``: ``state`` (queued, running, paused, interrupted, completed, cancelled, failed), ``papers_done``,
+        ``papers_failed``, model calls, failed calls and tokens used (``used``), ``max_model_calls``,
+        ``pause_reason``, the ``estimate``, each paper's verdict (``status``, ``error``, ``model_calls``,
+        ``terms``, ``relations``) and ``graph`` (``entities_added``, ``links_added`` and the counts before and
+        after).
+        """
+        return self._ingest_call("f2w_ingest_status", lambda svc, ctx: svc.job_status(job_id))
+
+    def ingest_jobs(self) -> ToolResult:
+        """Every ingest job of this ``state_dir`` (``data["jobs"]``), including ones from before a restart."""
+        from .modules.contracts.tools import ToolStatus
+
+        return self._ingest_call("f2w_ingest_jobs", lambda svc, ctx: ToolResult(
+            tool="f2w_ingest_jobs", status=ToolStatus.OK, data={"jobs": svc.jobs()}))
+
+    def cancel_ingest(self, job_id: str) -> ToolResult:
+        """Stop a job after its in-flight calls; finished papers stay, the paper in progress is redone on resume."""
+        return self._ingest_call("f2w_cancel_ingest", lambda svc, ctx: svc.cancel(job_id))
+
+    def resume_ingest(self, job_id: str, *, max_model_calls: int | None = None) -> ToolResult:
+        """Continue a paused, interrupted, cancelled or failed job under its approval (no new approval).
+
+        Papers that finished are not redone. Jobs survive a restart: after one, :meth:`ingest_jobs` lists a job
+        that was running as ``interrupted``. ``max_model_calls`` replaces the job's limit (counted across runs).
+        """
+        return self._ingest_call("f2w_resume_ingest", lambda svc, ctx: svc.resume(
+            job_id, max_model_calls=max_model_calls))
+
+    def wait_for_ingest(self, job_id: str, timeout: float | None = None) -> ToolResult:
+        """Block until the job's current run ends (scripts and tests), then return :meth:`ingest_status`."""
+        def run(svc: Any, ctx: RequestContext) -> ToolResult:  # noqa: ANN401  # Any: IngestService
+            svc.wait(job_id, timeout)
+            return cast(ToolResult, svc.job_status(job_id))
+        return self._ingest_call("f2w_ingest_status", run)
+
     # -- lifecycle ---------------------------------------------------------------------------------
 
     def close(self) -> None:
-        """Close the application (its in-memory checkpointer) and the OpenAlex HTTP client this factory built."""
+        """Close the application (its in-memory checkpointer), stop ingest jobs, close the factory's HTTP client."""
+        ingest: Any = self._ingest
+        if ingest is not None:
+            ingest.close()
         self._client.close()
         close_http = getattr(self._http_to_close, "close", None)
         if callable(close_http):
@@ -1004,8 +1330,9 @@ class EmbeddedLiteratureAgent:
         from .modules.runtime_bridge.qa_tool import TOOL_NAME
 
         names = {spec.name for spec in self.client.client.application.registry.list()}
-        if self.client.graph_source == "none":
-            names.discard(TOOL_NAME)  # no graph: the answer tool would only report ``unavailable``
+        lookup = self.client.client.graph_lookup
+        if lookup is None or not lookup.paths:
+            names.discard(TOOL_NAME)  # no graph (yet): the answer tool would only report ``unavailable``
         if tools is not None:
             names &= set(tools)
         return frozenset(names)
@@ -1034,7 +1361,12 @@ class EmbeddedLiteratureAgent:
         except Exception as exc:  # noqa: BLE001 - a model/runtime failure is a typed result for the host
             return failure(tool, ErrorCode.INTERNAL, f"delegated task failed ({type(exc).__name__}: {str(exc)[:200]})")
         warnings: list[str] = []
-        if outcome.blocked:
+        open_approvals = list(outcome.open_approvals)
+        for result in outcome.tool_results:  # an ingest proposal: the host approves it (EmbeddedClient.approve)
+            approval_id = (result.data or {}).get("approval_id") if result.status == ToolStatus.AWAITING_REVIEW else None
+            if approval_id and approval_id not in open_approvals:
+                open_approvals.append(str(approval_id))
+        if outcome.blocked or len(open_approvals) > len(outcome.open_approvals):
             status = ToolStatus.AWAITING_REVIEW
             warnings.append("the task waits on an approval")
         elif outcome.stopped is not None:
@@ -1053,7 +1385,7 @@ class EmbeddedLiteratureAgent:
             tool=tool, status=status, warnings=tuple(warnings), evidence=tuple(evidence.values()),
             data={"thread_id": thread_id or tid, "answer": outcome.final_text,
                   "tool_calls": [{"tool": r.tool, "status": r.status.value} for r in outcome.tool_results],
-                  "open_approvals": list(outcome.open_approvals), "stopped": outcome.stopped},
+                  "open_approvals": open_approvals, "stopped": outcome.stopped},
         )
 
     def delegate(self, task: str, *, thread_id: str | None = None, tools: Sequence[str] | None = None) -> ToolResult:
@@ -1084,6 +1416,12 @@ def make_client(
     retrieval_backend: str = "lexical",
     materials_project: bool = False,
     materials_project_api_key: str | None = None,
+    max_result_chars: int | None = None,
+    library_proxy_prefix: str | None = None,
+    corpus_dir: str | Path | None = None,
+    ingest: bool = False,
+    ingest_folders: Sequence[str | Path] = (),
+    ingest_budget_error: Callable[[BaseException], bool] | None = None,
 ) -> EmbeddedClient:
     """Build an :class:`EmbeddedClient` for a host agent (forge plan section 2).
 
@@ -1110,14 +1448,34 @@ def make_client(
             (a network call per such question). Off by default; ``MP_API_KEY`` in the environment is never read
             and never turns it on. Needs ``graph_source="json"`` and ``materials_project_api_key``.
         materials_project_api_key: The Materials Project API key used when ``materials_project`` is true.
+        max_result_chars: Largest serialized ``data`` a direct client call returns whole; a larger result comes back
+            ``partial`` with a preview. ``None`` (default) never truncates the host's own calls. Delegated turns
+            (:meth:`EmbeddedLiteratureAgent.delegate`) keep their own bound, which protects the model's context.
+        library_proxy_prefix: An institutional library proxy prefix (``https://...login?url=``, ending in ``=`` or
+            ``/``) put in front of the ``open_url`` returned when no open-access PDF can be stored; validated here.
+            The link is for the person's browser and is never requested by F2W.
+        corpus_dir: A directory of F2W extracted-terms corpora (``<name>.json``, as in F2W's ``storage/terminology``)
+            for :meth:`EmbeddedClient.audit_corpus`; ``None`` leaves corpus audit unavailable.
+        ingest: Let the host add papers to a graph it owns (:meth:`EmbeddedClient.ingest_paper` and the rest of the
+            ingest family). Needs ``state_dir``: the graph ``f2w_ingested`` is written under
+            ``state_dir/ingest`` and read alongside any ``graph_paths`` (which are never written). Every write waits
+            for :meth:`EmbeddedClient.approve`. Extraction calls ``chat_model`` only (it needs ``bind_tools``) and
+            the ``[ingest]`` extra.
+        ingest_folders: The folders :meth:`EmbeddedClient.ingest_folder` may read (with ``ingest=True``); a path
+            outside them is refused.
+        ingest_budget_error: The host's test for "this model-call failure means the spending cap is spent": an
+            ingest job then pauses instead of failing the paper. Besides it, :class:`BudgetExhausted` (raise it from
+            the model), HTTP 402 and a 429 about a quota/budget/credit/daily cap pause the job.
 
     Construction reads no ``.env`` file or environment variable, opens no socket and writes no file outside
     ``state_dir``.
 
     Raises:
         TypeError: ``chat_model`` has no ``invoke`` method.
-        ValueError: An unknown or unavailable ``graph_source``, ``graph_paths`` inconsistent with it, or
-            ``materials_project`` without an API key or without a graph.
+        ValueError: An unknown or unavailable ``graph_source``, ``graph_paths`` inconsistent with it,
+            ``materials_project`` without an API key or without a graph, ``max_result_chars`` below 1000, an invalid
+            ``library_proxy_prefix``, a ``corpus_dir`` that is not a directory, ``ingest`` without ``state_dir``,
+            ``ingest_folders`` without ``ingest`` or an ``ingest_folders`` entry that is not a directory.
         FileNotFoundError: A ``graph_paths`` entry does not exist.
     """
     from .modules.embedded import (
@@ -1152,6 +1510,24 @@ def make_client(
             raise FileNotFoundError(f"graph_paths not found: {', '.join(missing)}")
     elif paths:
         raise ValueError("graph_paths is only used with graph_source='json'")
+    if max_result_chars is not None and int(max_result_chars) < 1000:
+        raise ValueError("max_result_chars must be at least 1000 (or None for no limit)")
+    if library_proxy_prefix is not None:
+        from .modules.library.open_link import ProxyPrefixError, validate_proxy_prefix
+
+        try:
+            validate_proxy_prefix(library_proxy_prefix)
+        except ProxyPrefixError as exc:
+            raise ValueError(str(exc).replace("F2W_LIBRARY_PROXY_PREFIX", "library_proxy_prefix")) from None
+    corpus_root = Path(corpus_dir).expanduser() if corpus_dir is not None else None
+    if corpus_root is not None and not corpus_root.is_dir():
+        raise ValueError(f"corpus_dir is not a directory: {corpus_root}")
+    if ingest and state_dir is None:
+        raise ValueError("ingest=True needs state_dir (the ingested graph is written there)")
+    if ingest_folders and not ingest:
+        raise ValueError("ingest_folders is only used with ingest=True")
+    if ingest_budget_error is not None and not ingest:
+        raise ValueError("ingest_budget_error is only used with ingest=True")
     if materials_project:
         if graph_source != "json":
             raise ValueError("materials_project only applies to knowledge-graph answers (graph_source='json')")
@@ -1168,30 +1544,92 @@ def make_client(
         state.mkdir(parents=True, exist_ok=True)
     discovery = oa.OpenAlexClient(http, cache=cache, breaker=oa.QuotaBreaker(),  # type: ignore[arg-type]
                                   settings=oa_settings)
-    reader = _paper_reader(state, http, oa_settings) if state is not None else None
-    literature = LiteratureToolset(discovery, reader,
-                                   scope_provider=authority_scope_provider(SourceAccessAuthority()))
-    retrieval: object
-    if graph_source == "json":
-        retrieval = SerializedRetrieval(LegacyRetrievalService(settings=RetrievalSettings(
-            graph_files=tuple(str(p) for p in paths), graph_source="json", source_rag=False, live_tiled=False,
+    papers = _paper_services(state, http, oa_settings, discovery) if state is not None else None
+    authority = SourceAccessAuthority()
+    literature = LiteratureToolset(discovery, papers.reader if papers is not None else None,
+                                   scope_provider=authority_scope_provider(authority),
+                                   library_proxy_prefix=library_proxy_prefix)
+    vision = None
+    if papers is not None:
+        from .modules.embedded import AcquiringPaperSource, LangChainTextModel
+        from .modules.vision.classification import ChatAdapter
+        from .modules.vision.tools import StoredPaperSource, VisionToolset, figure_scope_provider
+
+        vision = VisionToolset(AcquiringPaperSource(papers.acquirer,
+                                                    StoredPaperSource(papers.store, papers.index, papers.parse)),
+                               scope_provider=figure_scope_provider(authority),
+                               model=ChatAdapter(LangChainTextModel(chat_model)))
+    bundled = paths if graph_source == "json" else ()
+    ingest_service = None
+    if ingest:
+        from .modules.embedded import model_name
+        from .modules.embedded_ingest import IngestService
+
+        ingest_service = IngestService(state, chat_model, papers=papers, trusted_folders=ingest_folders,  # type: ignore[arg-type]
+                                       fetch=discovery.fetch, model_label=model_name(chat_model),
+                                       budget_error=ingest_budget_error)
+
+    def graph_files() -> list[Path]:
+        return [*bundled, *(ingest_service.graph_files() if ingest_service is not None else ())]
+
+    def retrieval_service(files: tuple[str, ...]) -> LegacyRetrievalService:
+        return LegacyRetrievalService(settings=RetrievalSettings(
+            graph_files=files, graph_source="json", source_rag=False, live_tiled=False,
             chat_client=LangChainChatClient(chat_model), retrieval_backend=retrieval_backend,
             materials_project=materials_project,
-            materials_project_api_key=materials_project_api_key if materials_project else None)))
+            materials_project_api_key=materials_project_api_key if materials_project else None))
+
+    retrieval: object
+    if ingest_service is not None:  # the graph list grows as papers are ingested: reads follow it (B4)
+        from .modules.embedded import LiveRetrieval
+
+        retrieval = LiveRetrieval(graph_files, retrieval_service)
+        knowledge = _knowledge_operations(graph_files, corpus_root, always=True)
+    elif graph_source == "json":
+        retrieval = SerializedRetrieval(retrieval_service(tuple(str(p) for p in paths)))
+        knowledge = _knowledge_operations(lambda: list(paths), corpus_root)
     else:
         retrieval = NoGraphRetrieval()
+        knowledge = _knowledge_operations(lambda: [], corpus_root)
+    from .modules.agent_runtime.executor import RuntimeLimits
+
+    limits = RuntimeLimits(max_retries=0)
+    direct = RuntimeLimits(max_retries=0, max_output_chars=int(max_result_chars) if max_result_chars else 10**12)
     application = F2WApplication(settings=settings, retrieval=retrieval, chat_model=ThreadedChatModel(chat_model),
                                  literature=literature, evidence=evidence if evidence is not None else InMemoryEvidenceSink(),
-                                 provider="host", name="f2w-embedded")
-    client = F2WClient(application, owns_application=True,
-                       graph_lookup=GraphLookup(paths) if graph_source == "json" else None)
+                                 knowledge=knowledge, vision=vision, limits=limits, direct_limits=direct,
+                                 ingest=_ingest_tools(ingest_service), provider="host", name="f2w-embedded")
+    lookup = GraphLookup(graph_files) if ingest_service is not None else (
+        GraphLookup(paths) if graph_source == "json" else None)
+    client = F2WClient(application, owns_application=True, graph_lookup=lookup)
     return EmbeddedClient(client, chat_model=chat_model, graph_source=graph_source, graph_paths=paths,
                           state_dir=state, http_to_close=http if owns_http else None,
-                          materials_project=materials_project)
+                          materials_project=materials_project, papers=papers,
+                          corpus_audit=corpus_root is not None, ingest=ingest_service)
 
 
-def _paper_reader(state: Path, http: object, settings: object) -> PaperReader:
-    """A paper reader over ``state/papers``: open-access acquisition, Docling parsing (``[parser]`` extra)."""
+def _ingest_tools(service: object) -> Any:  # noqa: ANN401  # Any: IngestTools, imported lazily
+    """The delegate's ingest tools (planning and status only) over ``service``, or ``None``."""
+    if service is None:
+        return None
+    from .modules.embedded_ingest import IngestTools
+
+    return IngestTools(service)  # type: ignore[arg-type]
+
+
+@dataclass(frozen=True)
+class _PaperServices:
+    """The paper store under ``state_dir/papers`` and the services over it (one set per embedded client)."""
+
+    store: Any
+    index: Any
+    parse: Any
+    acquirer: Any
+    reader: PaperReader
+
+
+def _paper_services(state: Path, http: object, settings: object, openalex: object) -> _PaperServices:
+    """Paper services over ``state/papers``: open-access acquisition, Docling parsing (``[parser]`` extra)."""
     from .modules.literature.acquire import PaperAcquirer
     from .modules.literature.legacy import LegacyIndex
     from .modules.literature.parse_service import ParseService
@@ -1201,5 +1639,28 @@ def _paper_reader(state: Path, http: object, settings: object) -> PaperReader:
 
     store = FileDocumentStore(state / "papers")
     index = LegacyIndex(store)
-    acquirer = PaperAcquirer(store, index, SafeFetcher(http), http, settings)  # type: ignore[arg-type]
-    return PaperReader(store, index, ParseService(store), acquirer)
+    parse = ParseService(store)
+    acquirer = PaperAcquirer(store, index, SafeFetcher(http), http, settings,  # type: ignore[arg-type]
+                             openalex=openalex)
+    return _PaperServices(store, index, parse, acquirer, PaperReader(store, index, parse, acquirer))
+
+
+def _knowledge_operations(graph_paths: Callable[[], Sequence[Path]], corpus_dir: Path | None, *,
+                          always: bool = False) -> Any:  # noqa: ANN401  # Any: KnowledgeOperations, imported lazily
+    """The knowledge-graph analysis tools over ``graph_paths()`` and the corpus audit over ``corpus_dir``.
+
+    ``graph_paths`` is called on each use (an ingesting client's list grows). ``None`` when there is neither a graph
+    nor a corpus directory (nothing to analyse), unless ``always`` (graphs may appear later).
+    """
+    if not graph_paths() and corpus_dir is None and not always:
+        return None
+    from .modules.operations.corpus import CorpusAuditTool
+    from .modules.operations.knowledge import (
+        KnowledgeOperations,
+        directory_corpus_names,
+        directory_corpus_resolver,
+    )
+
+    corpus = CorpusAuditTool(directory_corpus_resolver(corpus_dir)) if corpus_dir is not None else None
+    return KnowledgeOperations.from_graph_files(lambda: [str(p) for p in graph_paths()], corpus=corpus,
+                                                corpora=directory_corpus_names(corpus_dir) if corpus_dir else None)
