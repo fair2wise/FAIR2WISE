@@ -210,8 +210,17 @@ jobs:
         run: |
           pixi install --locked -e dev
           echo "$PWD/.pixi/envs/dev/bin" >> "$GITHUB_PATH"
-      - name: Docling model weights (pinned commits, scripts/fetch_docling_models.py)
+      - name: Cache the Docling model weights (pins live in the fetch script; OCR files follow the locked rapidocr)
+        # Hugging Face rate-limits the runners' shared addresses (HTTP 429): with the cache, a run downloads only
+        # when a pin changed.
         if: ${{ steps.filter.outputs.run == 'true' }}
+        id: docling-weights
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        with:
+          path: ${{ runner.temp }}/docling
+          key: docling-weights-${{ runner.os }}-${{ hashFiles('scripts/fetch_docling_models.py', 'pixi.lock') }}
+      - name: Docling model weights (pinned commits, scripts/fetch_docling_models.py)
+        if: ${{ steps.filter.outputs.run == 'true' && steps.docling-weights.outputs.cache-hit != 'true' }}
         run: python scripts/fetch_docling_models.py --dest "$RUNNER_TEMP/docling"
       - name: Docling tests (-m docling)
         if: ${{ steps.filter.outputs.run == 'true' }}
@@ -406,8 +415,15 @@ jobs:
         run: |
           pixi install --locked -e dev
           echo "$PWD/.pixi/envs/dev/bin" >> "$GITHUB_PATH"
+      - name: Cache the Docling model weights (pins live in the fetch script; OCR files follow the locked rapidocr)
+        id: docling-weights
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+        with:
+          path: ${{ runner.temp }}/docling
+          key: docling-weights-${{ runner.os }}-${{ hashFiles('scripts/fetch_docling_models.py', 'pixi.lock') }}
       - name: Docling model weights (pinned commits, scripts/fetch_docling_models.py)
         # Not in the repo or the lock: the parser tests that run real Docling conversions read them from here.
+        if: ${{ steps.docling-weights.outputs.cache-hit != 'true' }}
         run: python scripts/fetch_docling_models.py --dest "$RUNNER_TEMP/docling"
       - name: Coverage (full not-slow suite with the Docling weights, T27 80% target per module, report only)
         run: |
