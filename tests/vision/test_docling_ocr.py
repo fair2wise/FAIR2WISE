@@ -246,3 +246,47 @@ def test_real_docling_ocr_reads_axis_labels_of_a_synthetic_figure(docling_ocr_en
         assert text in by_text, (text, sorted(by_text))
         x0, y0, _, _ = by_text[text].box_px
         assert abs(x0 - x) < 15 and abs(y0 - y) < 15
+
+
+def test_fetch_script_waits_out_a_rate_limit():
+    """Hugging Face answers 429 to the CI runners' shared addresses; the fetch waits and tries again."""
+    sys.path.insert(0, str(REPO / "scripts"))
+    try:
+        import fetch_docling_models as fetch
+    finally:
+        sys.path.remove(str(REPO / "scripts"))
+
+    class Limited(Exception):
+        def __init__(self, status, text="", headers=None):
+            super().__init__(text)
+            self.response = type("R", (), {"status_code": status, "headers": headers or {}})()
+
+    message = "429 Too Many Requests: you have reached your 'api' rate limit.\nRetry after 89 seconds (0/500 ...)"
+    assert fetch.retry_wait(Limited(429, message), 0) == 94.0  # the wait the host asked for, plus 5 s
+    assert fetch.retry_wait(Limited(429, headers={"Retry-After": "30"}), 0) == 35.0
+    assert fetch.retry_wait(Limited(503), 1) == 35.0 and fetch.retry_wait(Limited(503), 9) == fetch.MAX_WAIT_S
+    assert fetch.retry_wait(Limited(404), 0) is None and fetch.retry_wait(ValueError("x"), 0) is None
+
+    waits: list[float] = []
+    failures = [Limited(429, message), Limited(502)]
+
+    def step():
+        if failures:
+            raise failures.pop(0)
+        return "done"
+
+    assert fetch.with_retries(step, "weights", sleep=waits.append) == "done" and waits == [94.0, 35.0]
+
+    def missing():
+        raise Limited(404)
+
+    with pytest.raises(Limited):
+        fetch.with_retries(missing, "weights", sleep=waits.append)  # not a rate limit: no retry
+    assert len(waits) == 2
+
+    def always():
+        raise Limited(429)
+
+    with pytest.raises(Limited):
+        fetch.with_retries(always, "weights", sleep=waits.append)
+    assert len(waits) == 2 + fetch.ATTEMPTS - 1

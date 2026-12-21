@@ -91,6 +91,9 @@ MERGE_MODE_CALLS_RANGE = (8, 25)
 MERGE_MODE_PROMPT_FACTOR = 1.5
 MERGE_MODE_REPLY_TOKENS = 200
 CHARS_PER_TOKEN = 4
+#: Pages a model must have finished (in one mode, in this ``state_dir``) before plans use its measured cost per page
+#: instead of the built-in figures (a small local model can take twice the calls).
+MEASURED_MIN_PAGES = 10
 #: Prompt text around a page besides the schema (instructions, tool descriptions, the code-snippet prompt).
 PROMPT_OVERHEAD_CHARS = 3000
 #: Expected reply size per call, in tokens.
@@ -135,6 +138,32 @@ def is_budget_error(exc: BaseException, extra: Callable[[BaseException], bool] |
         return True
     text = str(exc).lower()
     return status == 429 and any(word in text for word in _BUDGET_WORDS)
+
+
+#: Consecutive failed calls that look like the model being down before the job pauses (B-follow-up: a model outage
+#: pauses the job, it does not fail paper after paper).
+UNAVAILABLE_PAUSE_AFTER = 5
+_UNAVAILABLE_TYPES = frozenset({
+    "APIConnectionError", "APITimeoutError", "ConnectError", "ConnectTimeout", "ReadTimeout", "WriteTimeout",
+    "PoolTimeout", "RemoteProtocolError", "ServiceUnavailableError", "InternalServerError", "ConnectionError",
+    "ConnectionRefusedError", "ConnectionResetError", "TimeoutError",
+})
+
+
+def is_unavailable_error(exc: BaseException) -> bool:
+    """Whether a model-call failure looks like the model (or its server) being down, not a bad request.
+
+    Connection failures and timeouts (by exception type, so no client library is imported), HTTP 500-504, and a
+    "model not found" answer (Ollama's 404 when the model is not pulled).
+    """
+    names = {cls.__name__ for cls in type(exc).__mro__}
+    if names & _UNAVAILABLE_TYPES:
+        return True
+    status = getattr(exc, "status_code", None) or getattr(getattr(exc, "response", None), "status_code", None)
+    if isinstance(status, int) and 500 <= status <= 504:
+        return True
+    text = str(exc).lower()
+    return status == 404 and "model" in text and "not found" in text
 
 
 def hashing_encoder(texts: Sequence[str], *, dim: int = 512) -> Any:  # noqa: ANN401  # Any: numpy array
@@ -322,7 +351,7 @@ def _share(paper: PlannedPaper, max_pages: int | None) -> float:
 
 
 def _paper_estimate(paper: PlannedPaper, schema_chars: int, *, merge: bool,
-                    max_pages: int | None) -> dict[str, int]:
+                    max_pages: int | None, measured: Mapping[str, Any] | None = None) -> dict[str, int]:
     share = _share(paper, max_pages)
     text_pages = round(paper.text_pages * share)
     code_pages = round(paper.code_pages * share)
@@ -340,21 +369,34 @@ def _paper_estimate(paper: PlannedPaper, schema_chars: int, *, merge: bool,
         prompt = 2 * page_prompt + code_prompt + text_pages * LEXICAL_CARRIED_TOKENS * CHARS_PER_TOKEN
         completion = text_pages * (LEXICAL_FIRST_REPLY_TOKENS + LEXICAL_LAST_REPLY_TOKENS) + code_pages * REPLY_TOKENS
         low, high = CALLS_PER_PAGE_MIN * text_pages + code_pages, CALLS_PER_PAGE_MAX * text_pages + code_pages
+    prompt_tokens = prompt // CHARS_PER_TOKEN
+    if measured:
+        pages = max(int(measured["pages"]), 1)
+        calls = round(measured["model_calls"] / pages * text_pages) + code_pages
+        prompt_tokens = round(measured["prompt_tokens"] / pages * text_pages)
+        completion = round(measured["completion_tokens"] / pages * text_pages)
+        low, high = min(low, calls), max(high, math.ceil(calls * 1.5))
     return {"pages": round(paper.pages * share), "text_pages": text_pages, "code_pages": code_pages,
-            "model_calls": calls, "low": low, "high": high, "prompt_tokens": prompt // CHARS_PER_TOKEN,
+            "model_calls": calls, "low": low, "high": high, "prompt_tokens": prompt_tokens,
             "completion_tokens": completion}
 
 
 def estimate(papers: Sequence[PlannedPaper], schema_chars: int, *, merge_during_extraction: bool = False,
-             max_model_calls: int | None = None, max_pages: int | None = None) -> dict[str, Any]:
+             max_model_calls: int | None = None, max_pages: int | None = None,
+             measured: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Model calls and tokens the plan should take (B6, A1); an estimate, not a bound.
 
     ``model_calls`` is the expected count, ``model_calls_range`` the plausible low and high ends. With a
     ``max_model_calls`` limit (per run) the estimate says whether one run can finish (``exceeds_limit``) and how many
     runs it takes (``runs_needed``: start plus ``resume_ingest`` calls, each allowing ``max_model_calls`` more calls).
+    ``measured`` (``model``, ``pages``, ``model_calls``, ``prompt_tokens``, ``completion_tokens``: what this model
+    used on finished papers in this mode) replaces the built-in figures once it covers :data:`MEASURED_MIN_PAGES`.
     """
+    if measured and int(measured.get("pages") or 0) < MEASURED_MIN_PAGES:
+        measured = None
     ready = [p for p in papers if p.status == "ready"]
-    parts = [_paper_estimate(p, schema_chars, merge=merge_during_extraction, max_pages=max_pages) for p in ready]
+    parts = [_paper_estimate(p, schema_chars, merge=merge_during_extraction, max_pages=max_pages, measured=measured)
+             for p in ready]
     calls = sum(x["model_calls"] for x in parts)
     prompt_tokens = sum(x["prompt_tokens"] for x in parts)
     completion = sum(x["completion_tokens"] for x in parts)
@@ -366,6 +408,12 @@ def estimate(papers: Sequence[PlannedPaper], schema_chars: int, *, merge_during_
         method = (f"lexical mode: {CALLS_PER_PAGE} page-agent calls per page with text ({CALLS_PER_PAGE_MIN} to "
                   f"{CALLS_PER_PAGE_MAX}: at most {LEXICAL_TURNS_CAP} agent calls and a JSON fallback) plus one call "
                   f"per page with a code block; tokens ~ characters / {CHARS_PER_TOKEN}")
+    if measured:
+        pages = max(int(measured["pages"]), 1)
+        method = (f"measured on this model ({measured.get('model') or 'the host model'}): "
+                  f"{measured['model_calls'] / pages:.1f} calls and "
+                  f"{(measured['prompt_tokens'] + measured['completion_tokens']) / pages:,.0f} tokens a page over "
+                  f"{pages} finished pages in this mode; " + method)
     view: dict[str, Any] = {
         "papers": len(ready),
         "pages": sum(x["pages"] for x in parts),
@@ -439,6 +487,8 @@ class CallCounter:
         self.prompt_tokens = int(used.get("prompt_tokens") or 0)
         self.completion_tokens = int(used.get("completion_tokens") or 0)
         self.last_error = ""
+        #: Failed calls in a row that looked like the model being down (reset by a call that answers).
+        self.unavailable_in_a_row = 0
 
     def reserve(self, limit: int | None) -> bool:
         """Count one call about to be made; ``False`` (nothing counted) when ``limit`` calls were made already."""
@@ -452,14 +502,17 @@ class CallCounter:
         """Add the reply's ``usage_metadata`` when the model reports it."""
         usage = getattr(reply, "usage_metadata", None) or {}
         with self._lock:
+            self.unavailable_in_a_row = 0
             self.prompt_tokens += int(usage.get("input_tokens") or 0)
             self.completion_tokens += int(usage.get("output_tokens") or 0)
 
-    def error(self, exc: BaseException) -> None:
-        """Count one failed call."""
+    def error(self, exc: BaseException) -> int:
+        """Count one failed call; returns the failures in a row that looked like the model being down."""
         with self._lock:
             self.errors += 1
             self.last_error = f"{type(exc).__name__}: {str(exc)[:200]}"
+            self.unavailable_in_a_row = self.unavailable_in_a_row + 1 if is_unavailable_error(exc) else 0
+            return self.unavailable_in_a_row
 
     def view(self) -> dict[str, int]:
         """The counts so far."""
@@ -528,14 +581,23 @@ class CountingModel:
         except Exception as exc:
             if is_budget_error(exc, rt.budget_check):
                 rt.pause(f"the model's budget is spent ({type(exc).__name__}: {str(exc)[:160]})")
-            else:
-                rt.counter.error(exc)
+            elif rt.counter.error(exc) >= UNAVAILABLE_PAUSE_AFTER:
+                rt.pause(f"the model looks unavailable: {UNAVAILABLE_PAUSE_AFTER} calls in a row failed (last: "
+                         f"{rt.counter.last_error[:160]}); resume_ingest continues when it is back")
             raise
         rt.counter.usage(reply)
         return reply
 
     def __getattr__(self, name: str) -> Any:  # noqa: ANN401  # Any: whatever the wrapped model holds
         return getattr(self._inner, name)
+
+
+def _resumable(job: Mapping[str, Any]) -> bool:
+    """A paused, interrupted, cancelled or failed job, or a finished one with a paper that failed retryably."""
+    if job.get("state") in RESUMABLE:
+        return True
+    return job.get("state") == JOB_COMPLETED and any(
+        str(v.get("status", "")).startswith("failed") and v.get("retryable") for v in job.get("verdicts") or [])
 
 
 def _new_job(job_id: str, plan: Plan) -> dict[str, Any]:
@@ -623,6 +685,30 @@ class IngestService:
         """``{paper key: record}``: one record per DOI (or per PDF without one)."""
         data = _read_json(self.root / "ledger.json", {})
         return data if isinstance(data, dict) else {}
+
+    def _calibration_key(self, merge: bool) -> str:
+        return f"{self.model_label or 'host'}|{'merge' if merge else 'lexical'}"
+
+    def measured(self, merge: bool) -> dict[str, Any] | None:
+        """What the host's model used per finished page in this mode, in this ``state_dir`` (``None`` if nothing)."""
+        data = _read_json(self.root / "calibration.json", {})
+        row = data.get(self._calibration_key(merge)) if isinstance(data, dict) else None
+        return {"model": self.model_label, **row} if isinstance(row, dict) and row.get("pages") else None
+
+    def _measure(self, merge: bool, pages: int, used: Mapping[str, int]) -> None:
+        """Add one finished paper's pages, calls and tokens to the model's calibration."""
+        if pages <= 0 or not used.get("model_calls"):
+            return
+        with self._graph_lock:
+            path = self.root / "calibration.json"
+            data = _read_json(path, {})
+            data = data if isinstance(data, dict) else {}
+            row = data.setdefault(self._calibration_key(merge), {})
+            row["pages"] = int(row.get("pages") or 0) + pages
+            for k in ("model_calls", "prompt_tokens", "completion_tokens"):
+                row[k] = int(row.get(k) or 0) + int(used.get(k) or 0)
+            row["updated_at"] = _now()
+            _write_json_atomic(path, data)
 
     def aliases(self) -> dict[str, str]:
         """``{term key: canonical term}`` decided by approved merges."""
@@ -731,9 +817,10 @@ class IngestService:
         limit = self._limit(max_model_calls)
         opts = dict(options or {})
         if estimate_ is None:
-            estimate_ = estimate(papers, self.schema_chars() if papers else 0,
-                                 merge_during_extraction=bool(opts.get("merge_during_extraction")),
-                                 max_model_calls=limit, max_pages=opts.get("max_pages"))
+            merge = bool(opts.get("merge_during_extraction"))
+            estimate_ = estimate(papers, self.schema_chars() if papers else 0, merge_during_extraction=merge,
+                                 max_model_calls=limit, max_pages=opts.get("max_pages"),
+                                 measured=self.measured(merge))
         plan = Plan(approval_id=f"f2w-approval:{uuid.uuid4().hex}", kind=kind, papers=papers,
                     estimate=estimate_, created_at=_now(), max_model_calls=limit, options=opts)
         with self.state.edit() as state:
@@ -1063,7 +1150,7 @@ class IngestService:
             "verdicts": verdicts, "error": job.get("error", ""), "pause_reason": job.get("pause_reason", ""),
             "graph": job.get("graph", {}), "started_at": job.get("started_at", ""),
             "finished_at": job.get("finished_at", ""), "runs": job.get("runs", 0),
-            "resumable": job["state"] in RESUMABLE,
+            "resumable": _resumable(job),
         }
         if live and runtime is not None and runtime.page:
             view["page"] = dict(runtime.page)
@@ -1108,14 +1195,16 @@ class IngestService:
                tool: str = "f2w_resume_ingest") -> ToolResult:
         """Run a paused, interrupted, cancelled or failed job again under its approval (no new approval).
 
-        Finished papers are not redone (B5). ``max_model_calls`` replaces the job's limit (it counts every call
-        the job made, across runs).
+        A finished job resumes too when one of its papers failed retryably (``failed:extract``, ``failed:model``):
+        only those papers run again. Finished papers and pages are not redone (B5, A3). ``max_model_calls`` replaces
+        the job's limit for this run.
         """
         self.recover()
         job = self._job_data(job_id)
-        if job["state"] not in RESUMABLE:
+        if not _resumable(job):
             raise ContractError(ErrorCode.CONFLICT, f"job {job_id!r} is {job['state']}; only a paused, interrupted, "
-                                "cancelled or failed job resumes", retryable=False)
+                                "cancelled or failed job, or one with a retryable failed paper, resumes",
+                                retryable=False)
         limit = self._limit(max_model_calls) if max_model_calls is not None else job.get("max_model_calls")
         self._update_job(job_id, state=JOB_QUEUED, error="", pause_reason="", pid=os.getpid(), max_model_calls=limit,
                          finished_at="")
@@ -1295,6 +1384,7 @@ class IngestService:
         orch.cancel_check = cancel
         orch.known_publications = known
         orch.events = events
+        orch.unread_failed_pages = True  # a page whose model calls all failed is read again on resume
         return orch
 
     def ingest_one(self, rt: _Runtime, plan: Plan, paper: PlannedPaper) -> dict[str, Any]:
@@ -1356,6 +1446,9 @@ class IngestService:
                                      merge_during_extraction=merge)
             journal = self._journal_db() if rt.journal_key else None
             expected = MERGE_MODE_CALLS_PER_PAGE if merge else CALLS_PER_PAGE
+            calibrated = self.measured(merge)
+            if calibrated and int(calibrated["pages"]) >= MEASURED_MIN_PAGES:
+                expected = max(1, math.ceil(calibrated["model_calls"] / int(calibrated["pages"])))
 
             def page_gate(in_flight: int) -> bool:
                 """Start a page only when the run's remaining calls can finish it (no page cut for want of calls)."""
@@ -1408,8 +1501,12 @@ class IngestService:
                 return {**base, "status": "failed:model", "retryable": True, **spent, **position,
                         "error": rt.counter.last_error, "detail": "every model call for this paper failed"}
             if not orch.last_complete:
+                failed_pages = len(getattr(orch, "last_pages_failed", None) or [])
                 return {**base, "status": "failed:extract", "retryable": True, **spent, **position,
-                        "error": getattr(orch, "refusal", None) or "pages were left unread",
+                        "pages_failed": failed_pages,
+                        "error": getattr(orch, "refusal", None) or (
+                            f"{failed_pages} page(s) failed: {rt.counter.last_error}" if failed_pages
+                            else "pages were left unread"),
                         "detail": f"{selected - len(done)} page(s) could not be read; resume_ingest retries them"}
             fold = self._fold(work / "terms.json", pdf)
             pdf.unlink()
@@ -1429,6 +1526,8 @@ class IngestService:
             (work / "record.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
             self._swap(work, final)
             self._record(paper.key, record)
+            if paper.pages:
+                self._measure(merge, round(paper.text_pages * selected / paper.pages), totals())
         verdict = {**base, "status": "updated" if updated else "ingested", "terms": terms, "relations": relations,
                    "related_to": fold["related_to"], "related_to_share": fold["related_to_share"],
                    "pages": paper.pages, "pages_read": selected, "pages_done": selected,
@@ -1485,6 +1584,16 @@ class IngestService:
         return data if isinstance(data, dict) else {}
 
     @staticmethod
+    def _folds(terms: Sequence[Mapping[str, Any]], aliases: Mapping[str, str]) -> tuple[dict[str, str], dict[str, str]]:
+        """The cross-paper lexical folds of ``terms``, and those with the approved merges (``aliases``) on top."""
+        from .term_extractor.paper_fold import cross_paper_aliases
+
+        lexical = cross_paper_aliases(str(t.get("term") or "") for t in terms)
+        folds = {k: aliases.get(_norm(v), v) for k, v in lexical.items()}
+        folds.update(aliases)
+        return lexical, folds
+
+    @staticmethod
     def _aliased(term: Mapping[str, Any], aliases: Mapping[str, str]) -> dict[str, Any]:
         out = dict(term)
         canonical = aliases.get(_norm(str(out.get("term") or "")))
@@ -1513,12 +1622,14 @@ class IngestService:
                     stale.unlink(missing_ok=True)
                 graph: dict[str, Any] = {"things": [], "associations": []}
             else:
-                terms: list[dict[str, Any]] = []
+                raw: list[dict[str, Any]] = []
                 snippets: list[dict[str, Any]] = []
                 for record in sorted(ledger.values(), key=lambda r: str(r.get("key"))):
                     data = self._paper_terms(str(record.get("key")))
-                    terms.extend(self._aliased(t, aliases) for t in data.get("terms") or [] if isinstance(t, dict))
+                    raw.extend(t for t in data.get("terms") or [] if isinstance(t, dict))
                     snippets.extend(s for s in data.get("code_snippets") or [] if isinstance(s, dict))
+                lexical, folds = self._folds(raw, aliases)
+                terms = [self._aliased(t, folds) for t in raw]
                 graph = build_graph(terms, code_snippets=snippets, merge_existing=True)
                 by_source = {str(r.get("source_paper")): r for r in ledger.values()}
                 for node in graph.get("things", []):
@@ -1530,7 +1641,7 @@ class IngestService:
                 graph["f2w_ingest"] = {
                     "graph_id": GRAPH_ID, "written_at": _now(), "extractor_revision": EXTRACTOR_REVISION,
                     "nodes": len(graph.get("things", [])), "edges": len(graph.get("associations", [])),
-                    "aliases": len(aliases),
+                    "aliases": len(aliases), "cross_paper_folds": len(lexical),
                     "papers": [{k: r.get(k) for k in ("key", "doi", "title", "source_paper", "provenance_id",
                                                       "ingested_at", "terms")} for r in ledger.values()],
                 }
@@ -1558,17 +1669,16 @@ class IngestService:
 
     def _merge_names(self) -> list[dict[str, Any]]:
         """Distinct terms of the writable graph (after current aliases), most-cited first."""
-        aliases = self.aliases()
+        raws = [raw for key in sorted(self.ledger()) for raw in self._paper_terms(key).get("terms") or []
+                if isinstance(raw, dict) and raw.get("term")]
+        _, folds = self._folds(raws, self.aliases())
         seen: dict[str, dict[str, Any]] = {}
-        for key in sorted(self.ledger()):
-            for raw in self._paper_terms(key).get("terms") or []:
-                if not isinstance(raw, dict) or not raw.get("term"):
-                    continue
-                term = self._aliased(raw, aliases)
-                name = str(term["term"])
-                row = seen.setdefault(_norm(name), {"term": name, "category": str(term.get("category") or ""),
-                                                    "papers": 0})
-                row["papers"] += 1
+        for raw in raws:
+            term = self._aliased(raw, folds)
+            name = str(term["term"])
+            row = seen.setdefault(_norm(name), {"term": name, "category": str(term.get("category") or ""),
+                                                "papers": 0})
+            row["papers"] += 1
         return sorted(seen.values(), key=lambda r: (-r["papers"], r["term"].lower()))
 
     @staticmethod
@@ -1785,5 +1895,5 @@ class IngestTools:
 __all__ = (
     "DOI_CHECKS", "EXTRACTOR_REVISION", "GRAPH_FILE", "GRAPH_ID", "INGEST_SKILL", "INGEST_SPECS", "BudgetExhausted",
     "CallCounter", "CountingModel", "IngestService", "IngestTools", "Plan", "PlannedPaper", "estimate",
-    "hashing_encoder", "is_budget_error", "paper_key",
+    "hashing_encoder", "is_budget_error", "is_unavailable_error", "paper_key",
 )

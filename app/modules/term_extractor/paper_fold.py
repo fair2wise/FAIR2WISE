@@ -16,14 +16,22 @@ records, deterministically:
 3. **Categories (C3).** A folded term keeps one category, the most specific one used (:data:`CATEGORY_RANK`).
    A relation target that is not a term of the paper becomes a term whose category is the slot's range class; when
    the range is not a schema class the relation is dropped. No term is left without a schema category (never
-   ``Unknown``).
+   ``Unknown``). A term left at the schema root (``Thing``) takes the range class of the slots that point at it,
+   else the one class whose name holds its registered category's words; otherwise it stays ``Thing``, flagged
+   ``uncategorised`` and counted.
 4. **Relations (C4).** Relations are de-duplicated after the fold, self-relations dropped, and the share of
    ``related_to`` is reported.
+
+:func:`cross_paper_aliases` applies the safe part of rule 2 across papers when the writable graph is built: names
+equal after normalising (hyphens and spaces too), a name ``Long form (ABBR)`` with the plain ``ABBR`` of another
+paper when the names that declare ``ABBR`` agree on the long form and ``ABBR`` has at least three characters, and a
+name holding such an ``ABBR`` with the same name spelled out.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 import re
 from typing import Any
@@ -63,7 +71,8 @@ def name_key(name: str) -> str:
     """Case-, hyphen- and plural-insensitive key of a name, without a trailing ``(ABBR)``."""
     match = _ABBR_TAIL.match(name.strip())
     base = match.group("long") if match else name
-    return " ".join(_words(base))
+    # A name without ASCII letters or digits (a Greek symbol) keeps itself as its key: such names never fold together.
+    return " ".join(_words(base)) or " ".join(base.lower().split())
 
 
 def split_abbreviation(name: str) -> tuple[str, str]:
@@ -102,6 +111,8 @@ class FoldReport:
     stub_terms: int = 0
     dropped_relations: int = 0
     related_to: int = 0
+    categorised: int = 0
+    uncategorised: int = 0
 
     @property
     def related_to_share(self) -> float:
@@ -115,7 +126,8 @@ class FoldReport:
                 "folded": self.folded[:50], "folded_groups": len(self.folded),
                 "abbreviation_mismatches": self.abbreviation_mismatches[:50], "stub_terms": self.stub_terms,
                 "dropped_relations": self.dropped_relations, "related_to": self.related_to,
-                "related_to_share": self.related_to_share}
+                "related_to_share": self.related_to_share, "categorised": self.categorised,
+                "uncategorised": self.uncategorised}
 
 
 class _Groups:
@@ -292,11 +304,135 @@ def fold_paper_terms(terms: Sequence[Mapping[str, Any]], text: str, *,
         term["relations"] = kept
     folded.extend(stubs.values())
     report.stub_terms = len(stubs)
+    if class_set:
+        _categorise_roots(folded, classes, slot_range, report)
     report.terms_after = len(folded)
     report.relations_after = sum(len(t.get("relations") or []) for t in folded)
     report.related_to = sum(1 for t in folded for r in t.get("relations") or []
                             if str(r.get("relation") or "") in (VAGUE_PREDICATE, f"rel:{VAGUE_PREDICATE}"))
     return folded, report
+
+
+_ROOTS = ("Thing", "", "Unknown")
+_CAMEL = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
+
+
+def _class_words(name: str) -> set[str]:
+    return {_singular(w.lower()) for w in _CAMEL.findall(name)}
+
+
+def _class_by_name(category: str, classes: Sequence[str]) -> str | None:
+    """The one schema class whose name holds every word of ``category`` (``Polymer`` -> ``ConjugatedPolymer``)."""
+    wanted = _class_words(category)
+    if not wanted:
+        return None
+    found = [c for c in classes if c not in _ROOTS and wanted <= _class_words(c)]
+    return found[0] if len(found) == 1 else None
+
+
+def _categorise_roots(terms: list[dict[str, Any]], classes: Sequence[str],
+                      slot_range: Callable[[str], str | None] | None, report: FoldReport) -> None:
+    """Give terms left at the schema root a class: the range of the slots pointing at them, else by name."""
+    incoming: dict[str, Counter[str]] = {}
+    for term in terms:
+        for rel in term.get("relations") or []:
+            rng = slot_range(str(rel.get("relation") or "")) if slot_range is not None else None
+            if rng and rng not in _ROOTS:
+                incoming.setdefault(name_key(str(rel.get("related_term") or "")), Counter())[rng] += 1
+    for term in terms:
+        if str(term.get("category") or "") not in _ROOTS:
+            continue
+        votes = incoming.get(name_key(str(term["term"])))
+        guess = votes.most_common(1)[0][0] if votes else _class_by_name(str(term.get("raw_category") or ""), classes)
+        if guess:
+            term.setdefault("raw_category", term.get("category"))
+            term["category"] = guess
+            report.categorised += 1
+        else:
+            term["category"] = "Thing" if "Thing" in classes else term.get("category")
+            term["flags"] = sorted({*(term.get("flags") or []), "uncategorised"})
+            report.uncategorised += 1
+
+
+def _compact(key: str) -> str:
+    """A :func:`name_key` without its spaces: ``p rsoxs`` (``P-RSoXS``) and ``prsoxs`` (``PRSoXS``) are one."""
+    return key.replace(" ", "")
+
+
+def _base_long_form(longs: set[str]) -> str | None:
+    """The long form an abbreviation stands for when several names spell it out.
+
+    The shortest one, when every other only puts qualifier words in front of it (``resonant soft x ray scattering``
+    against ``polarized resonant soft x ray scattering``); ``None`` when two long forms really differ.
+    """
+    base = min(longs, key=lambda k: (len(k.split()), k)).split()
+    if all(k.split()[-len(base):] == base for k in longs):
+        return " ".join(base)
+    return None
+
+
+def cross_paper_aliases(names: Iterable[str]) -> dict[str, str]:
+    """``{lower-cased name: canonical name}`` for names of several papers that are one term (no model call).
+
+    Names fold when:
+
+    * :func:`name_key` makes them equal, or equal but for hyphens and spaces (``P-RSoXS`` / ``PRSoXS``);
+    * one is a plain ``ABBR`` and the other spells it out as ``Long form (ABBR)``. ``ABBR`` needs at least three
+      characters, and the names declaring it must agree on the long form; a long form that only puts qualifier
+      words in front of another (``Polarized resonant ... (RSoXS)``) does not disagree, and the plain ``ABBR``
+      goes with the unqualified one;
+    * one holds such an ``ABBR`` as a word and equals another name once it is spelled out (``polarized RSoXS`` /
+      ``Polarized resonant soft X-ray scattering (P-RSoXS)``).
+
+    The kept name is one with its own abbreviation, else the most used, else the shortest. Names that need no change
+    are left out.
+    """
+    counts = Counter(str(n).strip() for n in names if str(n or "").strip())
+    by_key: dict[str, list[str]] = {}
+    for name in sorted(counts):
+        by_key.setdefault(_compact(name_key(name)), []).append(name)
+    keys = list(by_key)
+    index = {k: i for i, k in enumerate(keys)}
+    groups = _Groups(len(keys))
+    declared: dict[str, set[str]] = {}
+    for name in counts:
+        long_form, abbr = split_abbreviation(name)
+        if abbr and len(abbr) >= 3:
+            declared.setdefault(_compact(name_key(abbr)), set()).add(name_key(long_form))
+    long_of: dict[str, str] = {}  # abbreviation (compact key) -> its long form (name key)
+    for abbr_key, longs in declared.items():
+        base = _base_long_form(longs)
+        if base and _compact(base) != abbr_key:
+            long_of[abbr_key] = base
+    for abbr_key, long_key in long_of.items():
+        if abbr_key in index and _compact(long_key) in index:
+            groups.join(index[abbr_key], index[_compact(long_key)])
+    for name in counts:  # an abbreviation inside a longer name, spelled out
+        words = name_key(name).split()
+        if len(words) < 2 or not any(w in long_of for w in words):
+            continue
+        spelled = _compact(" ".join(long_of.get(w, w) for w in words))
+        own = _compact(name_key(name))
+        if spelled in index and spelled != own:
+            groups.join(index[own], index[spelled])
+    members: dict[int, list[str]] = {}
+    for key in keys:
+        members.setdefault(groups.find(index[key]), []).extend(by_key[key])
+
+    def weight(name: str) -> tuple[bool, int, int, str]:
+        long_form, abbr = split_abbreviation(name)
+        own_abbr = bool(abbr) and long_of.get(_compact(name_key(abbr)), name_key(long_form)) == name_key(long_form)
+        return (own_abbr, counts[name], -len(name), name)
+
+    out: dict[str, str] = {}
+    for group in members.values():
+        if len(group) < 2:
+            continue
+        keep = max(group, key=weight)
+        for name in group:
+            if name != keep:
+                out[name.lower()] = keep
+    return out
 
 
 def schema_ranges(schema: Any) -> tuple[list[str], Callable[[str], str | None]]:  # noqa: ANN401  # Any: SchemaHelper
@@ -312,5 +448,5 @@ def schema_ranges(schema: Any) -> tuple[list[str], Callable[[str], str | None]]:
     return classes, slot_range
 
 
-__all__ = ("CATEGORY_RANK", "FoldReport", "VAGUE_PREDICATE", "abbreviation_matches", "first_definition",
-           "fold_paper_terms", "name_key", "schema_ranges", "split_abbreviation")
+__all__ = ("CATEGORY_RANK", "FoldReport", "VAGUE_PREDICATE", "abbreviation_matches", "cross_paper_aliases",
+           "first_definition", "fold_paper_terms", "name_key", "schema_ranges", "split_abbreviation")

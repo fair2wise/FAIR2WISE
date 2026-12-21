@@ -23,9 +23,52 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+from collections.abc import Callable
 from pathlib import Path
+import re
 import sys
+import time
 from typing import Any
+
+#: Download attempts when the host rate-limits or fails (Hugging Face answers 429 to shared CI addresses).
+ATTEMPTS = 6
+MAX_WAIT_S = 300.0
+_RETRY_AFTER = re.compile(r"retry after (\d+) seconds", re.IGNORECASE)
+
+
+def retry_wait(exc: BaseException, attempt: int) -> float | None:
+    """Seconds to wait before trying again, or ``None`` when ``exc`` is not a rate limit or server failure.
+
+    HTTP 429 and 5xx retry: the wait is the response's ``Retry-After`` header, else the "Retry after N seconds" of
+    the message, else 15 s doubling per attempt; 5 s are added and the wait is capped at :data:`MAX_WAIT_S`.
+    """
+    response = getattr(exc, "response", None)
+    status = getattr(response, "status_code", None)
+    if not isinstance(status, int) or not (status == 429 or 500 <= status <= 599):
+        return None
+    wait: float | None = None
+    header = (getattr(response, "headers", None) or {}).get("Retry-After")
+    if header and str(header).strip().isdigit():
+        wait = float(header)
+    if wait is None:
+        match = _RETRY_AFTER.search(str(exc))
+        wait = float(match.group(1)) if match else 15.0 * 2 ** attempt
+    return min(wait + 5.0, MAX_WAIT_S)
+
+
+def with_retries[T](step: Callable[[], T], what: str, *, sleep: Callable[[float], None] = time.sleep) -> T:
+    """Run ``step``; on a rate limit or server failure wait and run it again, up to :data:`ATTEMPTS` times."""
+    for attempt in range(ATTEMPTS):
+        try:
+            return step()
+        except Exception as exc:  # noqa: BLE001 - only a rate limit or server failure is retried; the rest re-raises
+            wait = retry_wait(exc, attempt)
+            if wait is None or attempt == ATTEMPTS - 1:
+                raise
+            print(f"{what}: {type(exc).__name__}; waiting {wait:.0f} s (attempt {attempt + 1} of {ATTEMPTS})",
+                  file=sys.stderr, flush=True)
+            sleep(wait)
+    raise AssertionError("unreachable")
 
 #: Hugging Face repo id -> commit that was verified against the parser tests.
 PINNED_MODELS: dict[str, str] = {
@@ -56,7 +99,8 @@ def fetch(dest: Path) -> list[Path]:
     out: list[Path] = []
     for repo_id, revision in PINNED_MODELS.items():
         target = dest / model_folder(repo_id)
-        snapshot_download(repo_id, revision=revision, local_dir=str(target))
+        with_retries(lambda r=repo_id, v=revision, t=target: snapshot_download(r, revision=v, local_dir=str(t)),
+                     repo_id)
         out.append(target)
     return out
 
@@ -115,7 +159,8 @@ def fetch_ocr(dest: Path) -> Path:
     from docling.models.stages.ocr.rapid_ocr_model import RapidOcrModel
     from rapidocr.inference_engine.base import InferSession
 
-    folder = RapidOcrModel.download_models(backend=OCR_BACKEND, local_dir=dest / OCR_FOLDER, lang=OCR_LANG)
+    folder = with_retries(lambda: RapidOcrModel.download_models(backend=OCR_BACKEND, local_dir=dest / OCR_FOLDER,
+                                                                lang=OCR_LANG), "RapidOCR checkpoints")
     verify_checkpoints(folder, InferSession.model_info)
     return folder
 

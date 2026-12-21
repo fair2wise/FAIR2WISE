@@ -18,7 +18,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fair2wise"
-version = "0.1.7"
+version = "0.1.8"
 description = "FAIR2WISE literature knowledge-graph services, SDK and agents"
 readme = "README.md"
 license = { file = "LICENSE.txt" }
