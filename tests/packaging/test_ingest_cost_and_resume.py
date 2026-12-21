@@ -373,3 +373,190 @@ def test_pages_in_parallel_is_a_setting(tmp_path, guarded):
         assert client.info()["ingest_graph"]["pages_in_parallel"] == 1
     with pytest.raises(ValueError, match="pages_in_parallel"):
         _client(tmp_path, PageModel(), pages_in_parallel=0)
+
+
+# -- forge's 20-paper run: a model outage pauses the job; a small model's cost is measured; cross-paper folds ------
+
+
+class _Down(ConnectionRefusedError):
+    """What a stopped Ollama or a closed tunnel raises."""
+
+
+def _flaky(model, *, fail_when):
+    """Wrap ``model.invoke``: raise ``fail_when()``'s exception (when it returns one) instead of answering."""
+    original = model.invoke
+
+    def invoke(value, *args, **kwargs):
+        exc = fail_when(value)
+        if exc is not None:
+            raise exc
+        return original(value, *args, **kwargs)
+
+    model.invoke = invoke  # type: ignore[method-assign]
+    return model
+
+
+def test_a_model_outage_pauses_the_job_and_resume_reads_the_unread_pages(tmp_path, guarded, caplog):
+    down = threading.Event()
+    model = PageModel()
+    answered: list[int] = []
+
+    def fail_when(value):
+        if down.is_set():
+            return _Down("[Errno 61] Connection refused")
+        match = _PAGE.search(_text(_messages(value)))
+        answered.append(int(match.group(1)) if match else 0)
+        if len(answered) == 2:
+            down.set()  # the server goes away after two pages
+        return None
+
+    _flaky(model, fail_when=fail_when)
+    caplog.set_level(logging.INFO)
+    with _client(tmp_path, model, pages_in_parallel=1) as client:
+        client.store_paper_pdf(DOI, _pages(6))
+        _, job, paused = _plan_and_run(client)
+        assert paused.data["state"] == "paused", paused.data
+        assert "unavailable" in paused.data["pause_reason"] and "Connection refused" in paused.data["pause_reason"]
+        [verdict] = paused.data["verdicts"]
+        assert verdict["status"] == "paused" and verdict["pages_done"] == 2  # failed pages are not counted read
+        assert paused.data["used"]["model_errors"] == embedded_ingest.UNAVAILABLE_PAUSE_AFTER  # then no more calls
+        down.clear()
+        client.resume_ingest(job)
+        done = client.wait_for_ingest(job, timeout=120).data
+        assert done["state"] == "completed", done
+        assert sorted(answered) == [1, 2, 3, 4, 5, 6]  # every page answered once, none skipped
+        names = {n["name"] for n in json.loads((tmp_path / "state" / "ingest" / "graph" /
+                                                "f2w_ingested.json").read_text())["things"]}
+        assert {f"material {i}" for i in range(1, 7)} <= names
+
+
+def test_a_page_whose_calls_failed_is_left_unread_and_retried(tmp_path, guarded):
+    broken = {"page": 2}
+    model = _flaky(PageModel(), fail_when=lambda value: ValueError("bad reply") if f"PAGE{broken['page']} " in
+                   _text(_messages(value)) else None)
+    with _client(tmp_path, model, pages_in_parallel=1) as client:
+        client.store_paper_pdf(DOI, _pages(3))
+        _, job, status = _plan_and_run(client)
+        [verdict] = status.data["verdicts"]
+        assert verdict["status"] == "failed:extract" and verdict["retryable"] is True, verdict
+        assert verdict["pages_failed"] == 1 and verdict["pages_done"] == 2 and "bad reply" in verdict["error"]
+        assert status.data["resumable"] is True
+        broken["page"] = 0
+        client.resume_ingest(job)
+        done = client.wait_for_ingest(job, timeout=120).data
+        assert done["state"] == "completed" and done["verdicts"][-1]["status"] == "ingested", done
+        assert done["resumable"] is False
+        assert model.pages.count(1) == 1 and model.pages.count(3) == 1  # only the failed page is read again
+
+
+def test_a_single_server_error_does_not_pause(tmp_path, guarded):
+    failures = iter([_Down("blip")])
+    model = _flaky(PageModel(), fail_when=lambda value: next(failures, None))
+    with _client(tmp_path, model, pages_in_parallel=1) as client:
+        client.store_paper_pdf(DOI, _pages(3))
+        _, _, status = _plan_and_run(client)
+        assert status.data["state"] == "completed", status.data  # the JSON fallback read the page
+
+
+@pytest.mark.parametrize("exc,unavailable", [
+    (_Down("refused"), True), (TimeoutError("timed out"), True), (ValueError("bad json"), False),
+])
+def test_unavailable_errors(exc, unavailable):
+    assert embedded_ingest.is_unavailable_error(exc) is unavailable
+
+
+def test_http_status_unavailable_errors():
+    class Err(Exception):
+        def __init__(self, status, text=""):
+            super().__init__(text)
+            self.status_code = status
+
+    assert embedded_ingest.is_unavailable_error(Err(503))
+    assert embedded_ingest.is_unavailable_error(Err(404, 'model "gemma4" not found, try pulling it first'))
+    assert not embedded_ingest.is_unavailable_error(Err(400, "context length exceeded"))
+    assert not embedded_ingest.is_unavailable_error(Err(404, "no such route"))
+
+
+def test_plans_use_the_models_measured_cost_once_it_has_finished_enough_pages(tmp_path, guarded):
+    model = ToolModel(always_tools=True)  # a small model: every page runs to the 4-call turn cap
+    with _client(tmp_path, model) as client:
+        client.store_paper_pdf(DOI, _pages(embedded_ingest.MEASURED_MIN_PAGES))
+        first, _, status = _plan_and_run(client)
+        assert status.data["state"] == "completed", status.data
+        assert first.data["estimate"]["model_calls"] == 2 * embedded_ingest.MEASURED_MIN_PAGES  # built-in figure
+        used = status.data["used"]["model_calls"]
+        assert used == embedded_ingest.LEXICAL_TURNS_CAP * embedded_ingest.MEASURED_MIN_PAGES
+        other = "10.5555/f2w.cost.2"
+        client.store_paper_pdf(other, _pages(5))
+        estimate = client.ingest_paper(other).data["estimate"]
+        assert estimate["model_calls"] == embedded_ingest.LEXICAL_TURNS_CAP * 5  # measured on this model
+        assert estimate["method"].startswith("measured on this model")
+        assert client.ingest_paper(other, merge_during_extraction=True).data["estimate"]["model_calls"] == (
+            embedded_ingest.MERGE_MODE_CALLS_PER_PAGE * 5)  # another mode keeps the built-in figure
+
+
+def test_cross_paper_aliases():
+    from app.modules.term_extractor.paper_fold import cross_paper_aliases
+
+    names = ["RSoXS", "rsoxs", "Resonant soft X-ray scattering (RSoXS)", "resonant soft X-ray scattering",
+             "RSoXS", "polycarbonate (PC)", "PC", "domain size", "domain sizes", "NEXAFS"]
+    folds = cross_paper_aliases(names)
+    keep = "Resonant soft X-ray scattering (RSoXS)"
+    assert folds["rsoxs"] == keep and folds["resonant soft x-ray scattering"] == keep
+    assert "pc" not in folds and "polycarbonate (pc)" not in folds  # a two-letter abbreviation is not trusted
+    assert folds["domain sizes"] == "domain size" and "nexafs" not in folds
+    assert cross_paper_aliases(["Total yield (TEY)", "total electron yield (TEY)", "TEY"]) == {}  # two long forms
+
+
+def test_cross_paper_aliases_on_forges_real_names():
+    """Names from forge's 20-paper RSoXS graph that 949b6f82 left as separate nodes."""
+    from app.modules.term_extractor.paper_fold import cross_paper_aliases
+
+    rsoxs = "resonant soft X-ray scattering (RSoXS)"
+    polarized = "polarized resonant soft X-ray scattering (P-RSoXS)"
+    folds = cross_paper_aliases([
+        "RSoXS", "RSoXS", rsoxs, "Polarized resonant soft x-ray scattering (RSoXS)",  # one paper's own spelling
+        polarized, "Polarized resonant soft X-ray scattering (P-RSoXS)", "P-RSoXS", "PRSoXS", "polarized RSoXS",
+        "NEXAFS", "domain spacing"])
+    assert folds["rsoxs"] == rsoxs  # a long form that only adds a qualifier is not a conflict
+    assert {folds[n] for n in ("p-rsoxs", "prsoxs", "polarized rsoxs",
+                               "polarized resonant soft x-ray scattering (rsoxs)")} == {polarized}
+    assert rsoxs.lower() not in folds and "nexafs" not in folds and "domain spacing" not in folds
+    assert len({rsoxs, *folds.values()}) == 2  # two terms: RSoXS and P-RSoXS
+    assert cross_paper_aliases(["β", "ξ", "χ"]) == {}  # symbols have no ASCII key: never folded together
+    assert name_key("β") != name_key("ξ")
+    assert cross_paper_aliases(["PC 71 BM", "PC71BM", "PC71BM"]) == {"pc 71 bm": "PC71BM"}
+
+
+def test_the_writable_graph_folds_names_across_papers(tmp_path, guarded):
+    model = ToolModel([{"term": "RSoXS", "category": "ExperimentalTechnique", "relations": []}])
+    with _client(tmp_path, model) as client:
+        client.store_paper_pdf(DOI, _pages(1))
+        _plan_and_run(client)
+        model.terms = [{"term": "Resonant soft X-ray scattering (RSoXS)", "category": "ExperimentalTechnique",
+                        "relations": []}, {"term": "rsoxs", "category": "ExperimentalTechnique", "relations": []}]
+        other = "10.5555/f2w.cost.3"
+        client.store_paper_pdf(other, smoke.text_pdf(f"PAGE1 Resonant soft X-ray scattering (RSoXS). {SENTENCE}"))
+        plan = client.ingest_paper(other)
+        job = client.approve(plan.data["approval_id"]).data["job_id"]
+        assert client.wait_for_ingest(job, timeout=120).data["state"] == "completed"
+        graph = json.loads((tmp_path / "state" / "ingest" / "graph" / "f2w_ingested.json").read_text())
+        rsoxs = [n for n in graph["things"] if "rsoxs" in n["name"].lower()]
+        assert [n["name"] for n in rsoxs] == ["Resonant soft X-ray scattering (RSoXS)"], rsoxs
+        assert graph["f2w_ingest"]["cross_paper_folds"] == 1  # "RSoXS"; "rsoxs" folded within its own paper
+
+
+def test_terms_left_at_the_schema_root_get_a_class():
+    classes = ["Thing", "Material", "ConjugatedPolymer", "ExperimentalTechnique", "Property"]
+    ranges = {"measured_by": "ExperimentalTechnique"}
+    terms = [{"term": "P3HT film", "category": "Material",
+              "relations": [{"relation": "measured_by", "related_term": "NEXAFS"}]},
+             {"term": "NEXAFS", "category": "Thing"},
+             {"term": "PM6", "category": "Polymer"},
+             {"term": "a thing", "category": "Thing"}]
+    folded, report = fold_paper_terms(terms, "", classes=classes, slot_range=ranges.get)
+    by = {t["term"]: t for t in folded}
+    assert by["NEXAFS"]["category"] == "ExperimentalTechnique"  # the range of the slot pointing at it
+    assert by["PM6"]["category"] == "ConjugatedPolymer" and by["PM6"]["raw_category"] == "Polymer"  # by name
+    assert by["a thing"]["category"] == "Thing" and "uncategorised" in by["a thing"]["flags"]
+    assert report.view()["categorised"] == 2 and report.view()["uncategorised"] == 1

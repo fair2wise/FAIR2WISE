@@ -235,6 +235,11 @@ class Orchestrator:
     #: ``page_gate(pages_in_flight)`` decides whether :meth:`process_pdf` starts another page (a host's call budget:
     #: no page is started that the remaining budget cannot finish). ``None`` starts every page.
     page_gate: Callable[[int], bool] | None = None
+    #: When true, a page whose model calls all failed (the agent run and its JSON fallback) is left unread rather than
+    #: counted as a page without terms, so a resumed run reads it again (embedded ingest). Off for the legacy pipeline.
+    unread_failed_pages: bool = False
+    #: Set by :meth:`process_pdf`: the pages (0-based) left unread because their model calls failed.
+    last_pages_failed: list[int]
 
     def __init__(
         self,
@@ -544,6 +549,7 @@ class Orchestrator:
                 raise PageStopped(f"{filename} page {page_num + 1}") from exc
             if not self._note_refusal(exc):
                 logger.warning("%s page %d: JSON fallback failed: %s", filename, page_num + 1, self._describe(exc))
+                _PAGE_STOP.failed = True  # the agent run and its fallback both failed: the page was not read
             return False
         result = {"messages": [SimpleNamespace(content=content)]}
         added = self._register_json_terms_from_result(result, filename, page_num, text)
@@ -748,14 +754,18 @@ class Orchestrator:
         selected = [i for i in range(limit) if i not in skipped]
         pages_done = len(skipped)
         self.last_pages_done = []
-        stopped_marker = object()
+        self.last_pages_failed = []
+        stopped_marker, failed_marker = object(), object()
 
         def _process(page_num: int) -> object:
             text = page_texts[page_num]
             _PAGE_STOP.stopped = False
+            _PAGE_STOP.failed = False
             added = self.process_page(text, filename, page_num)
             if _PAGE_STOP.stopped:
                 return stopped_marker
+            if _PAGE_STOP.failed and self.unread_failed_pages:
+                return failed_marker
             if self.refusal is not None:
                 return bool(added)
             try:
@@ -799,6 +809,9 @@ class Orchestrator:
                         outcome = False
                     if outcome is stopped_marker:
                         continue  # not finished: a resumed run does it again
+                    if outcome is failed_marker:
+                        self.last_pages_failed.append(page_i)
+                        continue  # not read: a resumed run tries it again
                     pages_done += 1
                     self.last_pages_done.append(page_i)
                     self._emit("page_done", name=filename, done=pages_done, total=limit)

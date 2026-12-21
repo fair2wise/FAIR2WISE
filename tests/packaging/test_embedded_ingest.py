@@ -549,10 +549,10 @@ def test_a_plain_rate_limit_or_provider_error_is_not_a_budget_stop(tmp_path, gua
 
 def test_merge_terms_is_planned_approved_and_applied_as_aliases(tmp_path, guarded):
     folder = _folder(tmp_path, "FIRST", "SECOND")
-    model = PaperModel({"FIRST": "polystyrene", "SECOND": "poly-styrene"})
+    model = PaperModel({"FIRST": "polystyrene", "SECOND": "polystyrol"})
     with _client(tmp_path, model, folders=[folder]) as client:
         _done(client, client.ingest_folder(folder, dry_run=False, doi_check="filename").data["approval_id"])
-        assert {"polystyrene", "poly-styrene"} <= set(_names(_graph(tmp_path)))  # by name only: two nodes
+        assert {"polystyrene", "polystyrol"} <= set(_names(_graph(tmp_path)))  # the free fold leaves these: two nodes
         calls_before = len(model.prompts)
         plan = client.merge_terms()
         assert plan.status is ToolStatus.AWAITING_REVIEW, plan
@@ -560,8 +560,8 @@ def test_merge_terms_is_planned_approved_and_applied_as_aliases(tmp_path, guarde
         done = _done(client, plan.data["approval_id"])
         assert done["verdicts"][0]["terms_merged"] == 1 and done["used"]["model_calls"] == 1
         graph = _graph(tmp_path)
-        [kept] = [n for n in _names(graph) if n in ("polystyrene", "poly-styrene")]  # one node now
-        other = ({"polystyrene", "poly-styrene"} - {kept}).pop()
+        [kept] = [n for n in _names(graph) if n in ("polystyrene", "polystyrol")]  # one node now
+        other = ({"polystyrene", "polystyrol"} - {kept}).pop()
         node = next(n for n in graph["things"] if n.get("name", "").lower() == kept)
         assert f'"{other}"' in json.dumps(node).lower()  # the variant is kept as an alias
         assert client.info()["ingest_graph"]["aliases"] == 1

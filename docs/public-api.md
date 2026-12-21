@@ -1,4 +1,4 @@
-# FAIR2WISE public API for host agents (v0.1.7)
+# FAIR2WISE public API for host agents (v0.1.8)
 
 This is the contract a host agent (forge) codes against when it imports F2W as a Python package. It covers
 `f2w.public.make_client` and the objects it returns. Everything named in `f2w.public.__all__` is public; anything
@@ -8,7 +8,7 @@ else in the package may change without notice. The older, context-taking `F2WCli
 ## 1. Install
 
 ```bash
-pip install "fair2wise[agents] @ git+https://github.com/fair2wise/FAIR2WISE@v0.1.7"
+pip install "fair2wise[agents] @ git+https://github.com/fair2wise/FAIR2WISE@v0.1.8"
 ```
 
 * Python 3.12. The import name is `f2w`.
@@ -164,8 +164,19 @@ calls, 1 are left`). Nothing is logged as a failure. The paper in progress keeps
 failed: its verdict is `paused` with `pages_done` / `pages`, and `resume_ingest` continues it from the next page. A
 paper bigger than one run's limit therefore finishes over several runs; the plan says how many (`runs_needed`). A spent cap is recognised from `f2w.public.BudgetExhausted`
 (raise it from the model), HTTP 402, a 429 whose message is about a quota, budget, credit or daily cap (a plain rate
-limit is not), or the host's own test `make_client(ingest_budget_error=...)`. Any other model failure is counted
-(`used["model_errors"]`); a paper whose every call failed gets `failed:model` (retryable) and is retried on resume.
+limit is not), or the host's own test `make_client(ingest_budget_error=...)`.
+
+**The model going down.** When 5 model calls in a row fail in a way that means the model or its server is down
+(connection refused or reset, a timeout, HTTP 500-504, or Ollama's "model not found"), the job pauses the same way:
+`pause_reason` is `the model looks unavailable: 5 calls in a row failed (last: ...)`, the paper in progress keeps
+its finished pages, the papers after it are not started, and `resume_ingest` continues when the model is back. A
+call that answers resets the count, so a single server error (the JSON fallback then reads the page) does not
+pause. Each failure counted is one that reached F2W, after the host client's own retries.
+
+Any other model failure is counted (`used["model_errors"]`). A page whose agent call and JSON fallback both failed
+is left unread, not counted as a page without terms. Its paper ends `failed:extract` (retryable, with
+`pages_failed`), or `failed:model` when every call failed, and `resume_ingest` reads only the unread pages again;
+this works on a `completed` job too while it has such a paper (`resumable` is then true).
 
 **Job details** (`ingest_status(...).data`): `state` (`queued`, `running`, `paused`, `interrupted`, `completed`,
 `cancelled`, `failed`), `papers_total`, `papers_done`, `papers_failed`, `current` (the file in progress), `page`
@@ -203,8 +214,16 @@ file name) or `"none"` (offline, unchecked: the first DOI the PDF prints; wrong 
 When OpenAlex is slow, down or refuses the request, the file's verdict is `skipped:openalex_unreachable` with
 `retryable: true`; run the folder again later or choose an offline check.
 
-**Merging.** Extraction keeps each paper separate, so the graph merges two papers' terms only when their names match
-after lower-casing. `merge_terms` plans the extractor's model-checked merge across papers: candidates come from
+**Merging.** Extraction keeps each paper separate. When the graph is written, names of different papers fold
+without a model call when they are equal after normalising case, hyphens, spaces, plurals and a trailing `(ABBR)`
+(`domain size` / `domain sizes`, `RSoXS` / `rsoxs`, `P-RSoXS` / `PRSoXS`). A plain `ABBR` folds into `Long form
+(ABBR)` when it has at least three characters and the papers that spell it out agree on the long form (`RSoXS` into
+`Resonant soft X-ray scattering (RSoXS)`; `PC` is never folded across papers). A long form that only puts qualifier
+words in front of another (`Polarized resonant soft x-ray scattering (RSoXS)`) is not a disagreement: the plain
+`ABBR` goes with the unqualified one. A name that holds such an `ABBR` folds with the same name spelled out
+(`polarized RSoXS` into `Polarized resonant soft X-ray scattering (P-RSoXS)`). The graph's
+`f2w_ingest.cross_paper_folds` counts these. Anything else, such as synonyms and reworded names, needs `merge_terms`. A folder job does not run it on its
+own, because it makes its own model calls and needs its own approval; plan it after the folder job. `merge_terms` plans the extractor's model-checked merge across papers: candidates come from
 character-trigram similarity (at least `min_score`, same category, up to `top_k` per term; no model and no
 download), the more-cited name is the canonical one, and the model confirms each with the extractor's merge prompt
 (one call per term with a candidate; the estimate counts all of them, an upper bound). An accepted match becomes an
@@ -253,6 +272,14 @@ A page with a named code block adds one code-snippet call in both modes. The pag
 characters), 3,000 characters of instructions and the page text; tokens are characters / 4. It is an estimate:
 `ingest_status` reports what was used, with tokens from the model's `usage_metadata` when it reports them.
 
+**Measured per model.** After each finished paper, F2W adds its pages, calls and tokens to
+`state_dir/ingest/calibration.json`, per model (its `model_name`) and mode. Once a model has finished 10 pages in
+a mode, plans for it use what it measured instead of the figures above (`method` then starts `measured on this
+model`), and the per-run page budget starts from its measured calls per page. On forge's 20-paper run, Ollama
+`gemma4:12b-mlx` took about 4 calls a page (740 calls on 189 pages) where the built-in figure is 2: the first plan
+on a new model can be about half the real count; later plans are not. The range (`model_calls_range`, up to 5 calls
+a page) did cover it.
+
 **The within-paper fold.** When a paper's pages are all read, its terms are folded without a model call
 (`f2w.term_extractor.paper_fold`): names equal after normalising case, hyphens, plurals and a trailing `(ABBR)`
 become one term, as do a term and its verified abbreviation or listed alias, and names that differ only in a last word
@@ -260,8 +287,12 @@ ending with the other's (`Las Conchas fire` / `Las Conchas wildfire`). A parenth
 when the paper's first definition of it follows the same long form (otherwise it is removed and the term flagged
 `abbreviation_mismatch`). A folded term takes the most specific category of its names (one table,
 `paper_fold.CATEGORY_RANK`); a relation to a name the paper never registered creates that term with the relation
-slot's range class, or the relation is dropped when the range is not a schema class, so no node is `Unknown`. The
-verdict's `terms`, `relations` and `related_to_share` are counted after the fold; `fold` lists what was merged.
+slot's range class, or the relation is dropped when the range is not a schema class, so no node is `Unknown`. A term
+left at the schema root `Thing` (registered as `Thing`, or under a category outside the schema) takes the range class
+of the relation slots that point at it, else the one schema class whose name holds its category's words (`Polymer` ->
+`ConjugatedPolymer`); otherwise it stays `Thing`, flagged `uncategorised`. The verdict's `terms`, `relations` and
+`related_to_share` are counted after the fold; `fold` lists what was merged, with `categorised` and `uncategorised`
+counts.
 
 **Extraction** is F2W's term extractor with the host's model: the page agent needs `bind_tools`, and
 `pages_in_parallel` pages (default 4) are read at a time, so the model is called from up to that many threads at once. No CBORG or Ollama client is built, no
@@ -373,6 +404,8 @@ Removing or renaming anything in `f2w.public.__all__`, or changing a signature i
 `corpus_dir`, `ingest`, `ingest_folders` and `ingest_budget_error` arguments, and `BudgetExhausted`; 0.1.6 changed
 nothing here: it is the library release of `docs/library-at-scale.md`; 0.1.7 added `pages_in_parallel`,
 `merge_during_extraction` and `max_pages`, and changed two ingest behaviours forge asked for: `max_model_calls` is
-per run, and the default extraction is lexical). The package version equals the release tag
-(`v0.1.7`), and CI
+per run, and the default extraction is lexical; 0.1.8 added no call or argument: an ingest job pauses when the model
+is down, pages whose calls failed are read again on resume, plans use a model's measured cost, names fold across
+papers, and a finished job with a retryable failed paper resumes). The package version equals the release tag
+(`v0.1.8`), and CI
 (`package-smoke.yml`) checks this on every tag.
