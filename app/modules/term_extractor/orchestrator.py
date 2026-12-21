@@ -513,9 +513,13 @@ class Orchestrator:
         finally:
             if tool_state is not None:
                 tool_state.clear_page_context()
+        # The store's size is shared by the pages running in parallel: another page's new term must not pass for this
+        # page's. So the page's own reply decides: without a tool call in it, its JSON terms (if any) are registered.
         added = len(self.store) > terms_before
-        if not added:
-            added = self._register_json_terms_from_result(result, filename, page_num, text)
+        messages = result.get("messages", []) if isinstance(result, dict) else []
+        used_tools = any(getattr(m, "tool_calls", None) for m in messages)
+        if not used_tools or not added:
+            added = self._register_json_terms_from_result(result, filename, page_num, text) or added
         prop_updated = extract_and_attach_properties(text, self.store, self.services)
         if added or prop_updated:
             self.store.save()

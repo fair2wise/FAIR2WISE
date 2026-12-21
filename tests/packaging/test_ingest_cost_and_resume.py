@@ -560,3 +560,36 @@ def test_terms_left_at_the_schema_root_get_a_class():
     assert by["PM6"]["category"] == "ConjugatedPolymer" and by["PM6"]["raw_category"] == "Polymer"  # by name
     assert by["a thing"]["category"] == "Thing" and "uncategorised" in by["a thing"]["flags"]
     assert report.view()["categorised"] == 2 and report.view()["uncategorised"] == 1
+
+
+def test_a_json_reply_keeps_its_terms_while_another_page_registers(tmp_path, guarded):
+    """Pages run in parallel share the term store: page 1's JSON reply arrives after page 2 registered its term.
+
+    The page used to judge "my terms are registered" from the store having grown, so page 1's terms were dropped.
+    """
+    import time
+
+    partial = tmp_path / "state" / "ingest" / "papers"
+
+    def page_2_is_saved() -> bool:
+        return any("material 2" in f.read_text() for f in partial.glob(".*.partial/terms.json"))
+
+    model = PageModel()
+    original = model.invoke
+
+    def invoke(value, *args, **kwargs):
+        reply = original(value, *args, **kwargs)
+        if "PAGE1 " in _text(_messages(value)):
+            deadline = time.monotonic() + 20
+            while not page_2_is_saved() and time.monotonic() < deadline:
+                time.sleep(0.02)
+        return reply
+
+    model.invoke = invoke  # type: ignore[method-assign]
+    with _client(tmp_path, model, pages_in_parallel=2) as client:
+        client.store_paper_pdf(DOI, _pages(2))
+        _, _, status = _plan_and_run(client)
+        assert status.data["state"] == "completed", status.data
+        names = {n["name"] for n in json.loads((tmp_path / "state" / "ingest" / "graph" /
+                                                "f2w_ingested.json").read_text())["things"]}
+        assert {"material 1", "material 2"} <= names
